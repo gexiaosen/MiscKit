@@ -100,6 +100,33 @@ struct ContrastAuditTests {
         #expect(tinted.isEmpty, "这些文件给玻璃上了色：\(tinted)")
     }
 
+    /// 14/15 没有 Liquid Glass，回退成系统材质。回退只准待在那两处玻璃封装里，
+    /// 不许变成"哪里看不清就垫一层材质"的新习惯。
+    @Test("材质回退只准出现在两处玻璃封装，且两处都必须保留 26 分支")
+    func materialFallbackIsScoped() throws {
+        let ui = try sourceFiles(under: "Sources/MiscKit").mapValues(codeOnly)
+        let materialHits = ui.filter { $0.value.contains(".ultraThinMaterial") }
+            .map(\.key.lastPathComponent).sorted()
+        #expect(materialHits == ["Components.swift", "LauncherView.swift"],
+                "材质回退出现在 \(materialHits)：只准用在玻璃的两处封装里")
+
+        for file in ["Components.swift", "LauncherView.swift"] {
+            let text = ui.first { $0.key.lastPathComponent == file }?.value ?? ""
+            #expect(text.contains("glassEffect("), "\(file) 丢了 26 的玻璃分支")
+            #expect(text.contains("ultraThinMaterial"), "\(file) 丢了 14/15 的材质分支")
+        }
+    }
+
+    /// 部署目标有两个事实来源（Package.swift 与 Info.plist），漂了就是有一边在骗人。
+    @Test("部署目标与 Info.plist 的最低系统一致")
+    func minimumSystemVersionMatchesPackage() throws {
+        let plist = try sourceText(of: "Resources/Info.plist")
+        #expect(plist.contains("<key>LSMinimumSystemVersion</key>"))
+        #expect(plist.contains("<string>14.0</string>"), "Info.plist 的最低系统不是 14.0")
+        let package = try sourceText(of: "Package.swift")
+        #expect(package.contains(".macOS(.v14)"), "Package.swift 的平台声明不是 v14")
+    }
+
     /// 门禁盯的是代码，不是散文 —— 注释里当然可以写"当年那个材质叫什么"。
     /// 整行注释与文档注释直接跳过，行尾注释从 ` //` 处切掉（`https://` 不会误伤）。
     private func codeOnly(_ text: String) -> String {

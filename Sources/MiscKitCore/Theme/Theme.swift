@@ -9,7 +9,8 @@ public enum Theme {
     /// 全项目的玻璃**一律不上色**（2026-10-21 定案）：给玻璃加 tint 会把文字冲掉，
     /// 实测薄荷色选中胶囊让副标题与序号都读不出来。Apple 没给 Glass 的 opacity，
     /// 所以连"轻一点"这个选项都没有 —— 要么纯色要么不加。
-    public static let panelGlass: Glass = .regular
+    /// 这里只存语义档位；26 才有的原生 `Glass` 由 `PanelGlassStyle.swiftUI` 在视图层映射。
+    public static let panelGlass: PanelGlassStyle = .regular
 
     /// 设置窗玻璃底下的那层**中性底衬**：他要"稍微有点透就行"，而 `Glass` 没有 opacity，
     /// 想少透只能垫东西。它不是当年那个"压暗层"（那是把内容往下压），也不许换成材质 ——

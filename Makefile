@@ -2,9 +2,11 @@ APP_NAME := MiscKit
 # 构建产物放在 iCloud 同步目录之外：~/Documents 下的 file provider 会给产物贴
 # xattr（FinderInfo / fpfs），codesign 会拒绝签名。原因详见 Scripts/make-app.sh 顶部。
 SCRATCH ?= $(HOME)/.cache/misckit-build
-APP := $(SCRATCH)/product/$(APP_NAME).app
+# 架构按目录分开：arm64 / x86_64，两个包并存互不覆盖
+ARCH ?= arm64
+APP := $(SCRATCH)/product-$(ARCH)/$(APP_NAME).app
 CONFIG ?= debug
-SWIFT_FLAGS := --arch arm64 --scratch-path $(SCRATCH)
+SWIFT_FLAGS := --arch $(ARCH) --scratch-path $(SCRATCH)
 
 .PHONY: all app run test scan build clean hotkey-log install
 
@@ -14,7 +16,7 @@ build:
 	swift build -c $(CONFIG) $(SWIFT_FLAGS)
 
 app:
-	./Scripts/make-app.sh $(CONFIG)
+	MISCKIT_ARCH=$(ARCH) ./Scripts/make-app.sh $(CONFIG)
 
 run: app
 	open $(APP)

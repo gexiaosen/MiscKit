@@ -2,9 +2,9 @@
 
 [![Latest Release](https://img.shields.io/github/v/release/gexiaosen/MiscKit?label=Download)](https://github.com/gexiaosen/MiscKit/releases/latest)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue)](LICENSE)
-[![macOS 26+](https://img.shields.io/badge/platform-macOS%2026%2B-black)](#compatibility)
+[![macOS 14+](https://img.shields.io/badge/platform-macOS%2014%2B-black)](#compatibility)
 [![Swift 6.2](https://img.shields.io/badge/Swift-6.2-F05138)](https://swift.org)
-[![Apple Silicon](https://img.shields.io/badge/arch-Apple%20Silicon-silver)](#compatibility)
+[![arm64 + Intel](https://img.shields.io/badge/arch-arm64%20%7C%20Intel-silver)](#compatibility)
 
 [English](#english) · [简体中文](#简体中文)
 
@@ -16,13 +16,13 @@ A native macOS launcher and all-in-one glass-panel utility suite built with Swif
 
 ### Compatibility
 
-- **Architecture**: **Apple Silicon (`arm64`) only** (Intel `x86_64` Macs are not supported).
-- **macOS Version**: Compatible with **macOS 26.0+**, developed and verified on **macOS 27.2+**.
-- **Unsupported Versions**: **macOS 15 and earlier are not supported.**
+- **Architecture**: **Apple Silicon (`arm64`) and Intel (`x86_64`)** — shipped as two separate builds, no universal binary.
+- **macOS Version**: Compatible with **macOS 14.0+**, developed and verified on **macOS 27.2+**. Liquid Glass is used on macOS 26+; macOS 14/15 fall back to system materials.
+- **Intel Note**: Intel builds cover **macOS 14–26** (macOS 27 no longer supports Intel Macs).
 
 ### Download, First Launch & Auto-Update
 
-**[Download the latest release](https://github.com/gexiaosen/MiscKit/releases/latest)** — grab `MiscKit-vX.Y.Z-arm64.dmg`, then drag the app to `Applications`.
+**[Download the latest release](https://github.com/gexiaosen/MiscKit/releases/latest)** — Apple Silicon: grab `MiscKit-vX.Y.Z-arm64.dmg`; Intel: grab `MiscKit-vX.Y.Z-x86_64.dmg`. Then drag the app to `Applications`.
 
 Releases are distributed outside the App Store without Apple notarization, so the **first launch** requires a one-time Gatekeeper override:
 
@@ -59,7 +59,7 @@ All tools live inside a single translucent launcher panel (`⌥Space` / `⌥Z` o
 Build artifacts must reside outside iCloud-synced `~/Documents` directories (file-provider xattrs break `codesign`). The `Makefile` defaults `SCRATCH` to `~/.cache/misckit-build`:
 
 ```bash
-make build                      # Debug build (arm64)
+make build                      # Debug build (arm64; use ARCH=x86_64 for Intel)
 make test                       # Run unit tests (swift test --arch arm64)
 make scan                       # Run secret scan self-test + repo scan
 make app CONFIG=debug           # Build Debug bundle (app.misckit.MiscKit.dev)
@@ -121,13 +121,13 @@ Licensed under the **GNU General Public License v3.0 (GPL-3.0)**. See [LICENSE](
 
 ### 系统与硬件兼容性
 
-- **芯片架构**：**仅支持 Apple Silicon（`arm64`）Mac**，不支持 Intel（`x86_64`）机型。
-- **系统版本**：**兼容 macOS 26.0+**，在 **macOS 27.2+ 环境下开发并完整验证**。
-- **不兼容说明**：**不支持 macOS 15 及更早系统版本**。
+- **芯片架构**：**同时支持 Apple Silicon（`arm64`）与 Intel（`x86_64`）**，分两个安装包发布，不做 universal 单包。
+- **系统版本**：**兼容 macOS 14.0+**，在 **macOS 27.2+ 环境下开发并完整验证**。macOS 26 及以上使用 Liquid Glass；14/15 回退为系统材质面板。
+- **Intel 说明**：Intel 版适用于 **macOS 14–26**（macOS 27 起苹果不再支持 Intel 机型）。
 
 ### 下载、首次打开与自动更新
 
-**[下载最新版本](https://github.com/gexiaosen/MiscKit/releases/latest)**：获取 `MiscKit-vX.Y.Z-arm64.dmg`，将 app 拖入「应用程序」。
+**[下载最新版本](https://github.com/gexiaosen/MiscKit/releases/latest)**：Apple 芯片选 `MiscKit-vX.Y.Z-arm64.dmg`，Intel 选 `MiscKit-vX.Y.Z-x86_64.dmg`，将 app 拖入「应用程序」。
 
 由于不经 App Store 分发、未做苹果公证，**首次打开**需要一次性绕过 Gatekeeper：
 
@@ -164,11 +164,11 @@ xattr -cr /Applications/MiscKit.app
 由于 `~/Documents` 等 iCloud 同步目录会为构建产物附加 file-provider 扩展属性并导致 `codesign` 校验失败，请始终通过 `Makefile` 或显式指定 `--scratch-path "$HOME/.cache/misckit-build"` 构建：
 
 ```bash
-make build                      # 编译 Debug 版本（arm64）
+make build                      # 编译 Debug 版本（arm64；Intel 用 ARCH=x86_64）
 make test                       # 运行单元测试（swift test --arch arm64）
 make scan                       # 运行敏感信息扫描自检与全仓扫描
 make app CONFIG=debug           # 打包 Debug 版（app.misckit.MiscKit.dev，与正式版数据/钥匙串隔离）
-make app CONFIG=release         # 打包 Release 版（~/.cache/misckit-build/product/MiscKit.app）
+make app CONFIG=release         # 打包 Release 版（~/.cache/misckit-build/product-arm64/MiscKit.app）
 make install                    # 打包 Release → 干净退出旧实例 → 安装到 /Applications → 重新拉起
 ```
 

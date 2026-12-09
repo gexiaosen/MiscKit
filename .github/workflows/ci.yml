@@ -7,7 +7,7 @@ on:
 
 jobs:
   verify:
-    name: Build, Test & Secret Scan (macOS arm64)
+    name: Build, Test & Secret Scan (macOS arm64, x86_64 compile)
     # Package.swift 需要 Swift 6.2（Xcode 27）；macos-26 镜像最高 Swift 6.1
     runs-on: xcode-27
 
@@ -51,10 +51,12 @@ jobs:
         run: |
           swift build -c debug --arch arm64 --scratch-path "${RUNNER_TEMP:-/tmp}/misckit-build"
           swift build -c release --arch arm64 --scratch-path "${RUNNER_TEMP:-/tmp}/misckit-build"
+          # Intel 切片只做编译验证：runner 是 Apple 芯片，跑不了 x86_64 的可执行文件
+          swift build -c release --arch x86_64 --scratch-path "${RUNNER_TEMP:-/tmp}/misckit-build-x86"
 
       - name: Package .app & verify signature and resource bundle
         run: |
           MISCKIT_SCRATCH="${RUNNER_TEMP:-/tmp}/misckit-build" ./Scripts/make-app.sh release
-          APP="${RUNNER_TEMP:-/tmp}/misckit-build/product/MiscKit.app"
+          APP="${RUNNER_TEMP:-/tmp}/misckit-build/product-arm64/MiscKit.app"
           codesign --verify --deep --strict "$APP"
           test -d "$APP/Contents/Resources/MiscKit_MiscKitCore.bundle"

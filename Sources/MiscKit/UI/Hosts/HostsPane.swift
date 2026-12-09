@@ -208,9 +208,18 @@ struct HostsPane: View {
         .overlay(alignment: .bottom) {
             if let toast {
                 HStack(spacing: 4) {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 9, weight: .bold))
-                        .symbolEffect(.drawOn, options: .nonRepeating)
+                    Group {
+                        if #available(macOS 26.0, *) {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 9, weight: .bold))
+                                .symbolEffect(.drawOn, options: .nonRepeating)
+                        } else {
+                            // 14/15 没有 drawOn：用脉冲承担同一个"刚刚生效"的提示。
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 9, weight: .bold))
+                                .symbolEffect(.pulse, options: .nonRepeating)
+                        }
+                    }
                     Text(toast)
                         .font(.system(size: 11, weight: .medium))
                 }

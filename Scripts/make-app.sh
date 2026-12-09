@@ -1,9 +1,15 @@
 #!/bin/bash
 # 组装可运行的 MiscKit.app（本机 ad-hoc 签名，非沙盒）
-# 用法: ./Scripts/make-app.sh [debug|release]
+# 用法: [MISCKIT_ARCH=arm64|x86_64] ./Scripts/make-app.sh [debug|release]
 set -euo pipefail
 
 CONFIG="${1:-debug}"
+# 架构：arm64（Apple 芯片）/ x86_64（Intel）。两个包分别构建，不做 universal。
+ARCH="${MISCKIT_ARCH:-arm64}"
+case "$ARCH" in
+    arm64|x86_64) ;;
+    *) echo "不支持的架构：$ARCH（只出 arm64 / x86_64）"; exit 1 ;;
+esac
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # 构建产物必须放在 iCloud 同步目录之外：~/Documents 下的 file provider 会给产物贴
 # com.apple.FinderInfo / com.apple.fileprovider.fpfs#P，codesign 会以
@@ -16,7 +22,8 @@ SCRATCH="${MISCKIT_SCRATCH:-$HOME/.cache/misckit-build}"
 # 与 com.apple.fileprovider.fpfs#P，于是终验 codesign --verify --strict 报
 # "resource fork, Finder information, or similar detritus not allowed"
 # —— 包其实是好的，只是被重新贴脏，而且什么时候贴不可预测。
-APP="${MISCKIT_APP_DIR:-$SCRATCH/product}/MiscKit.app"
+# 产物目录按架构分开，两个包连着构建也不会互相覆盖。
+APP="${MISCKIT_APP_DIR:-$SCRATCH/product-$ARCH}/MiscKit.app"
 
 # 出包前先过个人信息门禁：有命中就拒绝出包。跳过只准显式 MISCKIT_SKIP_SCAN=1，
 # 因为一旦允许"忘了跑"，这条规则就会一直输在同一个地方。
@@ -32,8 +39,8 @@ if [ "${MISCKIT_SKIP_SCAN:-0}" != "1" ]; then
     rm -f "$scan_log"
 fi
 
-swift build -c "$CONFIG" --arch arm64 --scratch-path "$SCRATCH"
-BIN="$(swift build -c "$CONFIG" --arch arm64 --scratch-path "$SCRATCH" --show-bin-path)"
+swift build -c "$CONFIG" --arch "$ARCH" --scratch-path "$SCRATCH"
+BIN="$(swift build -c "$CONFIG" --arch "$ARCH" --scratch-path "$SCRATCH" --show-bin-path)"
 
 mkdir -p "$(dirname "$APP")"
 rm -rf "$APP"
@@ -162,6 +169,13 @@ fi
 # 终验：签名没做成就要打包失败，别把"看起来打好了、其实一启动就被系统拒"的包交出去
 codesign --verify --deep --strict "$APP"
 codesign -dr- "$APP" 2>&1 | tail -1 | sed 's/^/      /' || true
+# 架构同样不能靠"脚本没报错"推断：包里只能有目标那一份切片
+ACTUAL_ARCH="$(lipo -info "$APP/Contents/MacOS/MiscKit" | awk '{print $NF}')"
+if [ "$ACTUAL_ARCH" != "$ARCH" ]; then
+    echo "包架构是 $ACTUAL_ARCH，期望 $ARCH，拒绝出包"
+    exit 1
+fi
+echo "架构: $ARCH"
 echo "包身份: $BUNDLE_ID"
 if [ "$BUNDLE_ID" != "app.misckit.MiscKit" ]; then
     echo "      与 /Applications 那份的钥匙串、设置完全隔离；可同时运行，"

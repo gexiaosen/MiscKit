@@ -8,12 +8,13 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SCRATCH="${MISCKIT_SCRATCH:-$HOME/.cache/misckit-build}"
-PRODUCT="$SCRATCH/product/MiscKit.app"
+ARCH="${MISCKIT_ARCH:-arm64}"
+PRODUCT="$SCRATCH/product-$ARCH/MiscKit.app"
 DEST="/Applications/MiscKit.app"
 BUNDLE_ID="app.misckit.MiscKit"
 
 if [ "${1:-}" != "--no-build" ]; then
-    ( cd "$ROOT" && make app CONFIG=release )
+    ( cd "$ROOT" && make app CONFIG=release ARCH="$ARCH" )
 fi
 
 [ -d "$PRODUCT" ] || { echo "没有产物：$PRODUCT"; exit 1; }

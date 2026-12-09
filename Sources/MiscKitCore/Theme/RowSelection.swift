@@ -38,5 +38,5 @@ public enum RowSelection {
     /// `.clear` 更透、边缘折射更强，才有"这块浮起来一点"的分层感。
     /// ⚠ 一律不上 tint：给玻璃加色会把 11pt 副标题冲掉，这条实测过两次。
     /// 这个数不满意就改这一处：`.regular` 更含蓄，`.clear` 更分明。
-    public static let glass: Glass = .clear
+    public static let glass: PanelGlassStyle = .clear
 }

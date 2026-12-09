@@ -249,11 +249,19 @@ struct SelectedRowGlass: ViewModifier {
 
     func body(content: Content) -> some View {
         if selected {
-            content.glassEffect(RowSelection.glass,
-                                in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            if #available(macOS 26.0, *) {
+                content.glassEffect(RowSelection.glass.swiftUI, in: shape)
+            } else {
+                // 14/15 没有 Liquid Glass：用系统材质做同样的"浮起一层"。
+                content.background(.ultraThinMaterial, in: shape)
+            }
         } else {
             content
         }
+    }
+
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
     }
 }
 
@@ -302,15 +310,19 @@ struct SlidingRowHighlight: View {
 struct ChromeProbe: View {
     var body: some View {
         GeometryReader { geo in
-            // onAppear 量到的是排版前的建议尺寸，会骗人；onGeometryChange 在每次排版后回报
-            Color.clear.onGeometryChange(for: CGSize.self) { $0.size } action: { size in
-                #if DEBUG
-                if ProcessInfo.processInfo.environment["MISCKIT_DEBUG"] != nil {
-                    NSLog("[settings] chrome=%.0fx%.0f", size.width, size.height)
-                }
-                #endif
-            }
+            // onAppear 量到的是排版前的建议尺寸，会骗人；这里等排版完再读 GeometryReader 的实际尺寸。
+            Color.clear
+                .onAppear { log(geo.size) }
+                .onChange(of: geo.size) { _, size in log(size) }
         }
+    }
+
+    private func log(_ size: CGSize) {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["MISCKIT_DEBUG"] != nil {
+            NSLog("[settings] chrome=%.0fx%.0f", size.width, size.height)
+        }
+        #endif
     }
 }
 
@@ -334,7 +346,12 @@ struct ChromeGlass: ViewModifier {
             // 文字与控件就不走玻璃合成通道（vibrancy 会把标签冲成灰）。
             ZStack {
                 shape.fill(Theme.chromeBacking(for: scheme))
-                Color.clear.glassEffect(Theme.panelGlass, in: shape)
+                if #available(macOS 26.0, *) {
+                    Color.clear.glassEffect(Theme.panelGlass.swiftUI, in: shape)
+                } else {
+                    // 14/15 没有 Liquid Glass：用系统材质兜底，边与投影保持不变。
+                    shape.fill(.ultraThinMaterial)
+                }
             }
         }
         // 玻璃自己给的边在浅色桌面上会消失，所以补一条 hairline 与一层投影

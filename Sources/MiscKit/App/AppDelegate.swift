@@ -357,6 +357,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { false }
 
+    /// 状态栏应用：双击图标 / 重新打开时不要弹任何窗口壳。
+    /// 真正的界面由 ⌥Z（或双击修饰键）唤起，设置从状态栏菜单进。
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        false
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         Breadcrumbs.event("app.terminate")
     }

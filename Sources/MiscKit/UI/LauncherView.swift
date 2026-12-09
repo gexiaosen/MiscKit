@@ -1,3 +1,4 @@
+import AppKit
 import MiscKitCore
 import SwiftUI
 
@@ -119,7 +120,7 @@ struct LauncherView: View {
                     Theme.dimColor(for: colorScheme).opacity(1)
                 }
             }
-            .glassEffect(Theme.panelGlass, in: panelShape)
+            .modifier(PanelGlassBackdrop(shape: panelShape))
             .overlay(panelShape.strokeBorder(Theme.hairline, lineWidth: 0.5))
             .clipShape(panelShape)
             // 出现/消失由 PanelController 用整窗 alpha 统一淡出：
@@ -206,9 +207,7 @@ struct LauncherView: View {
             commandHeld = NSEvent.modifierFlags.contains(.command)
             openDebugPaneIfNeeded()
         }
-        .onModifierKeysChanged(mask: .command) { _, new in
-            commandHeld = new.contains(.command)
-        }
+        .modifier(CommandKeyHint(isHeld: $commandHeld))
         .environment(\.showsShortcutHints, commandHeld)
         .environment(\.appLanguage, settings.language)
         .environment(\.locale, settings.language.locale)
@@ -395,9 +394,13 @@ struct LauncherView: View {
                     .padding(.horizontal, Layout.Metric.listInset)
                     .padding(.bottom, Layout.Metric.listBottomInset)
                     // 词典等多行结果行高不固定，测量真实内容高度自适应，超出上限后再允许滚动。
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                        listContentHeight = height
-                    }
+                    .background(GeometryReader { proxy in
+                        Color.clear
+                            .onAppear { listContentHeight = proxy.size.height }
+                            .onChange(of: proxy.size.height) { _, height in
+                                listContentHeight = height
+                            }
+                    })
                 }
                 .frame(height: rowAreaHeight, alignment: .top)
                 .scrollIndicators(.hidden)
@@ -823,4 +826,55 @@ struct LauncherView: View {
 private struct AliasTarget {
     let appID: String
     let name: String
+}
+
+/// 面板底衬的玻璃：26 以上用原生 Liquid Glass（保留文字 vibrancy），14/15 回退成系统材质。
+/// 留在本文件而不是挪进 Core，是为了让 `ContrastAuditTests` 继续只盯这两处玻璃。
+private struct PanelGlassBackdrop: ViewModifier {
+    let shape: RoundedRectangle
+
+    func body(content: Content) -> some View {
+        if #available(macOS 26.0, *) {
+            content.glassEffect(Theme.panelGlass.swiftUI, in: shape)
+        } else {
+            content.background(.ultraThinMaterial, in: shape)
+        }
+    }
+}
+
+/// ⌘ 键提示：15 以上用 SwiftUI 原生 API，14 用本地 flagsChanged 监听兜底。
+/// 面板是 key window 时本地监听就能收到；App 不在前台时提示本来也没意义。
+private struct CommandKeyHint: ViewModifier {
+    @Binding var isHeld: Bool
+
+    func body(content: Content) -> some View {
+        if #available(macOS 15.0, *) {
+            content.onModifierKeysChanged(mask: .command) { _, new in
+                isHeld = new.contains(.command)
+            }
+        } else {
+            content
+                .onAppear { CommandKeyMonitor.shared.start { isHeld = $0 } }
+                .onDisappear { CommandKeyMonitor.shared.stop() }
+        }
+    }
+}
+
+@MainActor
+private final class CommandKeyMonitor {
+    static let shared = CommandKeyMonitor()
+    private var token: Any?
+
+    func start(onChange: @escaping (Bool) -> Void) {
+        stop()
+        token = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { event in
+            onChange(event.modifierFlags.contains(.command))
+            return event
+        }
+    }
+
+    func stop() {
+        if let token { NSEvent.removeMonitor(token) }
+        token = nil
+    }
 }

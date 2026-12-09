@@ -18,7 +18,7 @@ env:
 
 jobs:
   release:
-    name: Package & Publish (macOS arm64)
+    name: Package & Publish (macOS arm64 + x86_64)
     # Package.swift 声明 swift-tools-version 6.2，需要 Xcode 27（Swift 6.2）工具链；
     # macos-26 镜像最高 Xcode 26.6（Swift 6.1）会在包清单解析时直接失败。
     # xcode-27 镜像目前是 preview，与本地开发环境（Xcode 27.2）一致。
@@ -40,6 +40,10 @@ jobs:
           [[ "$BUILD" =~ ^[0-9]+$ ]] || { echo "CFBundleVersion 必须是纯数字: $BUILD"; exit 1; }
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "BUILD=$BUILD" >> "$GITHUB_ENV"
+          # appcast 的最低系统直接取 Info.plist 这份事实来源，别在 workflow 里写死
+          MIN_MACOS="$(plutil -extract LSMinimumSystemVersion raw -o - Resources/Info.plist)"
+          echo "MIN_MACOS=$MIN_MACOS" >> "$GITHUB_ENV"
+          echo "最低系统: $MIN_MACOS"
 
       # Sparkle 按 CFBundleVersion 排序；不递增等于发了"旧版本"，客户端会拒绝更新。
       - name: Verify build number increments
@@ -184,24 +188,29 @@ jobs:
           echo "签名身份: ${IDENTITY}"
           echo "MISCKIT_SIGN_IDENTITY=${IDENTITY}" >> "${GITHUB_ENV}"
 
-      - name: Package .app
-        run: MISCKIT_SCRATCH="${RUNNER_TEMP}/misckit-build" ./Scripts/make-app.sh release
-
-      # 签没签上是事实问题，不能靠"脚本没报错"推断：直接看包上的签名形态，
-      # 期望证书签名却拿到 ad-hoc 就立刻失败，别把会重复弹权限的包发出去。
-      - name: Verify signature identity
+      # 两个架构各出一份 .app 与 dmg，分开构建、分开验证，绝不做 universal：
+      # 包里只能有目标那一份切片（make-app.sh 自己也会卡这道）。
+      - name: Package .app & .dmg (arm64 + x86_64)
         run: |
           set -euo pipefail
-          APP="${RUNNER_TEMP}/misckit-build/product/MiscKit.app"
-          codesign -dv --verbose=4 "$APP" 2>&1 | grep -E '^(Identifier|Signature|Authority|TeamIdentifier)' || true
-          DR="$(codesign -dr- "$APP" 2>&1 | tail -1)"
-          echo "DR: $DR"
-          if [ -n "${MISCKIT_SIGN_IDENTITY:-}" ]; then
-            echo "$DR" | grep -q 'anchor apple generic' || {
-              echo "::error title=签名未生效::期望 ${MISCKIT_SIGN_IDENTITY}，实际 DR 仍是 cdhash"; exit 1; }
-          else
-            echo "::warning title=当前为 ad-hoc 包::重装后需要重新授权文件夹与钥匙串"
-          fi
+          for ARCH in arm64 x86_64; do
+            echo "==== ${ARCH} ===="
+            MISCKIT_ARCH="$ARCH" MISCKIT_SCRATCH="${RUNNER_TEMP}/misckit-build" ./Scripts/make-app.sh release
+            APP="${RUNNER_TEMP}/misckit-build/product-${ARCH}/MiscKit.app"
+            # 签没签上是事实问题，不能靠"脚本没报错"推断：直接看包上的签名形态，
+            # 期望证书签名却拿到 ad-hoc 就立刻失败，别把会重复弹权限的包发出去。
+            codesign -dv --verbose=4 "$APP" 2>&1 | grep -E '^(Identifier|Signature|Authority|TeamIdentifier)' || true
+            DR="$(codesign -dr- "$APP" 2>&1 | tail -1)"
+            echo "DR(${ARCH}): $DR"
+            if [ -n "${MISCKIT_SIGN_IDENTITY:-}" ]; then
+              echo "$DR" | grep -q 'anchor apple generic' || {
+                echo "::error title=签名未生效::${ARCH} 期望 ${MISCKIT_SIGN_IDENTITY}，实际 DR 仍是 cdhash"; exit 1; }
+            else
+              echo "::warning title=当前为 ad-hoc 包::重装后需要重新授权文件夹与钥匙串"
+            fi
+            ./Scripts/make-dmg.sh "$APP" \
+              "${RUNNER_TEMP}/misckit-build/product-${ARCH}/MiscKit-v${VERSION}-${ARCH}.dmg"
+          done
 
       - name: Cleanup signing keychain
         if: always()
@@ -209,12 +218,6 @@ jobs:
           KEYCHAIN="${RUNNER_TEMP}/signing.keychain-db"
           [ -e "$KEYCHAIN" ] || exit 0
           security delete-keychain "$KEYCHAIN" || true
-
-      - name: Package .dmg
-        run: |
-          ./Scripts/make-dmg.sh \
-            "${RUNNER_TEMP}/misckit-build/product/MiscKit.app" \
-            "${RUNNER_TEMP}/misckit-build/product/MiscKit-v${VERSION}-arm64.dmg"
 
       # EdDSA 私钥只存在于 GitHub Secrets：泄露面仅限更新通道签名，
       # 与 Apple 证书无关。sign_update 输出的 edSignature+length 直接进 appcast。
@@ -230,9 +233,11 @@ jobs:
           # Secrets 里可能带录入时的尾随换行，先去掉空白再交给 sign_update
           printf '%s' "$SPARKLE_PRIVATE_ED_KEY" | tr -d '[:space:]' > "$KEY_FILE"
           chmod 600 "$KEY_FILE"
-          /tmp/bin/sign_update "${RUNNER_TEMP}/misckit-build/product/MiscKit-v${VERSION}-arm64.dmg" \
-            -f "$KEY_FILE" > /tmp/sparkle-signature.txt
-          cat /tmp/sparkle-signature.txt
+          for ARCH in arm64 x86_64; do
+            DMG="${RUNNER_TEMP}/misckit-build/product-${ARCH}/MiscKit-v${VERSION}-${ARCH}.dmg"
+            /tmp/bin/sign_update "$DMG" -f "$KEY_FILE" > "/tmp/sparkle-signature-${ARCH}.txt"
+            cat "/tmp/sparkle-signature-${ARCH}.txt"
+          done
 
       - name: Create GitHub Release
         env:
@@ -242,7 +247,8 @@ jobs:
           # 后续版本只追加变化。不再用 --generate-notes（只有 commit 列表）。
           ./Scripts/release-notes.sh "$VERSION" > /tmp/release-notes.md
           gh release create "$GITHUB_REF_NAME" \
-            "${RUNNER_TEMP}/misckit-build/product/MiscKit-v${VERSION}-arm64.dmg" \
+            "${RUNNER_TEMP}/misckit-build/product-arm64/MiscKit-v${VERSION}-arm64.dmg" \
+            "${RUNNER_TEMP}/misckit-build/product-x86_64/MiscKit-v${VERSION}-x86_64.dmg" \
             --title "MiscKit ${VERSION}" \
             --notes-file /tmp/release-notes.md \
             --latest
@@ -253,19 +259,28 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          DMG_NAME="MiscKit-v${VERSION}-arm64.dmg"
-          DMG_PATH="${RUNNER_TEMP}/misckit-build/product/${DMG_NAME}"
-          DMG_SIZE="$(stat -f%z "$DMG_PATH")"
-          SIG="$(cat /tmp/sparkle-signature.txt)"
+          ARM64_NAME="MiscKit-v${VERSION}-arm64.dmg"
+          X86_NAME="MiscKit-v${VERSION}-x86_64.dmg"
+          ARM64_PATH="${RUNNER_TEMP}/misckit-build/product-arm64/${ARM64_NAME}"
+          X86_PATH="${RUNNER_TEMP}/misckit-build/product-x86_64/${X86_NAME}"
+          ARM64_SIZE="$(stat -f%z "$ARM64_PATH")"
+          X86_SIZE="$(stat -f%z "$X86_PATH")"
+          ARM64_SIG="$(cat /tmp/sparkle-signature-arm64.txt)"
+          X86_SIG="$(cat /tmp/sparkle-signature-x86_64.txt)"
           # Sparkle 的 <description> 是按 HTML 渲染的：塞 Markdown 会让 `###`、`**`
           # 原样显示出来（1.0.1 首发的更新窗就是一坨字）。这里按 CHANGELOG 转 HTML，
           # 与 GitHub Release 正文（Markdown）同源不同格式，两边永远一致。
           python3 ./Scripts/changelog-to-html.py "$VERSION" > /tmp/appcast-notes.html
-          python3 - "$VERSION" "$BUILD" "$GITHUB_REPOSITORY" "$DMG_NAME" "$DMG_SIZE" "$SIG" <<'PYEOF'
+          python3 - "$VERSION" "$BUILD" "$MIN_MACOS" "$GITHUB_REPOSITORY" \
+            "$ARM64_NAME" "$ARM64_SIZE" "$ARM64_SIG" \
+            "$X86_NAME" "$X86_SIZE" "$X86_SIG" <<'PYEOF'
           import sys
-          version, build, repo, dmg_name, dmg_size, sig = sys.argv[1:7]
+          version, build, min_macos, repo, arm_name, arm_size, arm_sig, x86_name, x86_size, x86_sig = sys.argv[1:11]
           notes = open('/tmp/appcast-notes.html').read().replace(']]>', ']]&gt;')
           pub_date = __import__('datetime').datetime.now(__import__('datetime').timezone.utc).strftime('%a, %d %b %Y %H:%M:%S +0000')
+          # 同一版本两个条目：arm64 在前并标 hardwareRequirements=arm64；
+          # Intel 原生进程会把它过滤掉（Sparkle 源码：minOS<27 时拒绝 arm64 条目），
+          # Apple 芯片在同版本并列时取第一条 —— 两边各拿各的包。
           appcast = f'''<?xml version="1.0" encoding="utf-8" standalone="no"?>
           <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/" version="2.0">
             <channel>
@@ -278,10 +293,24 @@ jobs:
                 <pubDate>{pub_date}</pubDate>
                 <sparkle:version>{build}</sparkle:version>
                 <sparkle:shortVersionString>{version}</sparkle:shortVersionString>
-                <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+                <sparkle:minimumSystemVersion>{min_macos}</sparkle:minimumSystemVersion>
+                <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
                 <enclosure
-                  url="https://github.com/{repo}/releases/download/v{version}/{dmg_name}"
-                  {sig}
+                  url="https://github.com/{repo}/releases/download/v{version}/{arm_name}"
+                  {arm_sig}
+                  type="application/x-apple-diskimage"
+                />
+                <description><![CDATA[{notes}]]></description>
+              </item>
+              <item>
+                <title>MiscKit {version} (Intel)</title>
+                <pubDate>{pub_date}</pubDate>
+                <sparkle:version>{build}</sparkle:version>
+                <sparkle:shortVersionString>{version}</sparkle:shortVersionString>
+                <sparkle:minimumSystemVersion>{min_macos}</sparkle:minimumSystemVersion>
+                <enclosure
+                  url="https://github.com/{repo}/releases/download/v{version}/{x86_name}"
+                  {x86_sig}
                   type="application/x-apple-diskimage"
                 />
                 <description><![CDATA[{notes}]]></description>
@@ -294,5 +323,15 @@ jobs:
           PYEOF
           python3 -c "import xml.dom.minidom; xml.dom.minidom.parse('/tmp/appcast.xml')" \
             && echo "appcast XML 校验通过"
+          # 条目顺序是更新能不能分对架构的前提：arm64 必须在前且带标记，Intel 那条不许带。
+          python3 - <<'PY'
+          import re
+          items = re.findall(r'<item>.*?</item>', open('/tmp/appcast.xml').read(), re.S)
+          assert len(items) == 2, f"条目数不是 2：{len(items)}"
+          assert 'hardwareRequirements>arm64' in items[0], "第一条必须是 arm64 且带架构标记"
+          assert 'hardwareRequirements' not in items[1], "Intel 条目不许带 arm64 标记"
+          assert '-arm64.dmg' in items[0] and '-x86_64.dmg' in items[1], "enclosure 与条目顺序对不上"
+          print("appcast 条目顺序与架构标记校验通过")
+          PY
           gh release upload "$GITHUB_REF_NAME" /tmp/appcast.xml --clobber
           echo "✅ 发布完成：Sparkle 客户端将于每日静默检查时发现 ${VERSION}"

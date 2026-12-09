@@ -4,7 +4,9 @@ import PackageDescription
 let package = Package(
     name: "MiscKit",
     defaultLocalization: "en",
-    platforms: [.macOS(.v26)],
+    // 最低系统跟 Resources/Info.plist 的 LSMinimumSystemVersion 保持一致（14.0）。
+    // 26 才有的 Liquid Glass 在视图层用 `if #available` 分支，14/15 回退成材质。
+    platforms: [.macOS(.v14)],
     dependencies: [
         // 自动更新框架。Sparkle 2 对无 Apple 证书分发是官方支持的：
         // 更新包经 EdDSA 通道校验即可安装（SUUpdateValidator: "adhoc signing can be used at minimum"），
