@@ -724,7 +724,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             settingsWindow = window
         }
         NSApp.activate(ignoringOtherApps: true)
-        settingsWindow?.makeKeyAndOrderFront(nil)
+        guard let window = settingsWindow else { return }
+        // 首次打开做一次短淡入；已经可见时只前置，避免每次点设置都闪一下。
+        if window.isVisible {
+            window.makeKeyAndOrderFront(nil)
+            return
+        }
+        let duration = AccessibilityPreferences.shared.motionDuration(
+            Layout.Motion.settingsOpen, scale: settings.motionScale)
+        window.alphaValue = duration > 0 ? 0 : 1
+        window.makeKeyAndOrderFront(nil)
+        guard duration > 0 else { return }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = duration
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            window.animator().alphaValue = 1
+        }
     }
 
     /// 设置窗关掉时预览的钉住必须一起退：否则面板从此不再响应失焦隐藏，

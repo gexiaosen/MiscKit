@@ -17,6 +17,9 @@ struct FileSearchPane: View {
     @State private var pendingTrash: [FileItem]?
     @State private var settings = AppSettings.shared
     @State private var a11y = AccessibilityPreferences.shared
+    /// 筛选 chip 的鼠标悬浮态：只亮当前这一个，选中的强调色不受影响。
+    @State private var hoveredCategory: FileCategory?
+    @State private var scopeHovered = false
     /// 首屏级联：新一批结果出现时给行添加递延入场动画
     @State private var rowStaggerArmed = true
 
@@ -35,6 +38,11 @@ struct FileSearchPane: View {
 
     private var staggerStepSeconds: TimeInterval {
         a11y.motionDuration(Layout.Motion.staggerStep, scale: settings.motionScale)
+    }
+
+    private var hoverAnimation: Animation? {
+        let duration = a11y.motionDuration(Layout.Motion.hoverFeedback, scale: settings.motionScale)
+        return duration > 0 ? .easeOut(duration: duration) : nil
     }
 
     private var listHeight: CGFloat {
@@ -131,6 +139,9 @@ struct FileSearchPane: View {
 
     private func chip(_ category: FileCategory) -> some View {
         let selected = model.category == category
+        let fill = selected
+            ? Theme.accent
+            : (hoveredCategory == category ? Theme.controlHoverFill : Theme.chipFill)
         return Button {
             model.selectCategory(category)
         } label: {
@@ -139,9 +150,19 @@ struct FileSearchPane: View {
                 .foregroundStyle(selected ? Theme.chipSelectedText : Theme.secondaryText)
                 .padding(.horizontal, 9)
                 .frame(height: 24)
-                .background(selected ? Theme.accent : Theme.chipFill, in: Capsule())
+                .background(fill, in: Capsule())
         }
         .buttonStyle(.plain)
+        .animation(hoverAnimation, value: hoveredCategory)
+        .onHover { inside in
+            if inside {
+                hoveredCategory = category
+                NSCursor.pointingHand.set()
+            } else {
+                if hoveredCategory == category { hoveredCategory = nil }
+                NSCursor.arrow.set()
+            }
+        }
     }
 
     private var scopeSettingsButton: some View {
@@ -157,9 +178,15 @@ struct FileSearchPane: View {
             .foregroundStyle(Theme.secondaryText)
             .padding(.horizontal, 9)
             .frame(height: 24)
-            .background(Theme.chipFill, in: Capsule())
+            .background(scopeHovered ? Theme.controlHoverFill : Theme.chipFill,
+                        in: Capsule())
         }
         .buttonStyle(.plain)
+        .animation(hoverAnimation, value: scopeHovered)
+        .onHover { inside in
+            scopeHovered = inside
+            if inside { NSCursor.pointingHand.set() } else { NSCursor.arrow.set() }
+        }
         .accessibilityLabel(L10n.Files.Settings.a11y)
     }
 
@@ -382,6 +409,9 @@ private struct FileResultRow: View {
     let onDragStarted: () -> Void
     @Environment(\.showsShortcutHints) private var showsShortcutHints
     @Environment(\.appLanguage) private var appLanguage
+    @State private var settings = AppSettings.shared
+    @State private var a11y = AccessibilityPreferences.shared
+    @State private var hovering = false
 
     var body: some View {
         let _ = appLanguage
@@ -434,16 +464,33 @@ private struct FileResultRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        // 多选是"用户勾中的一组"，保留强调色铺底；键盘指向那一行改用玻璃 pill
-        .background(isMultiSelected ? Theme.multiSelectionFill : .clear,
+        // 多选是"用户勾中的一组"，保留强调色铺底；键盘指向那一行改用玻璃 pill。
+        // 鼠标悬浮只给未选中、未多选的行，避免和两种选中态叠色。
+        .background(rowBackground,
                     in: RoundedRectangle(cornerRadius: Layout.Metric.rowCornerRadius,
                                          style: .continuous))
         .modifier(SelectedRowGlass(selected: isActive))
         .modifier(RowShortcutModifier(index: index))
+        .animation(hoverAnimation, value: hovering)
+        .onHover { inside in
+            hovering = inside
+            if inside { NSCursor.pointingHand.set() } else { NSCursor.arrow.set() }
+        }
         .onDrag {
             onDragStarted()
             return NSItemProvider(contentsOf: item.url) ?? NSItemProvider()
         }
+    }
+
+    private var rowBackground: Color {
+        if isMultiSelected { return Theme.multiSelectionFill }
+        if isActive || !hovering { return .clear }
+        return Theme.controlHoverFill
+    }
+
+    private var hoverAnimation: Animation? {
+        let duration = a11y.motionDuration(Layout.Motion.hoverFeedback, scale: settings.motionScale)
+        return duration > 0 ? .easeOut(duration: duration) : nil
     }
 
     @ViewBuilder

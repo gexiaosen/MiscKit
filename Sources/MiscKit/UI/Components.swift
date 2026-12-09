@@ -60,6 +60,7 @@ struct ResultRow: View {
     @Environment(\.appLanguage) private var appLanguage
     @State private var settings = AppSettings.shared
     @State private var a11y = AccessibilityPreferences.shared
+    @State private var hovering = false
     let action: () -> Void
 
     var body: some View {
@@ -109,11 +110,17 @@ struct ResultRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .background(RowSelection.rowFill(selected: isSelected),
+        .background(rowBackground,
                     in: RoundedRectangle(cornerRadius: Layout.Metric.rowCornerRadius, style: .continuous))
         // 选中态：使用半透明玻璃高亮与方块反白，保持整体通透度。
         .modifier(SelectedRowGlass(selected: isSelected))
         .modifier(RowShortcutModifier(index: index))
+        // 鼠标悬浮只做“这一行可点”的轻提示；键盘选中态仍走上面的玻璃，不抢焦点。
+        .animation(hoverAnimation, value: hovering)
+        .onHover { inside in
+            hovering = inside
+            if inside { NSCursor.pointingHand.set() } else { NSCursor.arrow.set() }
+        }
         // VoiceOver：整行一条元素。默认合并会把序号方块、来源标签、⌘N 胶囊
         // 全念一遍，用户要在噪声里找真正的信息；这里显式给一条干净的。
         .accessibilityElement(children: .ignore)
@@ -125,6 +132,16 @@ struct ResultRow: View {
     /// ⌘ 数字提示的出现动画：按住 ⌘ 弹出来，松开瞬收。
     private var keycapAnimation: Animation? {
         let duration = a11y.motionDuration(Layout.Motion.shortcutHint, scale: settings.motionScale)
+        return duration > 0 ? .easeOut(duration: duration) : nil
+    }
+
+    /// 悬浮底只给未选中行；选中行已经有玻璃层，再叠一层会显脏。
+    private var rowBackground: Color {
+        isSelected || !hovering ? .clear : Theme.controlHoverFill
+    }
+
+    private var hoverAnimation: Animation? {
+        let duration = a11y.motionDuration(Layout.Motion.hoverFeedback, scale: settings.motionScale)
         return duration > 0 ? .easeOut(duration: duration) : nil
     }
 
@@ -283,6 +300,44 @@ struct RowReveal: ViewModifier {
                 guard duration > 0, let delay = delay() else { shown = true; return }
                 withAnimation(.easeOut(duration: duration).delay(delay)) { shown = true }
             }
+    }
+}
+
+/// 面板里共用的轻提示：成功/失败态小胶囊。
+/// 只负责长相，进出场由调用方给出事务；这样 hosts、计算器、更新等场景不会各写一套。
+struct ToastBanner: View {
+    enum Tone {
+        case success
+        case error
+    }
+
+    let text: String
+    var tone: Tone = .success
+    var showsIcon = true
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if showsIcon {
+                Group {
+                    if #available(macOS 26.0, *) {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 9, weight: .bold))
+                            .symbolEffect(.drawOn, options: .nonRepeating)
+                    } else {
+                        // 14/15 没有 drawOn：用脉冲承担同一个“刚刚生效”的提示。
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 9, weight: .bold))
+                            .symbolEffect(.pulse, options: .nonRepeating)
+                    }
+                }
+            }
+            Text(text)
+                .font(.system(size: 11, weight: .medium))
+        }
+        .foregroundStyle(tone == .success ? Theme.successText : Theme.errorText)
+        .padding(.horizontal, 12)
+        .frame(height: 26)
+        .background(tone == .success ? Theme.successFill : Theme.errorFill, in: Capsule())
     }
 }
 

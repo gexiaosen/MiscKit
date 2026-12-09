@@ -15,6 +15,8 @@ struct CalcPane: View {
     @State private var notice: String?
     @State private var errorNotice: String?
     @State private var noticeTask: Task<Void, Never>?
+    @State private var settings = AppSettings.shared
+    @State private var a11y = AccessibilityPreferences.shared
     /// 张列表看哪一堆。归档过的张只在 `archived` 这一列里出现，
     /// 所以这个开关是"取消归档"的唯一入口。
     @State private var listing: Listing = .active
@@ -62,24 +64,14 @@ struct CalcPane: View {
         }
         .overlay(alignment: .bottom) {
             if let notice {
-                Text(notice)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Theme.successText)
-                    .padding(.horizontal, 12)
-                    .frame(height: 26)
-                    .background(Theme.successFill, in: Capsule())
+                ToastBanner(text: notice, showsIcon: false)
                     .padding(.bottom, 44)
-                    .transition(.opacity)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             } else if let failure = errorNotice ?? store.lastError {
                 // 存盘与剪贴板失败以前没人看得见，用户只会以为"没保存上是我的错"
-                Text(failure)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Theme.errorText)
-                    .padding(.horizontal, 12)
-                    .frame(height: 26)
-                    .background(Theme.errorFill, in: Capsule())
+                ToastBanner(text: failure, tone: .error, showsIcon: false)
                     .padding(.bottom, 44)
-                    .transition(.opacity)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
     }
@@ -279,25 +271,34 @@ struct CalcPane: View {
             showErrorNotice(L10n.Actions.clipboardFailed)
             return
         }
-        errorNotice = nil
-        notice = L10n.Calc.copiedSheet(text.split(separator: "\n").count)
+        withAnimation(toastAnimation) {
+            errorNotice = nil
+            notice = L10n.Calc.copiedSheet(text.split(separator: "\n").count)
+        }
         noticeTask?.cancel()
         noticeTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled else { return }
-            notice = nil
+            withAnimation(toastAnimation) { notice = nil }
         }
     }
 
     private func showErrorNotice(_ message: String) {
-        notice = nil
-        errorNotice = message
+        withAnimation(toastAnimation) {
+            notice = nil
+            errorNotice = message
+        }
         noticeTask?.cancel()
         noticeTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled else { return }
-            errorNotice = nil
+            withAnimation(toastAnimation) { errorNotice = nil }
         }
+    }
+
+    private var toastAnimation: Animation? {
+        let duration = a11y.motionDuration(Layout.Motion.toast, scale: settings.motionScale)
+        return duration > 0 ? .easeOut(duration: duration) : nil
     }
 }
 

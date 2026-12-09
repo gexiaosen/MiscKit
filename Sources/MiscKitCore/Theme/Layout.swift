@@ -97,6 +97,14 @@ public enum Layout {
         public static let errorShake: TimeInterval = 0.05
         /// ⌘ 数字提示弹出
         public static let shortcutHint: TimeInterval = 0.10
+        /// 结果行 / chip 的鼠标悬浮反馈
+        public static let hoverFeedback: TimeInterval = 0.10
+        /// 关于页新版本文字、侧栏红点出现
+        public static let statusReveal: TimeInterval = 0.12
+        /// 共用 toast 进出
+        public static let toast: TimeInterval = 0.16
+        /// 设置窗首次打开淡入
+        public static let settingsOpen: TimeInterval = 0.12
         /// 命令列表 ↔ 工作区切换
         public static let workspaceSwitch: TimeInterval = 0.12
         /// 屏幕提醒卡的入场

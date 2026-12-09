@@ -161,6 +161,7 @@ struct SettingsRootView: View {
                     Circle()
                         .fill(Theme.errorText)
                         .frame(width: 7, height: 7)
+                        .transition(.scale.combined(with: .opacity))
                         .accessibilityLabel(L10n.About.newVersion(newVersion))
                 }
             }
@@ -168,6 +169,8 @@ struct SettingsRootView: View {
             .frame(height: SettingsChrome.tabHeight)
             .frame(maxWidth: .infinity)
             .contentShape(shape)
+            // 静默发现新版时红点不要“啪”地出现：整行跟着版本值做一次短促的 scale+fade。
+            .animation(statusAnimation, value: updates.availableVersion)
         }
         .buttonStyle(.plain)
         .background(tabHoverFill(state), in: shape)
@@ -206,6 +209,12 @@ struct SettingsRootView: View {
     /// 页签节拍：走减少动态效果出口，归零时新旧页直接替换。
     private var tabAnimation: Animation? {
         let duration = a11y.motionDuration(Layout.Motion.tabSwitch, scale: settings.motionScale)
+        return duration > 0 ? .easeOut(duration: duration) : nil
+    }
+
+    /// 静默新版本红点的出现节拍，与关于页状态槽同一档。
+    private var statusAnimation: Animation? {
+        let duration = a11y.motionDuration(Layout.Motion.statusReveal, scale: settings.motionScale)
         return duration > 0 ? .easeOut(duration: duration) : nil
     }
 
@@ -328,6 +337,8 @@ struct GeneralPane: View {
 struct AboutPane: View {
     @Environment(\.appLanguage) private var appLanguage
     @State private var updates = UpdateCenter.shared
+    @State private var settings = AppSettings.shared
+    @State private var a11y = AccessibilityPreferences.shared
     private let iconSide: CGFloat = 88
 
     private var version: String {
@@ -363,19 +374,31 @@ struct AboutPane: View {
             Text(L10n.About.license)
                 .font(.caption)
                 .foregroundStyle(Theme.textBody)
-            // 静默检查发现的新版：给出可见提示 + 手动入口；不自动弹窗（见 QuietUserDriver）
-            if let newVersion = updates.availableVersion {
-                Text(L10n.About.newVersion(newVersion))
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(Theme.errorText)
+            // 静默检查发现的新版：给出可见提示 + 手动入口；不自动弹窗（见 QuietUserDriver）。
+            // 固定高度状态槽：没有新版时也占位，出现时只淡入，不把下面的按钮顶一下。
+            ZStack {
+                if let newVersion = updates.availableVersion {
+                    Text(L10n.About.newVersion(newVersion))
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(Theme.errorText)
+                        .lineLimit(1)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                }
             }
+            .frame(height: Layout.Spacing.l)
+            .animation(statusAnimation, value: updates.availableVersion)
             Button(L10n.Menu.checkUpdates) {
                 UpdateCenter.shared.checkForUpdates()
             }
             .controlSize(.regular)
-            .buttonStyle(.borderless)
+            .buttonStyle(.bordered)
             Spacer()
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private var statusAnimation: Animation? {
+        let duration = a11y.motionDuration(Layout.Motion.statusReveal, scale: settings.motionScale)
+        return duration > 0 ? .easeOut(duration: duration) : nil
     }
 }

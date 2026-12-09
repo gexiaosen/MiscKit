@@ -207,28 +207,9 @@ struct HostsPane: View {
         }
         .overlay(alignment: .bottom) {
             if let toast {
-                HStack(spacing: 4) {
-                    Group {
-                        if #available(macOS 26.0, *) {
-                            Image(systemName: "checkmark")
-                                .font(.system(size: 9, weight: .bold))
-                                .symbolEffect(.drawOn, options: .nonRepeating)
-                        } else {
-                            // 14/15 没有 drawOn：用脉冲承担同一个"刚刚生效"的提示。
-                            Image(systemName: "checkmark")
-                                .font(.system(size: 9, weight: .bold))
-                                .symbolEffect(.pulse, options: .nonRepeating)
-                        }
-                    }
-                    Text(toast)
-                        .font(.system(size: 11, weight: .medium))
-                }
-                .foregroundStyle(Theme.successText)
-                .padding(.horizontal, 12)
-                .frame(height: 26)
-                .background(Theme.successFill, in: Capsule())
-                .padding(.bottom, 38)
-                .transition(.opacity)
+                ToastBanner(text: toast)
+                    .padding(.bottom, 38)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
     }
@@ -1237,13 +1218,18 @@ struct HostsPane: View {
     }
 
     private func showToast(_ text: String) {
-        toast = text
+        withAnimation(toastAnimation) { toast = text }
         toastTask?.cancel()
         toastTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(3))
             guard !Task.isCancelled else { return }
-            toast = nil
+            withAnimation(toastAnimation) { toast = nil }
         }
+    }
+
+    private var toastAnimation: Animation? {
+        let duration = a11y.motionDuration(Layout.Motion.toast, scale: settings.motionScale)
+        return duration > 0 ? .easeOut(duration: duration) : nil
     }
 
     private var reorderAnimation: Animation {

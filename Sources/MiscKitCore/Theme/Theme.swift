@@ -66,6 +66,11 @@ public enum Theme {
     /// 曾经用 `quaternaryLabelColor.opacity(0.7)`（≈α0.07）—— 白色桌面上完全看不见，
     /// 悬浮态等于没有。tertiary 是这一层能到的下限，仍然只是装饰，不承载文字。
     public static var rowHover: Color { Color(nsColor: .tertiaryLabelColor) }
+    /// 结果行 / 筛选 chip / 轻量控件共用的悬浮底：比 `rowHover` 稍实一档，
+    /// 压在玻璃上要能读出来“鼠标在这里”，但仍不承载文字。
+    public static var controlHoverFill: Color {
+        Color(nsColor: .tertiaryLabelColor).opacity(0.30)
+    }
     /// 设置左栏的两档底色：同一块浅灰（tertiaryLabel 自适应深浅外观），悬浮轻、选中重。
     /// 不与 `rowHover` 合并：那一档叠在提醒浮层的深色卡上，语义不同。
     public static var sidebarHoverFill: Color {
