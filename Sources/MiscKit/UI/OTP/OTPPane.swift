@@ -35,7 +35,9 @@ struct OTPPane: View {
     @State private var missingSecretAccount: OTPAccount?
     @State private var noteTarget: OTPAccount?
     @State private var revealTarget: OTPAccount?
+    @State private var iconDomainTarget: OTPAccount?
     @State private var noteDraft = ""
+    @State private var iconDomainDraft = ""
     @State private var manualIssuer = ""
     @State private var manualAccount = ""
     @State private var manualSecret = ""
@@ -77,6 +79,10 @@ struct OTPPane: View {
         .onChange(of: query) { _, value in model.query = value }
         .onChange(of: settings.otpKeyReminderDays) { _, value in
             store.keyReminderDays = value
+        }
+        .onChange(of: settings.otpSiteBadgesEnabled) { _, enabled in
+            // 关闭开关就清掉磁盘缓存，避免"关了还留着上次抓到的域名痕迹"。
+            if !enabled { OTPIconStore.shared.clearCache() }
         }
         .onChange(of: model.copyRequest) { _, _ in
             if let account = model.selected(in: store) { copy(account) }
@@ -138,6 +144,24 @@ struct OTPPane: View {
         } message: {
             Text(L10n.OTP.Note.message)
         }
+        .alert(L10n.OTP.IconDomain.title, isPresented: iconDomainBinding) {
+            TextField(L10n.OTP.IconDomain.placeholder, text: $iconDomainDraft)
+            Button(L10n.Common.save) {
+                if let account = iconDomainTarget {
+                    store.updateIconDomain(iconDomainDraft, for: account.id)
+                }
+                iconDomainTarget = nil
+            }
+            Button(L10n.Common.clear, role: .destructive) {
+                if let account = iconDomainTarget {
+                    store.updateIconDomain(nil, for: account.id)
+                }
+                iconDomainTarget = nil
+            }
+            Button(L10n.Common.cancel, role: .cancel) { iconDomainTarget = nil }
+        } message: {
+            Text(L10n.OTP.IconDomain.message)
+        }
     }
 
     private var deleteBinding: Binding<Bool> {
@@ -150,6 +174,10 @@ struct OTPPane: View {
 
     private var noteBinding: Binding<Bool> {
         Binding(get: { noteTarget != nil }, set: { if !$0 { noteTarget = nil } })
+    }
+
+    private var iconDomainBinding: Binding<Bool> {
+        Binding(get: { iconDomainTarget != nil }, set: { if !$0 { iconDomainTarget = nil } })
     }
 
     /// 删除确认弹窗标题。
@@ -258,6 +286,7 @@ struct OTPPane: View {
                                               isCopied: copiedID == account.id,
                                               canReorder: canReorder,
                                               requestNote: { requestNote($0) },
+                                              requestIconDomain: { requestIconDomain($0) },
                                               requestReveal: { requestReveal($0) },
                                               requestDelete: { pendingDelete = $0 }) {
                                     // 鼠标点一下也要把选中对齐，否则 ↑↓ 会从看不见的地方接着走
@@ -384,6 +413,11 @@ struct OTPPane: View {
     private func requestNote(_ account: OTPAccount) {
         noteDraft = account.note ?? ""
         noteTarget = account
+    }
+
+    private func requestIconDomain(_ account: OTPAccount) {
+        iconDomainDraft = account.iconDomain ?? OTPIconDomain.inferred(for: account) ?? ""
+        iconDomainTarget = account
     }
 
     /// 查看设置密钥必须先过本机身份验证。日常复制验证码走 `copy`，不经过这里。
@@ -1006,6 +1040,7 @@ private struct OTPAccountRow: View {
     let isCopied: Bool
     let canReorder: Bool
     let requestNote: (OTPAccount) -> Void
+    let requestIconDomain: (OTPAccount) -> Void
     let requestReveal: (OTPAccount) -> Void
     let requestDelete: (OTPAccount) -> Void
     let action: () -> Void
@@ -1028,7 +1063,7 @@ private struct OTPAccountRow: View {
         Button(action: action) {
             HStack(spacing: Layout.Spacing.m) {
                 if settings.otpSiteBadgesEnabled {
-                    OTPSiteBadge(account: account)
+                    OTPSiteIcon(account: account)
                 } else {
                     ResultTile(symbol: account.kind == .steam ? "gamecontroller"
                                : account.algorithm.rawValue == "SHA1" ? "number.square"
@@ -1074,6 +1109,9 @@ private struct OTPAccountRow: View {
             Button(L10n.OTP.copyCode) { action() }
             Button(L10n.OTP.Reveal.action) { requestReveal(account) }
             Button(L10n.OTP.Note.action) { requestNote(account) }
+            if settings.otpSiteBadgesEnabled {
+                Button(L10n.OTP.IconDomain.action) { requestIconDomain(account) }
+            }
             Divider()
             Button(L10n.Common.moveUp) { shift(by: -1) }.disabled(canMoveUp == false)
             Button(L10n.Common.moveDown) { shift(by: 1) }.disabled(canMoveDown == false)
@@ -1137,6 +1175,41 @@ private struct OTPAccountRow: View {
                     .rotationEffect(.degrees(-90))
             }
             .frame(width: 16, height: 16)
+        }
+    }
+}
+
+/// 站点图标：先显示本地字母标，后台按域名拉 favicon，成功后再替换。
+/// 只有打开设置里的「站点图标」才会创建这个视图，所以关闭时不会发出任何请求。
+private struct OTPSiteIcon: View {
+    let account: OTPAccount
+    @State private var image: NSImage?
+
+    private var domain: String? { OTPIconDomain.inferred(for: account) }
+
+    var body: some View {
+        ZStack {
+            OTPSiteBadge(account: account)
+            if let image {
+                RoundedRectangle(cornerRadius: Layout.Metric.tileCornerRadius, style: .continuous)
+                    .fill(Theme.chipFill)
+                Image(nsImage: image)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .padding(3)
+            }
+        }
+        .frame(width: Layout.Metric.tile, height: Layout.Metric.tile)
+        .clipShape(RoundedRectangle(cornerRadius: Layout.Metric.tileCornerRadius,
+                                    style: .continuous))
+        .task(id: domain) {
+            image = nil
+            guard let domain else { return }
+            image = OTPIconStore.shared.cachedImage(for: domain)
+            if image == nil {
+                image = await OTPIconStore.shared.image(for: domain)
+            }
         }
     }
 }

@@ -28,6 +28,7 @@ The OTP subsystem has a separate architecture note: [docs/otp-architecture.md](d
 | OTP secrets | macOS Keychain (`SecItem*`) | Keychain ACL; no secret in UserDefaults or logs |
 | OTP account metadata (issuer, account name, note, order, drift, trash timestamp) | `UserDefaults` key `otp.accounts.v1` | **Plaintext JSON**. It does not contain secrets, but it does reveal service/account names. Moving this to an encrypted file is a planned hardening item. |
 | OTP local snapshots | `~/Library/Application Support/MiscKit/OTP/Backups/otp-snapshot.mkbak` | AES-256-GCM under a random 32-byte key in Keychain; `0600` file, `0700` directory; `last-good` copy |
+| OTP site icons (optional) | `~/Library/Application Support/MiscKit/OTP/Icons/` | Favicon PNG cache, `0600` file / `0700` directory, SHA-256(domain) filename; only populated when the setting is on, cleared when it is turned off |
 | OTP portable exports | User-selected path | Argon2id (`t=3`, `m=64 MiB`, `p=1`) + AES-256-GCM; user password required |
 | Hosts backups | `~/Library/Application Support/MiscKit/` | Local files created before privileged writes |
 | File index, app snapshot, settings-pane cache, quicklinks | `~/Library/Application Support/MiscKit/` | Local app data; not part of OTP backups |
@@ -51,7 +52,7 @@ The only background network request is Sparkle's update check: once a day agains
 - OTP backups never upload themselves.
 - Portable exports are written only to a path the user picks.
 - The OTP screen QR picker captures locally and recognizes in memory; it does not upload anything.
-- Local letter badges are computed from the service name; no favicon fetch is implemented.
+- Site icons are optional and off by default. When enabled, MiscKit fetches the service's own favicon directly from its domain (the page `<link rel="icon">`, then `/apple-touch-icon.png`, then `/favicon.ico`) and caches it locally. There is no third-party favicon service. Turning the setting off clears the cache.
 - Hosts editing and file search are local.
 
 ## Permissions

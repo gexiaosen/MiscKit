@@ -1156,6 +1156,13 @@ public enum L10n {
             }
         }
 
+        public enum IconDomain {
+            public static var action: String { L10n.tr("otp.iconDomain.action") }
+            public static var title: String { L10n.tr("otp.iconDomain.title") }
+            public static var placeholder: String { L10n.tr("otp.iconDomain.placeholder") }
+            public static var message: String { L10n.tr("otp.iconDomain.message") }
+        }
+
         public enum Note {
             public static var action: String { L10n.tr("otp.note.action") }
             public static var message: String { L10n.tr("otp.note.message") }

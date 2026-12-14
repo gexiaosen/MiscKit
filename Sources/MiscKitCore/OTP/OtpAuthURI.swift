@@ -53,6 +53,9 @@ public struct OTPAccount: Identifiable, Codable, Equatable, Sendable {
     /// 可选而非空串默认值：合成 Codable 对非可选字段遇到缺键会直接抛错，
     /// 而老版本的元数据里根本没有这个键。空串在写入时就被归一成 nil。
     public var note: String?
+    /// 站点图标的域名覆盖（例如 `4a.example.com`）。为空时按 issuer / 邮箱域名 / 内置映射推断。
+    /// 只影响图标缓存，不参与出码或去重。
+    public var iconDomain: String?
     /// 移入回收站的时间。nil = 正常使用；有值 = 已删除但仍在 30 天保留期内。
     /// 老元数据没有这个键，解出来是 nil。
     public var deletedAt: Date?
@@ -61,7 +64,7 @@ public struct OTPAccount: Identifiable, Codable, Equatable, Sendable {
                 account: String, algorithm: OTPAlgorithm = .sha1, digits: Int = 6,
                 period: Int = 30, counter: UInt64 = 0, keychainAccount: String,
                 addedAt: Date = .init(), sortIndex: Int = 0, note: String? = nil,
-                deletedAt: Date? = nil) {
+                iconDomain: String? = nil, deletedAt: Date? = nil) {
         self.id = id
         self.kind = kind
         self.issuer = issuer
@@ -74,6 +77,7 @@ public struct OTPAccount: Identifiable, Codable, Equatable, Sendable {
         self.addedAt = addedAt
         self.sortIndex = sortIndex
         self.note = note
+        self.iconDomain = iconDomain
         self.deletedAt = deletedAt
     }
 

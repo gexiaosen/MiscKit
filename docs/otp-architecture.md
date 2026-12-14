@@ -88,7 +88,7 @@ Every format feeds one collector:
 
 `OTPPane` uses a `TimelineView` for the remaining-period ring and reads codes only through `OTPStore.code(for:)`. Copy uses `ClipboardGuard.copySecret(_:validFor:)` with `min(60s, remaining)`. The import sheet has one primary link/QR input area, a file button, and a QR menu (image, clipboard image, screen selection); manual entry expands inline below the primary input with a short opacity/height animation. The row context menu can reveal a setup key/QR only after LocalAuthentication; the sheet recomputes the URI from the Keychain secret and drops it on close. The screen picker captures once in memory, overlays detected QR boxes on each display, and returns only the chosen payload.
 
-Optional local letter badges are computed from the service name with a stable FNV-1a hash. No favicon fetch or network request exists. The setting is off by default.
+Optional site icons are off by default. When enabled, `OTPIconStore` resolves a domain from the account's explicit `iconDomain`, the issuer URL, the account email, or a small built-in service map, then fetches the service's own favicon directly from that domain: first the page `<link rel="icon">`, then `/apple-touch-icon.png`, then `/favicon.ico`. No third-party icon service is used. Successful images are cached as PNG under `~/Library/Application Support/MiscKit/OTP/Icons/` (`0600` file, `0700` directory, SHA-256(domain) filename); failures fall back to the local FNV-1a letter badge. Turning the setting off clears both memory and disk caches.
 
 ## Testing
 

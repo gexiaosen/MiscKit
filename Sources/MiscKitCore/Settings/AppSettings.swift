@@ -140,8 +140,8 @@ public final class AppSettings {
         didSet { defaults.set(otpBackupEnabled, forKey: .otpBackupEnabled) }
     }
 
-    /// OTP 列表左侧是否显示按服务名生成的彩色字母标。
-    /// 完全本地计算，不抓 favicon、不发网络请求；默认关闭，保持原来的符号方块。
+    /// OTP 列表左侧是否显示站点图标：按域名拉取 favicon，失败回退彩色字母标。
+    /// 默认关闭；关闭时不会发起任何网络请求。
     public var otpSiteBadgesEnabled: Bool {
         didSet { defaults.set(otpSiteBadgesEnabled, forKey: .otpSiteBadgesEnabled) }
     }
