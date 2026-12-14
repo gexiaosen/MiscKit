@@ -94,7 +94,6 @@ struct ReminderPane: View {
             ))
             .labelsHidden()
             .toggleStyle(.switch)
-            .tint(Theme.ink)
             .controlSize(.mini)
         }
         .padding(.horizontal, Layout.Spacing.m)

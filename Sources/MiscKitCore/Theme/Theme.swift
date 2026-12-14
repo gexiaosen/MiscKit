@@ -12,6 +12,38 @@ public enum Theme {
     /// 系统蓝只在用户自己的开关/焦点环上出现，那是 OS 的决定，不是我们的配色。
     public static var ink: Color { Color(nsColor: .labelColor) }
 
+    /// 图标底色块用的那小组颜色。只给「图标井」上色 —— 文字、选中、玻璃仍然走墨色。
+    /// 这是 Apple 真正上色的地方（系统设置侧栏、Spotlight 结果），也是这版被说"太素"的地方。
+    public enum Palette {
+        public static var graphite: Color { Color(nsColor: .systemGray) }
+        public static var blue: Color { Color(nsColor: .systemBlue) }
+        public static var indigo: Color { Color(nsColor: .systemIndigo) }
+        public static var teal: Color { Color(nsColor: .systemTeal) }
+        public static var cyan: Color { Color(nsColor: .systemCyan) }
+        public static var green: Color { Color(nsColor: .systemGreen) }
+        public static var amber: Color { Color(nsColor: .systemOrange) }
+        public static var violet: Color { Color(nsColor: .systemPurple) }
+        public static var pink: Color { Color(nsColor: .systemPink) }
+    }
+
+    /// 压在彩色图标井上的符号：饱和底色上一律白色，深浅外观都不换。
+    public static var onTint: Color { .white }
+
+    /// 面板结果行左侧方块的底色，按工具分。应用行不会用到（它显示真实图标）。
+    public static func toolTint(_ id: ToolID) -> Color {
+        switch id {
+        case .files: return Palette.blue
+        case .otp: return Palette.green
+        case .calc: return Palette.amber
+        case .reminder: return Palette.cyan
+        case .hosts: return Palette.indigo
+        case .quicklink: return Palette.teal
+        case .dictionary: return Palette.violet
+        case .meeting: return Palette.pink
+        default: return Palette.graphite
+        }
+    }
+
     /// 压在墨色上的字：浅色外观为白、深色外观为近黑，跟着 `ink` 反向走。
     public static var inkInverted: Color { Color(nsColor: .textBackgroundColor) }
 

@@ -67,7 +67,6 @@ public enum SettingsChrome {
     /// 只有选中那一行自己垫一层玻璃；悬浮只垫淡灰，默认什么都不垫。
     public static func showsGlassPill(_ state: TabState) -> Bool { state == .selected }
     public static func showsHoverFill(_ state: TabState) -> Bool { state == .hover }
-    public static func iconUsesAccent(_ state: TabState) -> Bool { state == .selected }
     public static func labelWeight(_ state: TabState) -> Font.Weight {
         state == .selected ? .semibold : .regular
     }

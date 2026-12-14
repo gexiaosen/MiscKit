@@ -27,20 +27,27 @@ struct AvatarBadge: View {
 struct ResultTile: View {
     let symbol: String
     let index: Int
+    /// 工具自己的底色。nil 表示不上色（入口行等），保持中性方块。
+    var tint: Color?
     /// 选中态由 `RowSelection` 统一决定：方块反白实心，不靠整行铺灰底
     var selected = false
 
     var body: some View {
         RoundedRectangle(cornerRadius: Layout.Metric.tileCornerRadius, style: .continuous)
-            .fill(RowSelection.tileFill(selected: selected))
+            .fill(selected ? RowSelection.tileFill(selected: true) : (tint ?? Theme.tileFill))
             .frame(width: Layout.Metric.tile, height: Layout.Metric.tile)
             .overlay {
                 Image(systemName: symbol)
                     .font(Type.body)
-                    .foregroundStyle(selected ? RowSelection.tileText(selected: true)
-                                               : Theme.secondaryText)
+                    .foregroundStyle(symbolStyle)
                     .symbolRenderingMode(.monochrome)
             }
+    }
+
+    /// 选中的方块是墨底，符号反色；有底色的方块压白；中性方块用次级灰。
+    private var symbolStyle: Color {
+        if selected { return RowSelection.tileText(selected: true) }
+        return tint == nil ? Theme.secondaryText : Theme.onTint
     }
 
     static func digit(for index: Int) -> String? {
@@ -79,7 +86,9 @@ struct ResultRow: View {
                             }
                         }
                 } else {
-                    ResultTile(symbol: result.symbol, index: index, selected: isSelected)
+                    ResultTile(symbol: result.symbol, index: index,
+                               tint: Theme.toolTint(result.toolID),
+                               selected: isSelected)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     highlightedTitle

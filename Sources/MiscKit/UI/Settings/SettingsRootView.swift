@@ -33,6 +33,20 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .about: return "info.circle"
         }
     }
+
+    /// 图标井的底色。整窗唯一的彩色来源，和系统设置同一路数：
+    /// 选中只改字重与底，图标颜色不动 —— 一选就变黑会让人以为功能被禁用。
+    var tint: Color {
+        switch self {
+        case .general: return Theme.Palette.graphite
+        case .shortcuts: return Theme.Palette.indigo
+        case .tools: return Theme.Palette.blue
+        case .quicklinks: return Theme.Palette.teal
+        case .reminders: return Theme.Palette.cyan
+        case .permissions: return Theme.Palette.green
+        case .about: return Theme.Palette.graphite
+        }
+    }
 }
 
 /// 面板里点「打开设置…」时要落到哪个页签，由这里转一手：
@@ -142,14 +156,18 @@ struct SettingsRootView: View {
             // 挂 .animation(value:) 只会让颜色渐变，描边不会跨行移动。
             withAnimation(tabAnimation) { route.tab = tab }
         } label: {
-            HStack(spacing: Layout.Spacing.m) {
-                Image(systemName: tab.symbol)
-                    .font(Type.body)
-                    .imageScale(.large)
-                    // 左缘对齐，不是居中：图标左缘与红绿灯圆点同在距左 18 那条线（`tabIconLine`）。
-                    // 居中会让窄图标往里缩、宽图标向两侧溢出，六个图标就排不成一条线。
-                    .frame(width: 18, alignment: .leading)
-                    .foregroundStyle(SettingsChrome.iconUsesAccent(state) ? Theme.ink : Theme.rowText)
+            // 图标用 22pt 的色块，和系统设置一样；间距 8 让文字仍然落在原来那条竖线上
+            // （8 + 22 + 8 = 8 + 18 + 12）。
+            HStack(spacing: Layout.Spacing.s) {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(tab.tint)
+                    .frame(width: 22, height: 22)
+                    .overlay {
+                        Image(systemName: tab.symbol)
+                            .font(Type.label.weight(.semibold))
+                            .foregroundStyle(Theme.onTint)
+                    }
+                    .accessibilityHidden(true)
                 Text(tab.title)
                     .font(Type.body)
                     .fontWeight(SettingsChrome.labelWeight(state))

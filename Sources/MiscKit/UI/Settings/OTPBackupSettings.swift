@@ -18,7 +18,6 @@ struct OTPBackupSettingsContent: View {
         VStack(alignment: .leading, spacing: Layout.Spacing.s) {
             Toggle(L10n.OTP.Backup.autoSnapshot, isOn: $settings.otpBackupEnabled)
                 .toggleStyle(.switch)
-                .tint(Theme.ink)
             Text(L10n.OTP.Backup.autoSnapshotDetail)
                 .font(Type.meta)
                 .foregroundStyle(Theme.secondaryText)
@@ -338,14 +337,12 @@ private struct BackupPreviewSheet: View {
                                                      + loaded.preview.trash.conflicts.count))
                 }
                 .toggleStyle(.switch)
-                .tint(Theme.ink)
             }
             if loaded.preview.driftOffset != 0 {
                 Toggle(isOn: $applyDrift) {
                     Text(L10n.OTP.Backup.restoreDrift(String(format: "%.0f", loaded.preview.driftOffset)))
                 }
                 .toggleStyle(.switch)
-                .tint(Theme.ink)
             }
 
             let conflicts = loaded.preview.active.conflicts

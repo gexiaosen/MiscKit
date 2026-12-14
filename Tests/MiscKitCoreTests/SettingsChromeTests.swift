@@ -61,13 +61,12 @@ struct SettingsChromeTests {
         #expect(!SettingsChrome.showsHoverFill(.normal))
     }
 
-    @Test("强调色与字重只跟选中走")
+    /// 选中只改字重和底；图标井是带底色的，不再随选中改色
+    /// （2026-12-14 起侧栏图标跟系统设置一样上色）。
+    @Test("字重只跟选中走")
     func emphasis() {
         #expect(SettingsChrome.labelWeight(.selected) == .semibold)
         #expect(SettingsChrome.labelWeight(.normal) == .regular)
         #expect(SettingsChrome.labelWeight(.hover) == .regular)
-        #expect(SettingsChrome.iconUsesAccent(.selected))
-        #expect(!SettingsChrome.iconUsesAccent(.hover), "悬浮不该抢选中的视觉")
-        #expect(!SettingsChrome.iconUsesAccent(.normal))
     }
 }
