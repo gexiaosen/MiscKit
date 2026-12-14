@@ -140,13 +140,13 @@ struct FileSearchPane: View {
     private func chip(_ category: FileCategory) -> some View {
         let selected = model.category == category
         let fill = selected
-            ? Theme.accent
+            ? Theme.ink
             : (hoveredCategory == category ? Theme.controlHoverFill : Theme.chipFill)
         return Button {
             model.selectCategory(category)
         } label: {
             Text(category.label)
-                .font(.system(size: 11, weight: .medium))
+                .font(Type.label.weight(.medium))
                 .foregroundStyle(selected ? Theme.chipSelectedText : Theme.secondaryText)
                 .padding(.horizontal, 9)
                 .frame(height: 24)
@@ -171,9 +171,9 @@ struct FileSearchPane: View {
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: "gearshape")
-                    .font(.system(size: 10))
+                    .font(Type.meta)
                 Text(L10n.Files.Settings.button)
-                    .font(.system(size: 11))
+                    .font(Type.label)
             }
             .foregroundStyle(Theme.secondaryText)
             .padding(.horizontal, 9)
@@ -193,9 +193,9 @@ struct FileSearchPane: View {
     private func noticeBar(_ notice: String) -> some View {
         HStack(spacing: 5) {
             Image(systemName: "info.circle")
-                .font(.system(size: 10))
+                .font(Type.meta)
             Text(notice)
-                .font(.system(size: 11))
+                .font(Type.label)
                 .lineLimit(1)
                 .truncationMode(.tail)
         }
@@ -213,7 +213,7 @@ struct FileSearchPane: View {
                 LazyVStack(alignment: .leading, spacing: Layout.Metric.rowSpacing) {
                     if model.items.isEmpty {
                         Text(model.isSearching ? L10n.Files.searching : L10n.Launcher.noMatch)
-                            .font(.system(size: 12))
+                            .font(Type.label)
                             .foregroundStyle(Theme.textBody)
                             .padding(.horizontal, Layout.SpacingValue.rowPadding)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -325,12 +325,12 @@ struct FileSearchPane: View {
             // 不要给计数加 `.contentTransition(.numericText())`：切换分类时列表高度变化，
             // 底栏同帧下移，数字过渡会把旧文本快照留在原位置，形成"残影"。
             Text(model.isSearching ? L10n.Files.searching : model.countText)
-                .font(.system(size: 11).monospacedDigit())
+                .font(Type.label.monospacedDigit())
                 .foregroundStyle(Theme.textBody)
             if model.selectedCount > 0 {
                 Text(L10n.Files.selectedCount(model.selectedCount))
-                    .font(.system(size: 11, weight: .medium).monospacedDigit())
-                    .foregroundStyle(Theme.accent)
+                    .font(Type.label.weight(.medium).monospacedDigit())
+                    .foregroundStyle(Theme.ink)
             }
             Spacer(minLength: Layout.Spacing.s)
             sortMenu
@@ -360,7 +360,7 @@ struct FileSearchPane: View {
                 Image(systemName: "arrow.up.arrow.down")
                     .font(Type.micro)
                 Text(model.settings.sort.label)
-                    .font(.system(size: 11))
+                    .font(Type.label)
             }
             .foregroundStyle(Theme.secondaryText)
         }
@@ -382,8 +382,8 @@ struct FileSearchPane: View {
             model.setViewMode(mode)
         } label: {
             Image(systemName: symbol)
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(selected ? Theme.accent : Theme.secondaryText)
+                .font(Type.meta.weight(.medium))
+                .foregroundStyle(selected ? Theme.ink : Theme.secondaryText)
                 .frame(width: 22, height: 20)
                 .background(selected ? Theme.keycapFill.opacity(0.8) : .clear,
                             in: RoundedRectangle(cornerRadius: 5, style: .continuous))
@@ -431,10 +431,10 @@ private struct FileResultRow: View {
                 FileThumbnailView(url: item.url, isDirectory: item.isDirectory)
                 VStack(alignment: .leading, spacing: 2) {
                     highlightedTitle
-                        .font(.system(size: 14))
+                        .font(Type.body)
                         .lineLimit(1)
                     Text(FilePathDisplay.abbreviated(item.url))
-                        .font(.system(size: 11))
+                        .font(Type.label)
                         .foregroundStyle(Theme.textBody)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -442,7 +442,7 @@ private struct FileResultRow: View {
                 Spacer(minLength: Layout.Spacing.s)
                 if item.needsDownload {
                     Image(systemName: "icloud.slash")
-                        .font(.system(size: 11))
+                        .font(Type.label)
                         .foregroundStyle(Theme.warningText)
                         .accessibilityLabel(L10n.Files.iCloudNotDownloaded)
                 }
@@ -453,8 +453,8 @@ private struct FileResultRow: View {
                 }
                 if isMultiSelected {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Theme.accent)
+                        .font(Type.body.weight(.semibold))
+                        .foregroundStyle(Theme.ink)
                         .accessibilityLabel(L10n.Files.selected)
                 }
                 if showsShortcutHints { keycap }
@@ -497,7 +497,7 @@ private struct FileResultRow: View {
     private var keycap: some View {
         if let digit = ResultTile.digit(for: index) {
             Text("⌘\(digit)")
-                .font(.system(size: 11, weight: .medium, design: .rounded).monospacedDigit())
+                .font(Type.rounded(.meta).weight(.medium).monospacedDigit())
                 .foregroundStyle(Theme.keycapText.opacity(0.8))
                 .padding(.horizontal, 6)
                 .frame(height: 18)
@@ -512,7 +512,7 @@ private struct FileResultRow: View {
             return Text(item.name)
         }
         let head = Text(String(item.name[..<range.lowerBound]))
-        let hit = Text(String(item.name[range])).foregroundStyle(Theme.accent)
+        let hit = Text(String(item.name[range])).foregroundStyle(Theme.ink)
         let tail = Text(String(item.name[range.upperBound...]))
         return Text("\(head)\(hit)\(tail)")
     }
@@ -556,7 +556,7 @@ private struct FilePreviewPane: View {
                 .task(id: item.id) { await loadChildCount(item) }
             } else {
                 Text(L10n.Files.Preview.selectPrompt)
-                    .font(.system(size: 11))
+                    .font(Type.label)
                     .foregroundStyle(Theme.textBody)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -569,10 +569,10 @@ private struct FilePreviewPane: View {
             FileThumbnailView(url: item.url, isDirectory: item.isDirectory, size: 40)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.name)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(Type.label.weight(.semibold))
                     .lineLimit(2)
                 Text(kind(item))
-                    .font(.system(size: 10))
+                    .font(Type.meta)
                     .foregroundStyle(Theme.textBody)
             }
         }
@@ -582,11 +582,11 @@ private struct FilePreviewPane: View {
                           selectable: Bool = false, multiline: Bool = false) -> some View {
         HStack(alignment: .top, spacing: Layout.Spacing.s) {
             Text(label)
-                .font(.system(size: 10))
+                .font(Type.meta)
                 .foregroundStyle(Theme.textBody)
                 .frame(width: 58, alignment: .leading)
             Text(value)
-                .font(.system(size: 10.5))
+                .font(Type.meta)
                 .foregroundStyle(Theme.secondaryText)
                 .lineLimit(multiline ? 4 : 1)
                 .truncationMode(.middle)

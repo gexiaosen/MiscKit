@@ -8,16 +8,16 @@ final class FullBleedHostingView<Content: View>: NSHostingView<Content> {
 }
 
 /// 关于页使用的圆形应用标识。
+/// 2026-12-14：去掉强调色渐变，改单色墨圆 —— 装饰性渐变与浅色描边都在规范的禁止项里。
 struct AvatarBadge: View {
     var body: some View {
         Circle()
-            .fill(LinearGradient(colors: [Theme.avatarTop, Theme.avatarBottom],
-                                 startPoint: .topLeading, endPoint: .bottomTrailing))
+            .fill(Theme.avatarFill)
             .frame(width: Layout.Metric.avatarDiameter, height: Layout.Metric.avatarDiameter)
             .overlay(
                 Image(systemName: "bolt.fill")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .font(Type.row.weight(.semibold))
+                    .foregroundStyle(Theme.avatarGlyph)
             )
     }
 }
@@ -36,7 +36,7 @@ struct ResultTile: View {
             .frame(width: Layout.Metric.tile, height: Layout.Metric.tile)
             .overlay {
                 Image(systemName: symbol)
-                    .font(.system(size: 14))
+                    .font(Type.body)
                     .foregroundStyle(selected ? RowSelection.tileText(selected: true)
                                                : Theme.secondaryText)
                     .symbolRenderingMode(.monochrome)
@@ -83,18 +83,18 @@ struct ResultRow: View {
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     highlightedTitle
-                        .font(.system(size: 15, weight: RowSelection.titleWeight(selected: isSelected)))
+                        .font(Type.row.weight(RowSelection.titleWeight(selected: isSelected)))
                         .lineLimit(1)
                     if !result.subtitle.isEmpty {
                         Text(result.subtitle)
-                            .font(.system(size: 11))
+                            .font(Type.label)
                             .foregroundStyle(Theme.textBody)
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
                     if let detail = result.detail, !detail.isEmpty {
                         Text(detail)
-                            .font(.system(size: 12))
+                            .font(Type.label)
                             .foregroundStyle(Theme.textBody)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.top, 2)
@@ -174,7 +174,7 @@ struct ResultRow: View {
             }
         } else if !result.source.isEmpty {
             Text(result.source)
-                .font(.system(size: 12))
+                .font(Type.label)
                 .foregroundStyle(Theme.textBody)
                 .lineLimit(1)
                 .transition(.opacity)
@@ -185,7 +185,7 @@ struct ResultRow: View {
     private var keycap: some View {
         if let digit = ResultTile.digit(for: index) {
             Text("⌘\(digit)")
-                .font(.system(size: 11, weight: .medium, design: .rounded).monospacedDigit())
+                .font(Type.rounded(.meta).weight(.medium).monospacedDigit())
                 .foregroundStyle(Theme.keycapText.opacity(0.8))
                 .padding(.horizontal, 6)
                 .frame(height: 18)
@@ -194,7 +194,8 @@ struct ResultRow: View {
         }
     }
 
-    /// 命中片段用强调色，其余保持正文色（参考图里的橙色高亮）。
+    /// 命中片段：墨色 + 加粗 + 下划线，不再上蓝色。
+    /// 玻璃上的一块饱和色会把周围副标题压灰，墨色加一条线反而更"是这行被命中了"。
     private var highlightedTitle: Text {
         let title = result.title
         guard let fragment = result.highlight, !fragment.isEmpty,
@@ -202,7 +203,10 @@ struct ResultRow: View {
             return Text(title)
         }
         let head = Text(String(title[..<range.lowerBound]))
-        let hit = Text(String(title[range])).foregroundStyle(Theme.accent)
+        let hit = Text(String(title[range]))
+            .foregroundStyle(Theme.ink)
+            .fontWeight(.semibold)
+            .underline(true, color: Theme.ink.opacity(0.45))
         let tail = Text(String(title[range.upperBound...]))
         return Text("\(head)\(hit)\(tail)")
     }
@@ -223,8 +227,8 @@ private struct OTPCodeBadge: View {
                     .foregroundStyle(code == nil ? Theme.decorationOnly : Theme.rowText)
                 if let remaining = OTPStore.shared.secondsRemaining(for: account, date: timeline.date) {
                     Text("\(remaining)s")
-                        .font(Type.micro.monospacedDigit())
-                        .foregroundStyle(Theme.decorationOnly)
+                        .font(Type.label.monospacedDigit())
+                        .foregroundStyle(Theme.textTertiary)
                 }
             }
             .accessibilityLabel(L10n.Launcher.A11y.currentOTP)
@@ -321,18 +325,18 @@ struct ToastBanner: View {
                 Group {
                     if #available(macOS 26.0, *) {
                         Image(systemName: "checkmark")
-                            .font(.system(size: 9, weight: .bold))
+                            .font(Type.micro.weight(.bold))
                             .symbolEffect(.drawOn, options: .nonRepeating)
                     } else {
                         // 14/15 没有 drawOn：用脉冲承担同一个“刚刚生效”的提示。
                         Image(systemName: "checkmark")
-                            .font(.system(size: 9, weight: .bold))
+                            .font(Type.micro.weight(.bold))
                             .symbolEffect(.pulse, options: .nonRepeating)
                     }
                 }
             }
             Text(text)
-                .font(.system(size: 11, weight: .medium))
+                .font(Type.label.weight(.medium))
         }
         .foregroundStyle(tone == .success ? Theme.successText : Theme.errorText)
         .padding(.horizontal, 12)
@@ -411,7 +415,7 @@ struct ChromeGlass: ViewModifier {
         }
         // 玻璃自己给的边在浅色桌面上会消失，所以补一条 hairline 与一层投影
         .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 0.5))
-        .shadow(color: Theme.chromeShadow, radius: 26, y: 10)
+        .shadow(color: Theme.chromeShadow, radius: 14, y: 6)
     }
 }
 

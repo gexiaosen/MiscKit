@@ -13191,6 +13191,23 @@
           }
         }
       }
+    },
+    "otp.emptyHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan a QR code, paste a setup link, or enter a secret key. Codes stay on this Mac."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫二维码、粘贴设置链接，或手动填入密钥。验证码只在这台 Mac 上生成。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

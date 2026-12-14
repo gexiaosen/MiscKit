@@ -18,9 +18,9 @@ struct RowSelectionTests {
 
     @Test("方块：选中反白实心，未选中回到中性底")
     func tileSwapsFillAndText() {
-        #expect(RowSelection.tileFill(selected: true) == Theme.accent)
+        #expect(RowSelection.tileFill(selected: true) == Theme.ink)
         #expect(RowSelection.tileFill(selected: false) == Theme.tileFill)
-        #expect(RowSelection.tileText(selected: true) == Theme.tileTextOnAccent)
+        #expect(RowSelection.tileText(selected: true) == Theme.inkInverted)
         #expect(RowSelection.tileText(selected: false) == Theme.tileText)
     }
 

@@ -10,7 +10,7 @@ import Testing
 struct TypeGateTests {
     /// 棘轮：上限就是现存的字面量数，只准变短 ——
     /// 谁改到某个文件，就顺手把那个文件的剩余字面量换成 Type.*。
-    private let literalCeiling = 163
+    private let literalCeiling = 46
 
     private func sourcesRoot() -> URL {
         URL(fileURLWithPath: #filePath)          // Tests/MiscKitCoreTests/TypeGateTests.swift
@@ -24,6 +24,7 @@ struct TypeGateTests {
         return (e.compactMap { $0 as? URL }).filter { $0.pathExtension == "swift" }
     }
 
+    /// 2026-12-14：从 163 收到 46。剩下一律在 `HostsPane`（代码编辑器，等宽行高按 10.5 保留）。
     @Test("视图层的 .system(size:) 字面量不得超过登记上限")
     func literalRatchet() {
         let offenders = swiftFiles().filter {
@@ -36,6 +37,26 @@ struct TypeGateTests {
         let total = offenders.reduce(0) { $0 + $1.1 }
         #expect(total <= literalCeiling,
                 "字号字面量从 \(literalCeiling) 涨到 \(total)：请用 Type.display/panel/row/body/label/meta/micro")
+    }
+
+    /// 信息文字的下限：12pt。`HostsPane` 是等宽代码区，按编辑器尺寸例外；
+    /// 其余文件只允许 11（徽标）以上，9 / 10 / 10.5 一律不许再出现。
+    @Test("除 Hosts 代码区外，没有低于 11pt 的字面量")
+    func noSubElevenOutsideHosts() {
+        let allowedSmallFiles = ["HostsPane.swift", "Type.swift"]
+        var offenders: [String] = []
+        for url in swiftFiles() where !allowedSmallFiles.contains(url.lastPathComponent) {
+            guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
+            for line in text.split(separator: "\n") {
+                guard let range = line.range(of: "system(size: ") else { continue }
+                let tail = line[range.upperBound...].prefix(5)
+                let digits = tail.prefix { $0.isNumber || $0 == "." }
+                if let value = Double(digits), value < 11 {
+                    offenders.append("\(url.lastPathComponent): \(line.trimmingCharacters(in: .whitespaces))")
+                }
+            }
+        }
+        #expect(offenders.isEmpty, "这些位置还在用 9/10pt：\(offenders.joined(separator: " | "))")
     }
 
     @Test("七档磅值就是 macOS 语义字阶，且不低于官方最小值 10pt")

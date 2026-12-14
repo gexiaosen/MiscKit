@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 /// OTP 工作区：分组列表 + 剩余时间进度环 + 点一下就复制。
 /// 时间用 `TimelineView` 自己走，不额外起计时器；密钥永远只从 `OTPStore` 取。
 struct OTPPane: View {
-    static let contentHeight: CGFloat = 420
+    static let contentHeight: CGFloat = 452
 
     /// 键盘选中态由 `LauncherView` 持有（↑↓ 要经它路由），这里只画与响应
     let model: OTPWorkspaceModel
@@ -15,6 +15,7 @@ struct OTPPane: View {
     @State private var settings = AppSettings.shared
     @State private var a11y = AccessibilityPreferences.shared
     @Environment(\.appLanguage) private var appLanguage
+    @Environment(\.colorScheme) private var scheme
     @State private var query = ""
     @State private var copiedID: UUID?
     @State private var failure: String?
@@ -173,9 +174,9 @@ struct OTPPane: View {
         HStack(spacing: Layout.Spacing.m) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(L10n.Tools.OTP.titleRow)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(Type.body.weight(.semibold))
                 Text(subtitle)
-                    .font(.system(size: 11))
+                    .font(Type.label)
                     .foregroundStyle(Theme.textBody)
                     .contentTransition(.numericText())
                     .animation(rollAnimation, value: subtitle)
@@ -186,7 +187,7 @@ struct OTPPane: View {
                     showTrash = true
                 } label: {
                     Image(systemName: "trash")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(Type.label.weight(.medium))
                 }
                 .buttonStyle(.borderless)
                 .help(L10n.OTP.Trash.button)
@@ -194,9 +195,9 @@ struct OTPPane: View {
             }
             Button(L10n.OTP.Import.button) { showImport = true }
                 .buttonStyle(.borderless)
-                .font(.system(size: 11, weight: .medium))
+                .font(Type.label.weight(.medium))
         }
-        .frame(height: 34)
+        .frame(height: 38)
     }
 
     private var subtitle: String {
@@ -212,10 +213,10 @@ struct OTPPane: View {
     private func noticeBar(_ text: String, warning: Bool) -> some View {
         HStack(spacing: Layout.Spacing.s) {
             Image(systemName: warning ? "exclamationmark.triangle.fill" : "xmark.circle.fill")
-                .font(.system(size: 10))
+                .font(Type.meta)
                 .foregroundStyle(warning ? Theme.warningText : Theme.errorText)
             Text(text)
-                .font(.system(size: 11))
+                .font(Type.label)
                 .foregroundStyle(Theme.secondaryText)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -241,7 +242,7 @@ struct OTPPane: View {
                     emptyState
                 } else if visible.isEmpty {
                     Text(L10n.OTP.noMatch)
-                        .font(.system(size: 12))
+                        .font(Type.label)
                         .foregroundStyle(Theme.textBody)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, Layout.SpacingValue.rowPadding)
@@ -274,6 +275,13 @@ struct OTPPane: View {
         }
         .frame(maxHeight: .infinity)
         .scrollIndicators(.hidden)
+        // P2 内容 well：给列表一层极淡的不透明底，把"内容层"和"玻璃层"分开。
+        // 厚度只由 `Theme.contentWell` 控制，设成 .clear 就等于关掉这一层。
+        .background {
+            RoundedRectangle(cornerRadius: Layout.Metric.rowCornerRadius,
+                             style: .continuous)
+                .fill(Theme.contentWell(for: scheme))
+        }
         .onChange(of: model.selectedID) { _, selected in
             guard let selected else { return }
             proxy.scrollTo(selected, anchor: .center)
@@ -301,26 +309,41 @@ struct OTPPane: View {
         let isDue = issuer == L10n.OTP.keyReminderSection
         return issuer.isEmpty ? AnyView(EmptyView()) : AnyView(
             Text(issuer)
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(isDue ? Theme.warningText : Theme.textBody)
+                .font(Type.label.weight(.semibold))
+                .foregroundStyle(isDue ? Theme.warningText : Theme.textTertiary)
                 .padding(.horizontal, Layout.SpacingValue.rowPadding)
-                .padding(.top, Layout.Spacing.xs)
+                .padding(.top, Layout.Spacing.m)
                 // TimelineView 会把子视图按自身默认对齐方式摆放；显式撑满再左对齐，
                 // 避免分组标题被居中到列表中线。
                 .frame(maxWidth: .infinity, alignment: .leading)
         )
     }
 
+    /// 空态：一个小号 hero —— 一行标题、一句说明、一个文字动作。
+    /// 不再用那块 `previewFill` 灰底（它读起来像"加载失败"），也不插画。
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: Layout.Spacing.s) {
             Text(L10n.OTP.emptyAccounts)
-                .font(.system(size: 13, weight: .medium))
+                .font(Type.row.weight(.semibold))
+                .foregroundStyle(Theme.rowText)
+            Text(L10n.OTP.emptyHint)
+                .font(Type.label)
+                .foregroundStyle(Theme.textBody)
+                .fixedSize(horizontal: false, vertical: true)
+            Button {
+                showImport = true
+            } label: {
+                Text(L10n.OTP.Import.button)
+                    .font(Type.label.weight(.semibold))
+                    .foregroundStyle(Theme.ink)
+                    .underline(true, color: Theme.ink.opacity(0.35))
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 2)
         }
-        .padding(Layout.Spacing.m)
+        .padding(.horizontal, Layout.Spacing.m)
+        .padding(.top, Layout.Spacing.l)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.previewFill,
-                    in: RoundedRectangle(cornerRadius: Layout.Metric.innerCornerRadius,
-                                         style: .continuous))
     }
 
     // MARK: 底部：搜索 + 校准
@@ -329,21 +352,21 @@ struct OTPPane: View {
         HStack(spacing: Layout.Spacing.m) {
             HStack(spacing: 5) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 10))
+                    .font(Type.meta)
                     .foregroundStyle(Theme.decorationOnly)
                 TextField(L10n.OTP.searchPlaceholder, text: $query)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 11))
+                    .font(Type.label)
             }
             .padding(.horizontal, Layout.Spacing.s)
-            .frame(height: 24)
+            .frame(height: 26)
             .background(Theme.chipFill, in: Capsule())
             .frame(maxWidth: 260)
 
             Spacer(minLength: Layout.Spacing.s)
             driftControl
         }
-        .frame(height: 28)
+        .frame(height: 32)
     }
 
     private var rollAnimation: Animation? {
@@ -354,12 +377,12 @@ struct OTPPane: View {
     private var driftControl: some View {
         HStack(spacing: 6) {
             Text(L10n.OTP.calibrate)
-                .font(.system(size: 11))
+                .font(Type.label)
                 .foregroundStyle(Theme.secondaryText)
             Stepper(value: $store.driftOffset, in: -120...120, step: 5) {
                 Text("\(Int(store.driftOffset))s")
-                    .font(.system(size: 11).monospacedDigit())
-                    .foregroundStyle(store.driftOffset == 0 ? Theme.decorationOnly : Theme.accent)
+                    .font(Type.label.monospacedDigit())
+                    .foregroundStyle(store.driftOffset == 0 ? Theme.decorationOnly : Theme.ink)
                     .frame(width: 42, alignment: .trailing)
                     .contentTransition(.numericText())
                     .animation(rollAnimation, value: store.driftOffset)
@@ -432,19 +455,19 @@ struct OTPPane: View {
         VStack(alignment: .leading, spacing: Layout.Spacing.m) {
             HStack {
                 Text(L10n.OTP.Trash.title)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(Type.row.weight(.semibold))
                 Spacer()
                 Button(L10n.Common.done) { showTrash = false }
                     .keyboardShortcut(.cancelAction)
             }
             Text(L10n.OTP.Trash.description)
-                .font(.system(size: 11))
+                .font(Type.label)
                 .foregroundStyle(Theme.textBody)
                 .fixedSize(horizontal: false, vertical: true)
 
             if store.trashed.isEmpty {
                 Text(L10n.OTP.Trash.empty)
-                    .font(.system(size: 12))
+                    .font(Type.label)
                     .foregroundStyle(Theme.secondaryText)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             } else {
@@ -483,11 +506,11 @@ struct OTPPane: View {
         HStack(spacing: Layout.Spacing.s) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(account.displayName)
-                    .font(.system(size: 12))
+                    .font(Type.label)
                     .lineLimit(1)
                 if let deletedAt = account.deletedAt {
                     Text(L10n.OTP.Trash.daysLeft(OTPTrash.daysLeft(deletedAt: deletedAt)))
-                        .font(.system(size: 10))
+                        .font(Type.label)
                         .foregroundStyle(Theme.textBody)
                 }
             }
@@ -544,15 +567,15 @@ struct OTPPane: View {
         VStack(alignment: .leading, spacing: Layout.Spacing.m) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(L10n.OTP.Import.title)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(Type.row.weight(.semibold))
                 Text(L10n.OTP.Import.description)
-                    .font(.system(size: 11))
+                    .font(Type.label)
                     .foregroundStyle(Theme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             TextEditor(text: $importText)
-                .font(.system(size: 11))
+                .font(Type.label)
                 .textEditorStyle(.plain)
                 .focusEffectDisabled()
                 .focused($importTextFocused)
@@ -563,7 +586,7 @@ struct OTPPane: View {
                 .overlay(alignment: .topLeading) {
                     if importText.isEmpty {
                         Text(L10n.OTP.Import.placeholder)
-                            .font(.system(size: 11))
+                            .font(Type.label)
                             .foregroundStyle(Theme.decorationOnly)
                             .padding(.top, 8)
                             .padding(.leading, 5)
@@ -572,7 +595,7 @@ struct OTPPane: View {
                 }
                 .overlay(RoundedRectangle(cornerRadius: Layout.Metric.innerCornerRadius,
                                           style: .continuous)
-                    .strokeBorder(importTextFocused ? Theme.accent.opacity(0.55) : Theme.hairline,
+                    .strokeBorder(importTextFocused ? Theme.ink.opacity(0.55) : Theme.hairline,
                                   lineWidth: importTextFocused ? 1 : 0.5))
 
             importStatus
@@ -608,10 +631,10 @@ struct OTPPane: View {
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(Type.micro.weight(.semibold))
                         .rotationEffect(.degrees(showManualEntry ? 90 : 0))
                     Label(L10n.OTP.Manual.disclosure, systemImage: "key")
-                        .font(.system(size: 11))
+                        .font(Type.label)
                         .foregroundStyle(Theme.textBody)
                     Spacer(minLength: 0)
                 }
@@ -639,17 +662,17 @@ struct OTPPane: View {
     private var importStatus: some View {
         if let importResult {
             Text(importResult)
-                .font(.system(size: 11))
+                .font(Type.label)
                 .foregroundStyle(Theme.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
         }
         if let batchNotice {
             HStack(spacing: 5) {
                 Image(systemName: "qrcode")
-                    .font(.system(size: 10))
+                    .font(Type.label)
                     .foregroundStyle(Theme.secondaryText)
                 Text(batchNotice)
-                    .font(.system(size: 11))
+                    .font(Type.label)
                     .foregroundStyle(Theme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -658,12 +681,12 @@ struct OTPPane: View {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(Array(importFailures.prefix(3).enumerated()), id: \.offset) { _, failure in
                     Text("· \(failure.displayText)")
-                        .font(.system(size: 11))
+                        .font(Type.label)
                         .foregroundStyle(Theme.errorText)
                 }
                 if importFailures.count > 3 {
                     Text(L10n.OTP.Import.moreFailures(importFailures.count - 3))
-                        .font(.system(size: 11))
+                        .font(Type.label)
                         .foregroundStyle(Theme.secondaryText)
                 }
             }
@@ -679,7 +702,7 @@ struct OTPPane: View {
                 TextField(L10n.OTP.Manual.issuer, text: $manualIssuer)
                 TextField(L10n.OTP.Manual.account, text: $manualAccount)
             }
-            .font(.system(size: 11))
+            .font(Type.label)
             .textFieldStyle(.roundedBorder)
             HStack(spacing: Layout.Spacing.s) {
                 Picker(L10n.OTP.Manual.kindTitle, selection: $manualKind) {
@@ -702,26 +725,26 @@ struct OTPPane: View {
                     .id("picker-otp-digits-\(appLanguage.resolved.rawValue)")
                 } else {
                     Text(manualKind == .steam ? L10n.OTP.Manual.steamDetail : L10n.OTP.Manual.battleDetail)
-                        .font(.system(size: 10))
+                        .font(Type.label)
                         .foregroundStyle(Theme.textBody)
                 }
                 Spacer(minLength: 0)
             }
             HStack(spacing: Layout.Spacing.s) {
                 SecureField(L10n.OTP.Manual.secret, text: $manualSecret)
-                    .font(.system(size: 11).monospaced())
+                    .font(Type.label.monospaced())
                     .textFieldStyle(.roundedBorder)
                 Button(L10n.Common.add) { submitManual() }
             }
             Text(store.synchronizesToCloud
                  ? L10n.OTP.Manual.noteSync
                  : L10n.OTP.Manual.noteLocal)
-                .font(.system(size: 10))
+                .font(Type.label)
                 .foregroundStyle(Theme.textBody)
                 .fixedSize(horizontal: false, vertical: true)
             if let manualFeedback {
                 Text(manualFeedback)
-                    .font(.system(size: 11))
+                    .font(Type.label)
                     .foregroundStyle(manualFeedbackIsError ? Theme.errorText : Theme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -1037,16 +1060,23 @@ private struct OTPAccountRow: View {
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(account.displayName)
-                        .font(.system(size: 13))
+                        .font(Type.body)
                         .lineLimit(1)
                     Text(detail)
-                        .font(.system(size: 11))
+                        .font(Type.label)
                         .foregroundStyle(Theme.textBody)
                         .lineLimit(1)
                 }
                 Spacer(minLength: Layout.Spacing.s)
+                // 复制成功只给一个信号，不再把整行铺绿：颜色是提示，不是背景。
+                if isCopied {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(Type.row)
+                        .foregroundStyle(Theme.successText)
+                        .transition(.scale(scale: 0.8).combined(with: .opacity))
+                }
                 Text(code ?? "—")
-                    .font(.system(size: 20, weight: .medium, design: .rounded).monospacedDigit())
+                    .font(Type.rounded(.display).weight(.semibold).monospacedDigit())
                     .foregroundStyle(code == nil ? Theme.decorationOnly : Theme.tileText)
                     .contentTransition(.numericText())
                     .animation(rollAnimation, value: code)
@@ -1057,11 +1087,9 @@ private struct OTPAccountRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .background(isCopied ? Theme.successFill : .clear,
-                    in: RoundedRectangle(cornerRadius: Layout.Metric.rowCornerRadius,
-                                         style: .continuous))
-        // 键盘选中 = 和其余四张列表同一层玻璃 pill；刚复制过的那条另有绿底
+        // 键盘选中 = 和其余四张列表同一层玻璃 pill
         .modifier(SelectedRowGlass(selected: isSelected))
+        .animation(rollAnimation, value: isCopied)
         // ⌘1..9 直接复制对应行；第 10 行往后不再挂快捷键，避免与 ⌘0 撞车
         .modifier(RowShortcutModifier(index: index ?? 99))
         .dropDestination(for: String.self) { items, _ in
@@ -1132,11 +1160,11 @@ private struct OTPAccountRow: View {
                     .stroke(Theme.chipFill, lineWidth: 2)
                 Circle()
                     .trim(from: 0, to: CGFloat(remaining) / CGFloat(max(1, account.effectivePeriod)))
-                    .stroke(remaining <= 5 ? Theme.errorText : Theme.accent,
+                    .stroke(remaining <= 5 ? Theme.ember : Theme.ink,
                             style: StrokeStyle(lineWidth: 2, lineCap: .round))
                     .rotationEffect(.degrees(-90))
             }
-            .frame(width: 16, height: 16)
+            .frame(width: 18, height: 18)
         }
     }
 }
@@ -1174,7 +1202,7 @@ private struct OTPSiteBadge: View {
             .frame(width: Layout.Metric.tile, height: Layout.Metric.tile)
             .overlay {
                 Text(letter)
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .font(Type.rounded(.body).weight(.semibold))
                     .foregroundStyle(.white)
             }
             .accessibilityHidden(true)
@@ -1215,14 +1243,14 @@ private struct OTPRevealSheet: View {
         VStack(alignment: .leading, spacing: Layout.Spacing.m) {
             HStack {
                 Text(L10n.OTP.Reveal.title)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(Type.row.weight(.semibold))
                 Spacer()
                 Button(L10n.Common.done) { dismiss() }
                     .keyboardShortcut(.cancelAction)
             }
 
             Text(account.displayName)
-                .font(.system(size: 12))
+                .font(Type.label)
                 .foregroundStyle(Theme.textBody)
 
             if let qrImage {
@@ -1239,7 +1267,7 @@ private struct OTPRevealSheet: View {
 
             if let secretString {
                 Text(secretString)
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(Type.mono(.label))
                     .textSelection(.enabled)
                     .lineLimit(4)
                     .padding(Layout.Spacing.s)
@@ -1247,22 +1275,22 @@ private struct OTPRevealSheet: View {
                     .background(Theme.tileFill, in: RoundedRectangle(cornerRadius: 8))
             } else {
                 Text(L10n.OTP.Reveal.unavailable)
-                    .font(.system(size: 12))
+                    .font(Type.label)
                     .foregroundStyle(Theme.textBody)
             }
 
             Text(L10n.OTP.Reveal.hint)
-                .font(.system(size: 11))
+                .font(Type.label)
                 .foregroundStyle(Theme.textBody)
                 .fixedSize(horizontal: false, vertical: true)
 
             if copyFailed {
                 Text(L10n.Actions.clipboardFailed)
-                    .font(.system(size: 11))
+                    .font(Type.label)
                     .foregroundStyle(Theme.textBody)
             } else if copied {
                 Text(L10n.OTP.Reveal.copied)
-                    .font(.system(size: 11))
+                    .font(Type.label)
                     .foregroundStyle(Theme.textBody)
             }
 
@@ -1300,9 +1328,9 @@ private struct OTPImportPasswordSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.Spacing.m) {
             Text(L10n.OTP.Import.File.Password.title(format.displayName))
-                .font(.system(size: 15, weight: .semibold))
+                .font(Type.row.weight(.semibold))
             Text(L10n.OTP.Import.File.Password.detail)
-                .font(.system(size: 11))
+                .font(Type.label)
                 .foregroundStyle(Theme.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
             SecureField("", text: $password)
@@ -1311,7 +1339,7 @@ private struct OTPImportPasswordSheet: View {
                 .onSubmit { submit() }
             if let error {
                 Text(error)
-                    .font(.system(size: 11))
+                    .font(Type.label)
                     .foregroundStyle(Theme.errorText)
                     .fixedSize(horizontal: false, vertical: true)
             }

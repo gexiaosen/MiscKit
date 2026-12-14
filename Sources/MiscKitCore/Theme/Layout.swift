@@ -19,9 +19,10 @@ public enum Layout {
         /// 面板四角统一半径。收起与展开同形，展开只是向下拉伸，角部不跳变。
         /// 2026-10-22 定 20：先按 `barHeight / 2 = 30` 做成完整胶囊，你判"太圆、和其他项目不一致"
         /// （Selected 8/4/6、MoonPal 14/10/12、DentCore 24）。20 是"比系统卡片松一档、但不是胶囊"。
+        /// 2026-12-14 提到 22：对齐 iOS 26 内容卡的 26pt 一档，同时仍明显小于胶囊。
         /// ⚠ 这是观感取值，不是官方数值 —— Apple 没公布过面板/popover 的圆角。
-        /// 派生量都跟着它走：文字内缩 = 半径 + 12 = 32，行圆角 = 同心(半径, 8) = 12。
-        public static let panelRadius: CGFloat = 20
+        /// 派生量都跟着它走：文字内缩 = 半径 + 12 = 34，行圆角 = 同心(半径, 8) = 14。
+        public static let panelRadius: CGFloat = 22
         public static let panelGap: CGFloat = 10
         /// 让开圆角的文字内缩距离（= 半径 + 一点余量）
         public static let barTextInset: CGFloat = panelRadius + 12
@@ -33,8 +34,9 @@ public enum Layout {
         public static let rowSpacing: CGFloat = 2
         /// 行的圆角与容器同心：外层半径 − 内缩距离
         public static let rowCornerRadius: CGFloat = Layout.concentric(panelRadius, inset: listInset)
-        /// 序号方块不嵌在行的角上，同心规则不适用：按自身尺寸取四分之一
-        public static let tileCornerRadius: CGFloat = tile / 4
+        /// 序号方块 / 站点字母标。不嵌在行的角上，同心规则不适用：
+        /// 32pt 方块取 9（≈28%，参考规范里 32pt icon well 的 9–10）。
+        public static let tileCornerRadius: CGFloat = 9
         public static let maxVisibleRows: Int = 8
         public static let maxVisibleFileRows: Int = 7
         public static let fileChipsHeight: CGFloat = 36
@@ -44,9 +46,12 @@ public enum Layout {
         public static let previewWidth: CGFloat = 286
         /// 分栏预览的最小高度：保证 7 个属性字段不被裁切，行数少时不塌陷
         public static let filePreviewMinHeight: CGFloat = 220
-        public static let innerCornerRadius: CGFloat = 10
+        /// 卡片内部小块的圆角：比行小一档，同样走同心（面板 22 − 内缩 10）。
+        public static let innerCornerRadius: CGFloat = 12
         public static let topInsetRatio: CGFloat = 0.15
-        public static let rowHeight: CGFloat = 52
+        /// 行高。2026-12-14 由 52 提到 56：副标题从 11pt 抬到 12pt 后，
+        /// 52 会把两行文字压在一起；56 也让右侧验证码有呼吸空间。
+        public static let rowHeight: CGFloat = 56
         public static let rowHeightCompact: CGFloat = 40
         public static let previewBreakpoint: CGFloat = 620
         public static let avatarDiameter: CGFloat = 34

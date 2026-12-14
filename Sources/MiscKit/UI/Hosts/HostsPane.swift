@@ -319,7 +319,7 @@ struct HostsPane: View {
             Button(L10n.Hosts.UI.keepToolVersion) { store.keepToolVersion() }
                 .buttonStyle(.borderless)
                 .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(Theme.accent)
+                .foregroundStyle(Theme.ink)
         }
         .padding(.horizontal, Layout.Spacing.m)
         .frame(height: 34)
@@ -693,7 +693,7 @@ struct HostsPane: View {
                 .foregroundStyle(model.tab == item ? Theme.chipSelectedText : Theme.secondaryText)
                 .padding(.horizontal, 9)
                 .frame(height: 24)
-                .background(model.tab == item ? Theme.accent : Theme.chipFill, in: Capsule())
+                .background(model.tab == item ? Theme.ink : Theme.chipFill, in: Capsule())
         }
         .buttonStyle(.plain)
     }
@@ -783,7 +783,7 @@ struct HostsPane: View {
             return Text(domain)
         }
         let head = Text(String(domain[..<range.lowerBound]))
-        let hit = Text(String(domain[range])).foregroundStyle(Theme.accent)
+        let hit = Text(String(domain[range])).foregroundStyle(Theme.ink)
         let tail = Text(String(domain[range.upperBound...]))
         return Text("\(head)\(hit)\(tail)")
     }
@@ -1125,7 +1125,7 @@ struct HostsPane: View {
                     .foregroundStyle(canApply ? Theme.chipSelectedText : Theme.secondaryText)
                     .padding(.horizontal, 14)
                     .frame(height: 24)
-                    .background(canApply ? Theme.accent : Theme.chipFill, in: Capsule())
+                    .background(canApply ? Theme.ink : Theme.chipFill, in: Capsule())
             }
             .buttonStyle(.plain)
             .disabled(!canApply)

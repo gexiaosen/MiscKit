@@ -935,6 +935,7 @@ public enum L10n {
         public static func deleteTitleNamed(_ name: String) -> String { L10n.format("otp.deleteTitleNamed", name) }
         public static func digits8(_ period: String) -> String { L10n.format("otp.digits8", period) }
         public static var emptyAccounts: String { L10n.tr("otp.emptyAccounts") }
+        public static var emptyHint: String { L10n.tr("otp.emptyHint") }
         public static var keyReminderSection: String { L10n.tr("otp.keyReminder.section") }
         public static var noMatch: String { L10n.tr("otp.noMatch") }
         public static func periodSeconds(_ seconds: Int) -> String { L10n.format("otp.periodSeconds", Int64(seconds)) }

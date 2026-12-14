@@ -31,15 +31,15 @@ struct ReminderPane: View {
         HStack(alignment: .top, spacing: Layout.Spacing.m) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(headerTitle)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(Type.body.weight(.semibold))
                 Text(detail)
-                    .font(.system(size: 11))
+                    .font(Type.label)
                     .foregroundStyle(Theme.textBody)
             }
             Spacer(minLength: Layout.Spacing.m)
             Button(L10n.Common.openSettings) { SettingsRoute.shared.open(.reminders) }
                 .buttonStyle(.borderless)
-                .font(.system(size: 11, weight: .medium))
+                .font(Type.label.weight(.medium))
         }
     }
 
@@ -67,25 +67,25 @@ struct ReminderPane: View {
         let remaining = center.remainingSeconds[kind]
         return HStack(spacing: Layout.Spacing.m) {
             Image(systemName: kind.symbol)
-                .font(.system(size: 15))
-                .foregroundStyle(plan.enabled ? Theme.accent : Theme.decorationOnly)
+                .font(Type.row)
+                .foregroundStyle(plan.enabled ? Theme.ink : Theme.decorationOnly)
                 .frame(width: Layout.Metric.tile, height: Layout.Metric.tile)
             VStack(alignment: .leading, spacing: 3) {
                 Text(kind.label)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(Type.body.weight(.medium))
                 Text(cardSubtitle(kind: kind, plan: plan, remaining: remaining))
-                    .font(.system(size: 11).monospacedDigit())
+                    .font(Type.label.monospacedDigit())
                     .foregroundStyle(Theme.textBody)
             }
             Spacer(minLength: Layout.Spacing.m)
             if plan.enabled {
                 Button(L10n.Reminder.completeOnce) { center.markCompleted(kind) }
                     .buttonStyle(.borderless)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(Type.label.weight(.medium))
                     .disabled(center.remainingSeconds[kind] == nil)
                 Button(L10n.Reminder.snoozeButton) { center.markSnoozed(kind) }
                     .buttonStyle(.borderless)
-                    .font(.system(size: 11))
+                    .font(Type.label)
                     .disabled(center.remainingSeconds[kind] == nil)
             }
             Toggle("", isOn: Binding(

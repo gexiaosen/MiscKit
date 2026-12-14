@@ -149,7 +149,7 @@ struct SettingsRootView: View {
                     // 左缘对齐，不是居中：图标左缘与红绿灯圆点同在距左 18 那条线（`tabIconLine`）。
                     // 居中会让窄图标往里缩、宽图标向两侧溢出，六个图标就排不成一条线。
                     .frame(width: 18, alignment: .leading)
-                    .foregroundStyle(SettingsChrome.iconUsesAccent(state) ? Theme.accent : Theme.rowText)
+                    .foregroundStyle(SettingsChrome.iconUsesAccent(state) ? Theme.ink : Theme.rowText)
                 Text(tab.title)
                     .font(Type.body)
                     .fontWeight(SettingsChrome.labelWeight(state))
@@ -364,7 +364,7 @@ struct AboutPane: View {
                 .interpolation(.high)
                 .frame(width: iconSide, height: iconSide)
             Text("MiscKit")
-                .font(.system(size: 22, weight: .semibold))
+                .font(Type.display.weight(.semibold))
             Text(L10n.About.version(version))
                 .font(.caption)
                 .foregroundStyle(Theme.secondaryText)

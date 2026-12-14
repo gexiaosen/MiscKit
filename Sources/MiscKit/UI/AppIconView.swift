@@ -42,7 +42,7 @@ struct AppIconView: View {
                     .fill(Theme.tileFill)
                     .overlay {
                         Image(systemName: "app")
-                            .font(.system(size: 14))
+                            .font(Type.body)
                             .foregroundStyle(Theme.secondaryText)
                     }
             }

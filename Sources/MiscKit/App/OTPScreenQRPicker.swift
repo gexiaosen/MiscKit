@@ -219,7 +219,7 @@ private struct ScreenQRSelectionView: View {
 
             VStack(spacing: Layout.Spacing.s) {
                 Text(L10n.OTP.QR.screenInstruction)
-                    .font(.system(size: 14, weight: .medium))
+                    .font(Type.body.weight(.medium))
                     .foregroundStyle(.white)
                     .padding(.horizontal, Layout.Spacing.l)
                     .padding(.vertical, Layout.Spacing.s)

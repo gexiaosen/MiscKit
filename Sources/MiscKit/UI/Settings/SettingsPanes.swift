@@ -119,7 +119,7 @@ struct ShortcutsPane: View {
         LabeledContent {
             HStack(spacing: Layout.Spacing.m) {
                 Text(comboText(for: target.key))
-                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .font(Type.rounded(.body).weight(.medium))
                     .frame(minWidth: 96, alignment: .trailing)
                 Button(buttonTitle(for: target.key)) { toggleRecording(target.key) }
                 // 唤起键不能清空（面板就唤不起来了），它只有下面那个"恢复默认"。
@@ -179,7 +179,7 @@ struct ShortcutsPane: View {
                     LabeledContent(HotkeyTargets.title(of: orphan.key)) {
                         HStack(spacing: Layout.Spacing.m) {
                             Text(orphan.combo.displayString)
-                                .font(.system(size: 13, weight: .medium, design: .rounded))
+                                .font(Type.rounded(.body).weight(.medium))
                                 .frame(minWidth: 96, alignment: .trailing)
                             Button(L10n.Common.clear) { settings.hotkeys[orphan.key] = nil }
                         }
@@ -382,7 +382,7 @@ struct PermissionsPane: View {
             HStack(spacing: Layout.Spacing.m) {
                 Text(state.label)
                     .font(.caption)
-                    .foregroundStyle(state.isGranted ? Theme.accent : Theme.secondaryText)
+                    .foregroundStyle(state.isGranted ? Theme.ink : Theme.secondaryText)
                 Button(L10n.Permissions.request) { prompt() }
                 Button(L10n.Common.openSettings) { permissions.openSettings(pane) }
             }

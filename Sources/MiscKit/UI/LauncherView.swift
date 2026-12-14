@@ -286,7 +286,7 @@ struct LauncherView: View {
                 hintLayer
             }
         }
-        .font(.system(size: 22, weight: .regular))
+        .font(Type.display)
         .frame(width: model.panelWidth, height: Layout.Metric.barHeight, alignment: .leading)
     }
 
@@ -363,7 +363,7 @@ struct LauncherView: View {
                            onAction: { action in execute(action) })
         } else if results.isEmpty {
             Text(L10n.Launcher.noMatch)
-                .font(.system(size: 12))
+                .font(Type.label)
                 .foregroundStyle(Theme.textBody)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, Layout.Spacing.xl)

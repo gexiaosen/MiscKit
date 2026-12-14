@@ -4,7 +4,16 @@ import SwiftUI
 /// 尺寸/间距/时长见 `Layout`。
 @MainActor
 public enum Theme {
+    /// 系统强调色。**只给系统控件**（开关、焦点环）用，不要再画进界面。
     public static var accent: Color { Color(nsColor: .controlAccentColor) }
+
+    /// 界面里唯一的"强调"就是墨色本身（2026-12-14 定）：
+    /// 选中方块、命中片段、进度环全部改用它，把原来的系统蓝从主动作里撤掉。
+    /// 系统蓝只在用户自己的开关/焦点环上出现，那是 OS 的决定，不是我们的配色。
+    public static var ink: Color { Color(nsColor: .labelColor) }
+
+    /// 压在墨色上的字：浅色外观为白、深色外观为近黑，跟着 `ink` 反向走。
+    public static var inkInverted: Color { Color(nsColor: .textBackgroundColor) }
 
     /// 全项目的玻璃**一律不上色**（2026-10-21 定案）：给玻璃加 tint 会把文字冲掉，
     /// 实测薄荷色选中胶囊让副标题与序号都读不出来。Apple 没给 Glass 的 opacity，
@@ -36,6 +45,9 @@ public enum Theme {
     /// 白色桌面上 0.85 被冲淡到"看着发灰"（他连着两轮说"还是有点底"）。
     /// 玻璃仍然一层、仍然不上色，这里只是不再自己先打八五折。
     public static var rowText: Color { Color(nsColor: .labelColor) }
+    /// 第三级文字（计数、剩余秒数、时间戳）。比 `textBody` 再退一档，
+    /// 但仍是"能读"的语义色 —— 不要拿 `decorationOnly` 去承担信息。
+    public static var textTertiary: Color { Color(nsColor: .secondaryLabelColor) }
     /// 只用于装饰与占位（水印、禁用态点缀）。承载信息的文字一律用 `textBody` 以上。
     public static var decorationOnly: Color { Color(nsColor: .tertiaryLabelColor) }
     /// 应用图标角上那个「正在运行」的点。绿色是要一眼看见"它开着"，跟命中高亮无关。
@@ -46,18 +58,24 @@ public enum Theme {
     public static var rowSelection: Color { Color(nsColor: .unemphasizedSelectedContentBackgroundColor) }
     public static var tileFill: Color { Color(nsColor: .quaternaryLabelColor) }
     public static var tileText: Color { Color(nsColor: .labelColor) }
-    /// 压在强调色上的字：用系统给的"选中态文字色"，不手写白色
-    public static var tileTextOnAccent: Color { Color(nsColor: .alternateSelectedControlTextColor) }
     public static var keycapFill: Color { Color(nsColor: .quaternaryLabelColor) }
     public static var keycapText: Color { Color(nsColor: .secondaryLabelColor) }
     public static var chipFill: Color { Color(nsColor: .quaternaryLabelColor).opacity(0.55) }
-    public static var chipSelectedText: Color { .white }
+    /// 胶囊选中态的字：压在墨色上，不能写死白色（深色外观墨色是白的）。
+    public static var chipSelectedText: Color { Color(nsColor: .textBackgroundColor) }
     public static var warningText: Color { Color(nsColor: .systemOrange) }
     public static var errorText: Color { Color(nsColor: .systemRed) }
     public static var successText: Color { Color(nsColor: .systemGreen) }
+    /// 唯一允许出现在"时间将尽"上的暖色：倒计时最后 5 秒。
+    public static var ember: Color { Color(nsColor: .systemOrange) }
+    /// 内容层（列表/分组）压在玻璃上的那层极淡底衬。0 就是不铺。
+    /// P2 的"内容 well"只由这一个数控制，觉得太厚/太薄就改它。
+    public static func contentWell(for scheme: ColorScheme) -> Color {
+        Color(nsColor: .windowBackgroundColor).opacity(scheme == .dark ? 0.34 : 0.30)
+    }
     public static var previewFill: Color { Color(nsColor: .underPageBackgroundColor).opacity(0.35) }
     /// 多选行与批量操作按钮的强调色铺底。
-    public static var multiSelectionFill: Color { accent.opacity(0.14) }
+    public static var multiSelectionFill: Color { ink.opacity(0.10) }
     public static var errorFill: Color { Color(nsColor: .systemRed).opacity(0.09) }
     /// 警告态曾经没有自己的铺底色，`OTPPane` 只能写 `warning ? errorFill : errorFill`。
     public static var warningFill: Color { Color(nsColor: .systemOrange).opacity(0.10) }
@@ -83,8 +101,9 @@ public enum Theme {
     /// 玻璃外框与内容卡的投影色：浅色桌面上玻璃边几乎不存在，
     /// 只有描边 + 投影才能把"这是一块面、卡片浮在它上面"读出来。
     public static var chromeShadow: Color { Color(nsColor: .black).opacity(0.18) }
-    public static var avatarTop: Color { accent }
-    public static var avatarBottom: Color { Color(nsColor: .controlAccentColor).opacity(0.55) }
+    /// 关于页的应用标识：单色墨圆（规范禁止装饰性渐变）。
+    public static var avatarFill: Color { ink }
+    public static var avatarGlyph: Color { inkInverted }
 
     // MARK: 屏幕提醒（2026-10-26 取自验收 demo）
 

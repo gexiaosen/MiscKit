@@ -128,14 +128,14 @@ struct CalcPane: View {
             if listing == .active {
                 TextField(L10n.Calc.searchPlaceholder, text: $searchTerm)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 11))
+                    .font(Type.label)
                     .padding(.horizontal, Layout.Spacing.s)
                     .frame(height: 22)
                     .background(Theme.previewFill,
                                 in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             } else {
                 Text(L10n.Calc.archivedHeader(store.archivedSheets.count))
-                    .font(.system(size: 11))
+                    .font(Type.label)
                     .foregroundStyle(Theme.secondaryText)
                     .padding(.horizontal, Layout.Spacing.s)
             }
@@ -146,7 +146,7 @@ struct CalcPane: View {
                     }
                     if listedSheets.isEmpty {
                         Text(listing == .archived ? L10n.Calc.emptyArchived : L10n.Calc.emptyMatching)
-                            .font(.system(size: 11))
+                            .font(Type.label)
                             .foregroundStyle(Theme.textBody)
                             .padding(.horizontal, Layout.Spacing.s)
                     }
@@ -161,11 +161,11 @@ struct CalcPane: View {
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "plus")
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(Type.meta.weight(.semibold))
                         Text(L10n.Calc.newSheet)
-                            .font(.system(size: 11, weight: .medium))
+                            .font(Type.label.weight(.medium))
                     }
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(Theme.ink)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(.plain)
@@ -176,9 +176,9 @@ struct CalcPane: View {
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: listing == .archived ? "chevron.left" : "archivebox")
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(Type.meta.weight(.semibold))
                     Text(listing == .archived ? L10n.Calc.backToActive : L10n.Calc.archivedButton(store.archivedSheets.count))
-                        .font(.system(size: 11, weight: .medium))
+                        .font(Type.label.weight(.medium))
                 }
                 .foregroundStyle(Theme.secondaryText)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -201,7 +201,7 @@ struct CalcPane: View {
             model.focus(sheet.rows.first?.id)
         } label: {
             Text(sheet.name)
-                .font(.system(size: 11).monospacedDigit())
+                .font(Type.label.monospacedDigit())
                 .foregroundStyle(isSelected ? Theme.tileText : Theme.secondaryText)
                 .lineLimit(1)
                 .padding(.horizontal, Layout.Spacing.s)
@@ -259,7 +259,7 @@ struct CalcPane: View {
                 .controlSize(.small)
         }
         .controlSize(.small)
-        .font(.system(size: 11))
+        .font(Type.label)
         .frame(height: 26)
     }
 
@@ -324,7 +324,7 @@ private struct CalcRowView: View {
         VStack(alignment: .leading, spacing: 2) {
             TextField(L10n.Calc.expressionPlaceholder, text: binding)
                 .textFieldStyle(.plain)
-                .font(.system(size: 17, design: .rounded))
+                .font(Type.rounded(.panel))
                 .lineLimit(1)
                 // ↵ 在下一行接着写，不用先挪光标
                 .onSubmit { addRow?() }
@@ -379,16 +379,16 @@ private struct CalcRowView: View {
         let expression = row.expression.trimmingCharacters(in: .whitespacesAndNewlines)
         if expression.isEmpty {
             Text("=")
-                .font(.system(size: 15, weight: .medium))
+                .font(Type.row.weight(.medium))
                 .foregroundStyle(Theme.decorationOnly)
         } else if case .success(let value) = CalcEvaluator.evaluate(expression) {
             let text = CalcFormat.string(value, scale: store.scale, grouping: store.groupingEnabled)
             HStack(spacing: 6) {
                 Text("=")
-                    .font(.system(size: 15, weight: .medium))
+                    .font(Type.row.weight(.medium))
                     .foregroundStyle(Theme.decorationOnly)
                 Text(text)
-                    .font(.system(size: 22, weight: .semibold, design: .rounded).monospacedDigit())
+                    .font(Type.rounded(.display).weight(.semibold).monospacedDigit())
                     .foregroundStyle(Theme.tileText)
                     .contentTransition(.numericText())
                     .animation(rollAnimation, value: text)
@@ -397,7 +397,7 @@ private struct CalcRowView: View {
             HStack(spacing: 6) {
                 markedExpression(issue)
                 Text(issue.message)
-                    .font(.system(size: 11))
+                    .font(Type.label)
                     .foregroundStyle(Theme.errorText)
                     .lineLimit(1)
             }

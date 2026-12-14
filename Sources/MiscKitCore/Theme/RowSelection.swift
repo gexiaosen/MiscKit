@@ -10,14 +10,14 @@ import SwiftUI
 /// 放 Core 而不是 UI 层，是为了让这套映射能被单测钉住，也让六处列表共用一份定义。
 @MainActor
 public enum RowSelection {
-    /// 序号/符号方块：选中时实心强调色，未选中时中性半透明底
+    /// 序号/符号方块：选中时实心墨色，未选中时中性半透明底
     public static func tileFill(selected: Bool) -> Color {
-        selected ? Theme.accent : Theme.tileFill
+        selected ? Theme.ink : Theme.tileFill
     }
 
-    /// 方块上的数字/符号：选中时反白（压在强调色上，中性灰读不出来）
+    /// 方块上的数字/符号：选中时反白（压在墨色上，中性灰读不出来）
     public static func tileText(selected: Bool) -> Color {
-        selected ? Theme.tileTextOnAccent : Theme.tileText
+        selected ? Theme.inkInverted : Theme.tileText
     }
 
     /// 标题字重：选中加粗一档。11pt 副标题不动，避免整行变宽抖动
