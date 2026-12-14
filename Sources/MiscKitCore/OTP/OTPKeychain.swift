@@ -95,6 +95,9 @@ public final class KeychainSecretStore: SecretStoring, @unchecked Sendable {
 
     private let service: String
     private let accessGroup: String?
+    /// 备份密钥这类“只该留在本机”的条目把非同步档排前面；
+    /// OTP 主仓仍按原顺序优先 iCloud 同步。
+    private let prefersLocalOnly: Bool
     private let lock = NSLock()
     private var cache: [String: Data] = [:]
     /// 本进程内确认取不到的条目。不记住的话，面板每秒重算会把同一扇被拒的门再敲一遍。
@@ -122,6 +125,7 @@ public final class KeychainSecretStore: SecretStoring, @unchecked Sendable {
         self.service = service
         self.accessGroup = accessGroup
         self._synchronizesToCloud = synchronizesToCloud
+        self.prefersLocalOnly = !synchronizesToCloud
     }
 
     // MARK: 读
@@ -448,9 +452,13 @@ public final class KeychainSecretStore: SecretStoring, @unchecked Sendable {
     // MARK: 内部
 
     private func orderedVariants() -> [Variant] {
+        var base = Self.variants
+        if prefersLocalOnly {
+            base = [Self.variants[1], Self.variants[2], Self.variants[0]]
+        }
         lock.lock(); let known = knownVariant; lock.unlock()
-        guard let known, let index = Self.variants.firstIndex(of: known) else { return Self.variants }
-        return [Self.variants[index]] + Self.variants.filter { $0 != known }
+        guard let known, let index = base.firstIndex(of: known) else { return base }
+        return [base[index]] + base.filter { $0 != known }
     }
 
     private func put(_ data: Data, account: String, variant: Variant) -> Bool {

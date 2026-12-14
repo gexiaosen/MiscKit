@@ -1,0 +1,105 @@
+# Security & Privacy
+
+MiscKit is a local macOS launcher, not a hosted service. This document states what data exists, where it lives, which network requests are possible, which permissions are used, and what the security model does **not** protect against.
+
+The OTP subsystem has a separate architecture note: [docs/otp-architecture.md](docs/otp-architecture.md).
+
+## Scope
+
+**In scope**
+
+- OTP secrets, account metadata, notes, local snapshots, and password-protected exports.
+- Clipboard handling of one-time codes.
+- Hosts file editing and its backups.
+- The update channel and build/release gates.
+- Permissions requested by the app.
+
+**Out of scope**
+
+- Malware already running as the logged-in user, a keylogger, or a compromised macOS.
+- An attacker with physical access to an unlocked session.
+- iCloud Keychain's own security and availability.
+- Cloud storage chosen by the user for a portable export; MiscKit never uploads backups itself.
+
+## Data at rest
+
+| Data | Location | Protection |
+|---|---|---|
+| OTP secrets | macOS Keychain (`SecItem*`) | Keychain ACL; no secret in UserDefaults or logs |
+| OTP account metadata (issuer, account name, note, order, drift, trash timestamp) | `UserDefaults` key `otp.accounts.v1` | **Plaintext JSON**. It does not contain secrets, but it does reveal service/account names. Moving this to an encrypted file is a planned hardening item. |
+| OTP local snapshots | `~/Library/Application Support/MiscKit/OTP/Backups/otp-snapshot.mkbak` | AES-256-GCM under a random 32-byte key in Keychain; `0600` file, `0700` directory; `last-good` copy |
+| OTP portable exports | User-selected path | Argon2id (`t=3`, `m=64 MiB`, `p=1`) + AES-256-GCM; user password required |
+| Hosts backups | `~/Library/Application Support/MiscKit/` | Local files created before privileged writes |
+| File index, app snapshot, settings-pane cache, quicklinks | `~/Library/Application Support/MiscKit/` | Local app data; not part of OTP backups |
+| Preferences, scratchpad, aliases, recents | `UserDefaults` | Local app data |
+
+OTP backups contain account metadata, all secrets, notes, drift offset, and the trash. They do **not** contain hotkeys, Hosts, file indexes, or UI settings.
+
+### Keys and passwords
+
+- OTP secrets are written to the Keychain first; metadata is written only after the secret succeeds. A failed metadata write can leave an unreferenced Keychain item, but never a listed account with no secret.
+- Deleting an account only sets `deletedAt`; the secret remains in Keychain for 30 days so it can be restored. Expiry, "delete now", or "empty trash" removes the secret.
+- The local snapshot key is generated randomly and stored in the Keychain, not derived from a user password. It cannot move to another Mac.
+- A portable export is protected by a user password. Argon2id parameters read from a file are bounded (`t≤10`, `m≤256 MiB`, `p≤4`) before any work is done. A wrong password is reported as an authentication failure; a correctly decrypted but malformed payload is reported as corruption.
+- Writes use a same-directory temporary file, `fsync`, and atomic rename. An unreadable existing snapshot is copied to a conflict file before a new snapshot replaces it.
+- Restore is two-phase: allocate new Keychain accounts and write all secrets first; only after every write succeeds replace metadata. On failure, newly written keys are removed and old data is left untouched.
+
+## Network
+
+The only background network request is Sparkle's update check: once a day against the GitHub Releases `appcast.xml`, with EdDSA signature verification. There is no analytics, telemetry, crash upload, or account service.
+
+- OTP backups never upload themselves.
+- Portable exports are written only to a path the user picks.
+- The OTP screen QR picker captures locally and recognizes in memory; it does not upload anything.
+- Local letter badges are computed from the service name; no favicon fetch is implemented.
+- Hosts editing and file search are local.
+
+## Permissions
+
+| Permission | When | Notes |
+|---|---|---|
+| Input Monitoring | Optional: double-tap modifier to summon | Uses `NSEvent` global monitoring, not Accessibility |
+| Screen Recording | Only when the user clicks **Choose QR on Screen…** | One capture, held in memory; no file is written. TCC may require an app restart after granting. |
+| Files & Folders | When file search/index first reads Desktop, Documents, or Downloads | macOS prompts on first access; MiscKit does not claim to know the TCC state |
+| Keychain | OTP secret reads/writes | Standard macOS Keychain access |
+| LocalAuthentication | Before portable export, restore, or showing a setup key | `.deviceOwnerAuthentication`: Touch ID or device password. Daily code copying deliberately does **not** prompt. |
+| Administrator authorization | Applying `/etc/hosts` | Uses `osascript`; credentials are never stored or cached |
+
+The app does **not** request Camera or Accessibility permission. Camera scanning, a menu-bar mini panel, Raycast/Alfred bridges, and a master-password vault are intentionally not implemented.
+
+## Clipboard
+
+When copying an OTP code, MiscKit writes both `org.nspasteboard.ConcealedType` and `org.nspasteboard.TransientType`, so clipboard managers that honor these markers can skip it. The code is cleared at `min(60 seconds, remaining time in the current period)`, with a minimum of one second, and only if the pasteboard still contains the content MiscKit wrote. A user's newer clipboard content is never erased.
+
+## OTP input and import
+
+- `otpauth://` links, Google Authenticator migration links, QR images, and plaintext exports from Aegis, 2FAS, Bitwarden, Authenticator, and password-manager CSV files are supported.
+- Plaintext and encrypted 2FAS backups are supported; Authenticator v3 encrypted backups are supported with its Argon2id verification and CryptoJS-compatible decryption. The password is used only in memory, never written to disk or logs. Encrypted Aegis and Bitwarden exports are identified and rejected with an explicit message; encrypted Ente/Proton formats are not recognized yet. No format is guessed or brute-forced.
+- Import files are capped at 16 MiB. Format is chosen from structure, not only the extension. Unsupported entries are skipped and counted without failing the whole file.
+- CSV reads only the OTP, name, username, and website columns; password and other columns are not read. Parsed fields are dropped after the row is consumed. Failure messages never contain the secret or the full `otpauth://` URI.
+- Imported secrets are held in `SecretBytes`, which zeroes its buffer when released, and are written through the same Keychain-first path as manual entries.
+- On macOS 15.4 and later, the system may gate programmatic clipboard reads under **System Settings → Privacy & Security → Paste from Other Apps**. MiscKit reads clipboard text only when the optional prefill setting is on and the panel is summoned shortly after a copy, or when the user presses **Paste Image**; explicit Command-V inside a text field is handled by AppKit and does not prompt. If access is set to Deny, the import sheet points back to that setting instead of silently reporting an empty clipboard.
+
+## Screen QR
+
+**Choose QR on Screen…** uses ScreenCaptureKit to capture each display once. The image stays in memory, Vision detects QR codes, and a borderless overlay lets the user click one code or press Esc. The overlay and captured images are released when the selection ends. No screenshot is written to disk, no camera is opened, and no frame is retained after import.
+
+## Update chain and release
+
+- CI builds separate `arm64` and `x86_64` DMGs. Local development builds use a separate bundle id and data directory.
+- Release DMGs are ad-hoc signed (no Apple notarization), so the first launch requires a one-time Gatekeeper override.
+- Sparkle updates are EdDSA-signed; the appcast and archive are produced by CI. The app does not install an update without signature verification.
+- CI runs the secret scan (`Scripts/scan-secrets.sh`) and the test suite; local release gates expect `make scan` and `swift test` before packaging.
+
+## Known limits
+
+- **Account metadata is plaintext** in `UserDefaults`. This is a known hardening gap, not a secret leak: OTP secrets remain in Keychain.
+- **Ad-hoc signing and iCloud Keychain**: iCloud Keychain synchronization may be unavailable for ad-hoc builds. This is one reason encrypted backups exist.
+- **No master-password vault or auto-lock**: MiscKit is a launcher; adding a vault unlock would break the one-hotkey experience. OTP secrets are protected by the Keychain, not by an app-level vault.
+- **Screen Recording TCC state**: macOS has no public API to distinguish "never asked" from "denied". The Settings row may show "not determined" until the user requests it.
+- **Backups do not protect against malware running as the user**. They protect against accidental deletion, bad imports, disk corruption, and moving to another Mac via a portable export.
+- **No cloud sync, WebDAV, Dropbox, OneDrive, Google Drive, or multi-device merge engine**.
+
+## Reporting
+
+Report vulnerabilities privately through GitHub Security Advisories or the maintainer contact, not in a public issue with exploit details. Please include the affected version, steps to reproduce, and impact.

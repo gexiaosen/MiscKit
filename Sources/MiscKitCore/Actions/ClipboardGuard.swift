@@ -13,8 +13,13 @@ import Foundation
 public final class ClipboardGuard {
     public static let shared = ClipboardGuard()
 
-    /// 清剪贴板前的停留秒数
+    /// 清剪贴板前的停留秒数（普通密钥的兜底上限）
     public var lifetime: TimeInterval = 60
+
+    /// 让剪贴板管理器跳过这一条的约定类型。Safay 用同一组 UTI；
+    /// 不认这套约定的工具会照常记录，所以它只是"尽量"，不是保证。
+    public static let concealedType = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
+    public static let transientType = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
 
     /// 最后一次由本 App 写入时的 changeCount；`ClipboardWatch` 用它识别"这份是我们自己复制的"。
     public private(set) var lastOwnChangeCount: Int?
@@ -37,11 +42,29 @@ public final class ClipboardGuard {
         return true
     }
 
-    /// 密钥：写完登记，并起一条 60 秒的自动清出。
+    /// 密钥：写完登记为敏感/临时内容，并起自动清出。
+    /// `validFor` 传当前验证码的剩余秒数：周期已经走完的码没有留在板上的意义，
+    /// 实际停留取 min(lifetime, validFor)，最少 1 秒（立刻清会让粘贴来不及）。
     @discardableResult
-    public func copySecret(_ text: String) -> Bool {
-        guard write(text) else { return false }
-        scheduleClear()
+    public func copySecret(_ text: String, validFor: TimeInterval? = nil) -> Bool {
+        guard writeSecret(text) else { return false }
+        let seconds: TimeInterval
+        if let validFor {
+            seconds = min(lifetime, max(1, validFor))
+        } else {
+            seconds = lifetime
+        }
+        scheduleClear(after: seconds)
+        return true
+    }
+
+    private func writeSecret(_ text: String) -> Bool {
+        pasteboard.clearContents()
+        guard pasteboard.setString(text, forType: .string) else { return false }
+        // 只放空数据、不放内容：这两个类型是给剪贴板管理器看的标记，不是可粘贴的数据。
+        _ = pasteboard.setData(Data(), forType: Self.concealedType)
+        _ = pasteboard.setData(Data(), forType: Self.transientType)
+        lastOwnChangeCount = pasteboard.changeCount
         return true
     }
 
@@ -58,10 +81,9 @@ public final class ClipboardGuard {
         return true
     }
 
-    private func scheduleClear() {
+    private func scheduleClear(after seconds: TimeInterval) {
         task?.cancel()
         let expected = pasteboard.changeCount
-        let seconds = lifetime
         task = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(seconds))
             guard !Task.isCancelled, let self else { return }

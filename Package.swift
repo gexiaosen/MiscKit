@@ -14,8 +14,28 @@ let package = Package(
         .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.10.1"),
     ],
     targets: [
+        // Argon2id 参考实现（CC0 / Apache-2.0），只编 ref 版本、不启 pthread。
+        // 备份的 KDF 走这个 C target；Swift 侧不自己实现密码学。
+        .target(
+            name: "CArgon2",
+            path: "Sources/CArgon2",
+            sources: [
+                "src/argon2.c",
+                "src/core.c",
+                "src/encoding.c",
+                "src/ref.c",
+                "src/thread.c",
+                "src/blake2/blake2b.c",
+            ],
+            publicHeadersPath: "include",
+            cSettings: [
+                .headerSearchPath("include"),
+                .define("ARGON2_NO_THREADS"),
+            ]
+        ),
         .target(
             name: "MiscKitCore",
+            dependencies: ["CArgon2"],
             path: "Sources/MiscKitCore",
             resources: [.process("Resources")],
             swiftSettings: [.enableUpcomingFeature("InternalImportsByExports")],
@@ -35,7 +55,8 @@ let package = Package(
         .testTarget(
             name: "MiscKitCoreTests",
             dependencies: ["MiscKitCore"],
-            path: "Tests/MiscKitCoreTests"
+            path: "Tests/MiscKitCoreTests",
+            exclude: ["Fixtures"]
         ),
     ]
 )

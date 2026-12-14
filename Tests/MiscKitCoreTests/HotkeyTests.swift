@@ -147,7 +147,7 @@ struct HotkeyDispatcherTests {
             handlers.summon = { [weak self] in self?.summoned += 1 }
             handlers.launch = { [weak self] in self?.launched.append($0) }
             handlers.writeHosts = { [weak self] in self?.written.append($0) }
-            handlers.copySecret = { [weak self] code in
+            handlers.copySecret = { [weak self] code, _ in
                 self?.copied.append(code)
                 return self?.copySucceeds ?? false
             }

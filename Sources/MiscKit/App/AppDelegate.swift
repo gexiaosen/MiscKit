@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var permissionTimer: Timer?
     private var wakePermissionObserver: NSObjectProtocol?
     private let reminders = ReminderCenter.shared
+    private let backup = OTPBackupManager.shared
     private let log = Logger(subsystem: "app.misckit.launcher", category: "app")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -88,6 +89,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         installDebugTrigger()
         #endif
         startReminders()
+        // 备份调度挂在 OTPStore 的变更回调上；启动时补一份，覆盖上次异常退出留下的空窗。
+        OTPStore.shared.onBackupNeeded = { [weak self] in self?.backup.scheduleSnapshot() }
+        backup.start()
         // Sparkle 要求启动完成后再起 updater：菜单/绑定就绪，首次调度也才安全。
         // 静默策略（每日一查、发现新版只标红点）见 UpdateCenter。
         UpdateCenter.shared.start()
@@ -120,7 +124,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         dispatcher.handlers.summon = { [weak self] in self?.controller.toggle() }
         dispatcher.handlers.launch = { [weak self] in self?.launchApp($0) }
         dispatcher.handlers.writeHosts = { [weak self] in self?.writeHosts(section: $0) }
-        dispatcher.handlers.copySecret = { ClipboardGuard.shared.copySecret($0) }
+        dispatcher.handlers.copySecret = { ClipboardGuard.shared.copySecret($0, validFor: $1) }
     }
 
     private func launchApp(_ bundleID: String) {

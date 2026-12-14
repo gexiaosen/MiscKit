@@ -350,6 +350,11 @@ struct PermissionsPane: View {
                 pane: .inputMonitoring,
                 detail: L10n.Permissions.InputMonitoring.detail,
                 prompt: permissions.promptInputMonitoring)
+            row(title: L10n.Permissions.ScreenRecording.title,
+                state: permissions.screenRecording,
+                pane: .screenRecording,
+                detail: L10n.Permissions.ScreenRecording.detail,
+                prompt: permissions.promptScreenRecording)
             // 文件索引要读桌面/文稿/下载，系统会在首次访问时自己弹授权，这里只给一个回入口。
             // 它的授权状态没有公开 API 可查，所以不显示状态，别假装知道。
             LabeledContent(L10n.Permissions.Files.title) {

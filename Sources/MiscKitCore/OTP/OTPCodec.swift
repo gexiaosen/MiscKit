@@ -86,7 +86,18 @@ public enum OTPAlgorithm: String, Codable, CaseIterable, Sendable {
 public enum HOTP {
     public static func code(secret: Data, counter: UInt64, digits: Int = 6,
                             algorithm: OTPAlgorithm = .sha1) -> String? {
-        guard !secret.isEmpty, (6...8).contains(digits) else { return nil }
+        guard (6...8).contains(digits), let binary = truncatedValue(
+            secret: secret, counter: counter, algorithm: algorithm) else { return nil }
+        var modulo = 1
+        for _ in 0..<digits { modulo *= 10 }
+        return String(format: "%0\(digits)d", Int(binary) % modulo)
+    }
+
+    /// RFC 4226 的动态截断值（31 位）。Steam Guard 也用同一个截断值，
+    /// 只是把十进制换成了它自己的 5 字符字母表。
+    static func truncatedValue(secret: Data, counter: UInt64,
+                               algorithm: OTPAlgorithm) -> UInt32? {
+        guard !secret.isEmpty else { return nil }
         var bigEndian = counter.bigEndian
         let message = Data(bytes: &bigEndian, count: MemoryLayout<UInt64>.size)
         let mac: Data
@@ -100,11 +111,31 @@ public enum HOTP {
         }
         // 动态截断：低 4 位选偏移，取 4 字节去掉最高位，再按位数取模
         let offset = Int(mac[mac.count - 1] & 0x0F)
-        let binary = (Int(mac[offset] & 0x7F) << 24) | (Int(mac[offset + 1]) << 16)
-            | (Int(mac[offset + 2]) << 8) | Int(mac[offset + 3])
-        var modulo = 1
-        for _ in 0..<digits { modulo *= 10 }
-        return String(format: "%0\(digits)d", binary % modulo)
+        return (UInt32(mac[offset] & 0x7F) << 24) | (UInt32(mac[offset + 1]) << 16)
+            | (UInt32(mac[offset + 2]) << 8) | UInt32(mac[offset + 3])
+    }
+}
+
+/// Steam Guard：没有公开规范，是 TOTP 的 31 位截断值按 5 个字符的字母表
+/// 从最低位开始写（字母表去掉了容易混淆的 0/1/A/E/I/O/U 等）。
+public enum SteamGuard {
+    public static let alphabet = Array("23456789BCDFGHJKMNPQRTVWXY")
+    public static let length = 5
+
+    public static func code(secret: Data, date: Date, period: Int = 30,
+                            offset: TimeInterval = 0) -> String? {
+        guard period > 0 else { return nil }
+        let seconds = date.addingTimeInterval(offset).timeIntervalSince1970
+        guard seconds >= 0 else { return nil }
+        let counter = UInt64(seconds / Double(period))
+        guard var value = HOTP.truncatedValue(secret: secret, counter: counter,
+                                             algorithm: .sha1) else { return nil }
+        var output = ""
+        for _ in 0..<length {
+            output.append(alphabet[Int(value % UInt32(alphabet.count))])
+            value /= UInt32(alphabet.count)
+        }
+        return output
     }
 }
 

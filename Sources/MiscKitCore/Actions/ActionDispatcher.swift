@@ -82,7 +82,10 @@ public enum ActionDispatcher {
                   let code = OTPStore.shared.code(for: account) else {
                 throw ActionError.otpCodeUnavailable
             }
-            guard ClipboardGuard.shared.copySecret(code) else {
+            guard ClipboardGuard.shared.copySecret(
+                code,
+                validFor: OTPStore.shared.secondsRemaining(for: account).map(TimeInterval.init)
+            ) else {
                 throw ActionError.clipboardFailed
             }
             if account.kind == .hotp { OTPStore.shared.advanceCounter(account) }

@@ -21,16 +21,20 @@ public enum PermissionState: String, Sendable {
 }
 
 /// 需要引导用户去系统设置里授予的权限面板。
-/// 只列 MiscKit 真的用得到的：`inputMonitoring`（双击修饰键唤起读全局事件）。
-/// 「辅助功能」「屏幕录制」不在列——全仓库没有对应的 API 调用，不申请、也不展示。
+/// 只列 MiscKit 真的用得到的：`inputMonitoring`（双击修饰键唤起读全局事件）、
+/// `screenRecording`（只给「从屏幕选二维码」一次性截屏用）、`filesAndFolders`。
+/// 「辅助功能」「相机」不在列——全仓库没有对应的 API 调用，不申请、也不展示。
 public enum PermissionPane: String, Sendable {
     case inputMonitoring
+    case screenRecording
     case filesAndFolders
 
     var settingsURL: String {
         switch self {
         case .inputMonitoring:
             return "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
+        case .screenRecording:
+            return "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
         case .filesAndFolders:
             return "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders"
         }
@@ -45,6 +49,9 @@ public final class PermissionCenter {
     public static let shared = PermissionCenter()
 
     public private(set) var inputMonitoring: PermissionState = .notDetermined
+    /// 屏幕录制：没有公开 API 能区分「没问过」和「已拒绝」，所以首次保持 notDetermined，
+    /// 用户点过授权且仍失败后才记为 denied；去系统设置打开后 refresh 会变回 granted。
+    public private(set) var screenRecording: PermissionState = .notDetermined
 
     private init() {}
 
@@ -58,12 +65,28 @@ public final class PermissionCenter {
         default: input = .notDetermined
         }
         if inputMonitoring != input { inputMonitoring = input }
+
+        let screen = CGPreflightScreenCaptureAccess()
+        if screen {
+            if screenRecording != .granted { screenRecording = .granted }
+        } else if screenRecording == .granted {
+            screenRecording = .denied
+        }
     }
 
     /// 弹系统授权窗。注意：授予后进程需重启才能完全生效。
     public func promptInputMonitoring() {
         _ = IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)
         refresh()
+    }
+
+    /// 弹系统屏幕录制授权窗。只在用户主动点「从屏幕选二维码」时调用。
+    public func promptScreenRecording() {
+        if CGRequestScreenCaptureAccess() {
+            screenRecording = .granted
+        } else {
+            screenRecording = .denied
+        }
     }
 
     public func openSettings(_ pane: PermissionPane) {

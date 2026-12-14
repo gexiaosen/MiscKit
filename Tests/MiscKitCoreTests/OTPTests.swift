@@ -761,6 +761,27 @@ struct ClipboardGuardTests {
         #expect(pasteboardString() == "111222")
     }
 
+    @Test("复制验证码同时标记为敏感和临时，剪贴板管理器可以据此跳过")
+    func marksConcealedAndTransient() {
+        board.clearContents()
+        let guard1 = ClipboardGuard(pasteboard: board)
+        #expect(guard1.copySecret("123456", validFor: 30))
+        guard1.cancelPendingClear()
+        #expect(board.string(forType: .string) == "123456")
+        #expect(board.types?.contains(ClipboardGuard.concealedType) == true)
+        #expect(board.types?.contains(ClipboardGuard.transientType) == true)
+    }
+
+    @Test("验证码剩余时间比默认停留短时，按剩余时间清")
+    func clearsAtPeriodEnd() async throws {
+        board.clearContents()
+        let guard1 = ClipboardGuard(pasteboard: board)
+        guard1.lifetime = 10
+        #expect(guard1.copySecret("123456", validFor: 1.2))
+        try await Task.sleep(for: .seconds(2.2))
+        #expect(pasteboardString() != "123456")
+    }
+
     @Test("复制文件写的是文件引用，且算「我们自己复制的那一份」")
     func copiesFileURLs() throws {
         board.clearContents()

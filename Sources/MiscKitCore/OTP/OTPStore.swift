@@ -12,11 +12,21 @@ public final class OTPStore {
     private let offsetKey = "otp.driftOffset.v1"
 
     public private(set) var accounts: [OTPAccount] = []
+    /// 回收站：已删除但仍在 30 天保留期内。密钥仍在 Keychain，恢复不需要重新输入。
+    public private(set) var trashed: [OTPAccount] = []
+    /// 换钥提醒阈值（天）。由界面从 AppSettings 同步进来；0 表示关闭提醒。
+    public var keyReminderDays: Int = OTPKeyReminder.defaultDays
     /// 用户手动校准的时间偏移（秒）。正数=本机时钟慢了，需要往前拨。
     public var driftOffset: TimeInterval {
-        didSet { defaults.set(driftOffset, forKey: offsetKey) }
+        didSet {
+            defaults.set(driftOffset, forKey: offsetKey)
+            onBackupNeeded?()
+        }
     }
     public var lastError: String?
+    /// 账户或漂移发生变化时的通知。备份调度器挂在这里做 2 秒防抖；
+    /// 不直接把备份逻辑塞进 OTPStore，避免单测和出码路径被文件 IO 拖住。
+    public var onBackupNeeded: (@MainActor () -> Void)?
 
     /// iCloud 钥匙串没开时为 false：码照样能出，但不会同步到其他设备。
     public var synchronizesToCloud: Bool { secrets.synchronizesToCloud }
@@ -37,49 +47,105 @@ public final class OTPStore {
         guard let data = defaults.data(forKey: metadataKey),
               let decoded = try? JSONDecoder().decode([OTPAccount].self, from: data) else {
             accounts = []
+            trashed = []
             return
         }
-        accounts = decoded.sorted {
-            if $0.sortIndex != $1.sortIndex { return $0.sortIndex < $1.sortIndex }
-            return $0.addedAt < $1.addedAt
-        }
+        accounts = decoded
+            .filter { $0.deletedAt == nil }
+            .sorted {
+                if $0.sortIndex != $1.sortIndex { return $0.sortIndex < $1.sortIndex }
+                return $0.addedAt < $1.addedAt
+            }
+        trashed = decoded
+            .filter { $0.deletedAt != nil }
+            .sorted { ($0.deletedAt ?? .distantPast) > ($1.deletedAt ?? .distantPast) }
     }
+
+    /// 当前所有账户（含回收站），只给清理孤儿、备份这类需要完整集合的地方用。
+    public var allAccounts: [OTPAccount] { accounts + trashed }
 
     // MARK: 写入
 
+    public enum AddOutcome: Equatable, Sendable {
+        case added
+        /// 已存在同一条账户（issuer/account/secret/参数全同）。名字只用于提示，不含密钥。
+        case duplicate(String)
+        case failed(String)
+    }
+
     /// 先落密钥再落元数据：反过来会留下"列表里有名字但密钥没了"的坏条目。
+    /// 去重先于写入：重复条目不会在钥匙串里留第二条密钥。
     @discardableResult
-    public func add(_ entry: OTPEntry) -> Bool {
+    public func addDetailed(_ entry: OTPEntry) -> AddOutcome {
+        if let existing = duplicateLabel(for: entry) {
+            lastError = nil
+            return .duplicate(existing)
+        }
         guard secrets.setSecret(entry.secret, for: entry.account.keychainAccount) else {
-            lastError = secrets.lastError ?? L10n.OTP.Keychain.writeFailed
-            return false
+            let reason = secrets.lastError ?? L10n.OTP.Keychain.writeFailed
+            lastError = reason
+            return .failed(reason)
         }
         var account = entry.account
         account.sortIndex = (accounts.map(\.sortIndex).max() ?? -1) + 1
         accounts.append(account)
         persist()
         lastError = nil
-        return true
+        return .added
     }
 
-    /// 批量导入。返回成功数与失败原因（只有账户名 + 为什么，绝不含密钥），调用方一次报清。
-    public func importEntries(_ entries: [OTPEntry]) -> (added: Int, failures: [OTPFailure]) {
-        var added = 0
-        var failures: [OTPFailure] = []
-        for entry in entries {
-            if add(entry) { added += 1 }
-            else {
-                failures.append(OTPFailure(label: entry.account.displayName,
-                                           reason: lastError ?? L10n.OTP.Keychain.writeFailed))
+    @discardableResult
+    public func add(_ entry: OTPEntry) -> Bool {
+        addDetailed(entry) == .added
+    }
+
+    /// 同一条账户的判定：issuer / account / secret / 算法 / 位数 / 周期全同。
+    /// 只在正常列表里找，回收站里的不参与去重。
+    private func duplicateLabel(for entry: OTPEntry) -> String? {
+        let key = entry.account.deduplicationKey(secret: entry.secret)
+        for account in accounts {
+            guard let secret = secrets.secret(for: account.keychainAccount) else { continue }
+            if account.deduplicationKey(secret: secret) == key {
+                return account.displayName
             }
         }
-        return (added, failures)
+        return nil
     }
 
-    public func importText(_ text: String) -> (added: Int, failures: [OTPFailure]) {
+    public struct ImportOutcome: Equatable, Sendable {
+        public var added: Int
+        public var duplicates: [String]
+        public var failures: [OTPFailure]
+
+        public init(added: Int = 0, duplicates: [String] = [], failures: [OTPFailure] = []) {
+            self.added = added
+            self.duplicates = duplicates
+            self.failures = failures
+        }
+    }
+
+    /// 批量导入。返回成功数、重复条目与失败原因（失败只有账户名 + 为什么，绝不含密钥）。
+    public func importEntries(_ entries: [OTPEntry]) -> ImportOutcome {
+        var outcome = ImportOutcome()
+        for entry in entries {
+            switch addDetailed(entry) {
+            case .added:
+                outcome.added += 1
+            case .duplicate(let name):
+                outcome.duplicates.append(name)
+            case .failed(let reason):
+                outcome.failures.append(OTPFailure(label: entry.account.displayName,
+                                                   reason: reason))
+            }
+        }
+        return outcome
+    }
+
+    public func importText(_ text: String) -> ImportOutcome {
         let (entries, bad) = OtpAuthURI.parseBatch(text)
-        let result = importEntries(entries)
-        return (result.added, result.failures + bad)
+        var outcome = importEntries(entries)
+        outcome.failures.append(contentsOf: bad)
+        return outcome
     }
 
     public enum DeleteOutcome: Equatable, Sendable {
@@ -88,15 +154,13 @@ public final class OTPStore {
         case failed
     }
 
-    /// 删除：先区分"删掉了 / 本来就没找到 / 真的删失败"，只在删掉时立即动元数据。
+    /// 彻底删除：先区分"删掉了 / 本来就没找到 / 真的删失败"，只在删掉时立即动元数据。
     /// "本来就没找到"交给调用方决定要不要进一步从列表清理。
     @discardableResult
     public func deleteWithStatus(_ account: OTPAccount) -> DeleteOutcome {
         switch secrets.removeSecretWithStatus(for: account.keychainAccount) {
         case .removed:
-            accounts.removeAll { $0.id == account.id }
-            renumber()
-            persist()
+            removeMetadata(id: account.id)
             lastError = nil
             return .deleted
         case .notFound:
@@ -108,17 +172,93 @@ public final class OTPStore {
         }
     }
 
-    /// 删除：密钥删干净才动元数据，避免留下没人引用的孤儿密钥。
+    /// 彻底删除：密钥删干净才动元数据，避免留下没人引用的孤儿密钥。
     public func delete(_ account: OTPAccount) -> Bool {
         deleteWithStatus(account) == .deleted
     }
 
-    /// 仅当密钥已确认不在钥匙串时，由用户二次确认后从列表中移除坏元数据。
-    public func removeFromListIfSecretMissing(_ account: OTPAccount) {
-        accounts.removeAll { $0.id == account.id }
+    /// 用户点“删除”的入口：只打回收站标记，密钥继续留在 Keychain，30 天内可恢复。
+    /// 真正的密钥删除由 `purgeExpired` / `emptyTrash` / 回收站里的“立即删除”执行。
+    @discardableResult
+    public func trash(_ account: OTPAccount, now: Date = Date()) -> Bool {
+        guard let index = accounts.firstIndex(where: { $0.id == account.id }) else { return false }
+        var moved = accounts.remove(at: index)
+        moved.deletedAt = now
+        trashed.insert(moved, at: 0)
         renumber()
         persist()
         lastError = nil
+        return true
+    }
+
+    /// 从回收站恢复。密钥已经不在（被外部删掉）时拒绝恢复，避免恢复出一个永远出不了码的条目。
+    @discardableResult
+    public func restore(_ account: OTPAccount) -> Bool {
+        guard let index = trashed.firstIndex(where: { $0.id == account.id }) else { return false }
+        guard secrets.secret(for: account.keychainAccount) != nil else {
+            lastError = L10n.OTP.Keychain.writeFailed
+            return false
+        }
+        var restored = trashed.remove(at: index)
+        restored.deletedAt = nil
+        restored.sortIndex = (accounts.map(\.sortIndex).max() ?? -1) + 1
+        accounts.append(restored)
+        persist()
+        lastError = nil
+        return true
+    }
+
+    public struct TrashPurge: Equatable, Sendable {
+        public var deleted: [String]
+        public var refused: [String]
+
+        public init(deleted: [String] = [], refused: [String] = []) {
+            self.deleted = deleted
+            self.refused = refused
+        }
+
+        public var isEmpty: Bool { deleted.isEmpty && refused.isEmpty }
+    }
+
+    /// 30 天到期的条目：密钥删得掉才移出元数据；删不掉的留在回收站，下次再试。
+    @discardableResult
+    public func purgeExpired(now: Date = Date()) -> TrashPurge {
+        purge(OTPTrash.expired(in: trashed, now: now))
+    }
+
+    /// 用户确认“清空回收站”：所有条目立即彻底删除。
+    @discardableResult
+    public func emptyTrash() -> TrashPurge {
+        purge(trashed)
+    }
+
+    private func purge(_ candidates: [OTPAccount]) -> TrashPurge {
+        var result = TrashPurge()
+        for account in candidates {
+            switch secrets.removeSecretWithStatus(for: account.keychainAccount) {
+            case .removed, .notFound:
+                removeMetadata(id: account.id)
+                result.deleted.append(account.displayName)
+            case .failed:
+                result.refused.append(account.displayName)
+                lastError = secrets.lastError ?? L10n.OTP.Keychain.deleteFailed
+            }
+        }
+        if !result.deleted.isEmpty { persist() }
+        return result
+    }
+
+    /// 仅当密钥已确认不在钥匙串时，由用户二次确认后从列表中移除坏元数据。
+    public func removeFromListIfSecretMissing(_ account: OTPAccount) {
+        removeMetadata(id: account.id)
+        lastError = nil
+    }
+
+    private func removeMetadata(id: UUID) {
+        accounts.removeAll { $0.id == id }
+        trashed.removeAll { $0.id == id }
+        renumber()
+        persist()
     }
 
     public func move(_ id: UUID, to index: Int) {
@@ -158,7 +298,10 @@ public final class OTPStore {
     private func persist() {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        if let data = try? encoder.encode(accounts) { defaults.set(data, forKey: metadataKey) }
+        if let data = try? encoder.encode(accounts + trashed) {
+            defaults.set(data, forKey: metadataKey)
+        }
+        onBackupNeeded?()
     }
 
     // MARK: 出码
@@ -174,23 +317,38 @@ public final class OTPStore {
         secrets.invalidateSecretCache()
     }
 
-    /// TOTP 出码。密钥拿不到时返回 nil（同步未到位 / 被外部删除），不崩也不猜。
+    /// TOTP / Steam / Battle.net 出码。密钥拿不到时返回 nil（同步未到位 / 被外部删除），不崩也不猜。
     public func code(for account: OTPAccount, date: Date = Date()) -> String? {
         guard let secret = secret(for: account) else { return nil }
         switch account.kind {
         case .totp:
-            return TOTP.code(secret: secret, date: date, period: account.period,
-                             digits: account.digits, algorithm: account.algorithm,
+            return TOTP.code(secret: secret, date: date, period: account.effectivePeriod,
+                             digits: account.effectiveDigits,
+                             algorithm: account.effectiveAlgorithm,
+                             offset: driftOffset)
+        case .steam:
+            return SteamGuard.code(secret: secret, date: date,
+                                   period: account.effectivePeriod, offset: driftOffset)
+        case .battle:
+            return TOTP.code(secret: secret, date: date, period: account.effectivePeriod,
+                             digits: account.effectiveDigits, algorithm: account.effectiveAlgorithm,
                              offset: driftOffset)
         case .hotp:
             return HOTP.code(secret: secret, counter: account.counter,
-                             digits: account.digits, algorithm: account.algorithm)
+                             digits: account.effectiveDigits,
+                             algorithm: account.effectiveAlgorithm)
         }
     }
 
     public func secondsRemaining(for account: OTPAccount, date: Date = Date()) -> Int? {
-        guard account.kind == .totp, account.period > 0 else { return nil }
-        return TOTP.secondsRemaining(date: date, period: account.period, offset: driftOffset)
+        guard account.kind.isTimeBased, account.effectivePeriod > 0 else { return nil }
+        return TOTP.secondsRemaining(date: date, period: account.effectivePeriod,
+                                     offset: driftOffset)
+    }
+
+    /// 换钥提醒的到期账户。0 天表示关闭提醒。
+    public func keyReminderDue(now: Date = Date()) -> [OTPAccount] {
+        OTPKeyReminder.due(accounts: accounts, now: now, days: keyReminderDays)
     }
 
     /// HOTP 用一次推进一次计数器并落盘，重启后不会重复出同一个码。
@@ -201,14 +359,226 @@ public final class OTPStore {
         persist()
     }
 
+    // MARK: 备份与恢复
+
+    /// 生成备份正文。任何一条账户密钥拿不到都直接失败：
+    /// 宁可这次不备份，也不能写出一份“看起来完整、恢复时少几条”的快照。
+    public func makeBackupPayload(now: Date = Date(),
+                                  deviceName: String? = nil) throws -> OTPBackupPayload {
+        func backup(_ account: OTPAccount) throws -> OTPBackupAccount {
+            guard let secret = secret(for: account) else {
+                throw OTPBackupError.keychainKeyMissing
+            }
+            return OTPBackupAccount(account: account, secretBase32: Base32.encode(secret))
+        }
+        let active = try accounts.map(backup)
+        let deleted = try trashed.map(backup)
+        return OTPBackupPayload(createdAt: now,
+                                deviceName: deviceName ?? Host.current().localizedName,
+                                driftOffset: driftOffset,
+                                accounts: active, trashed: deleted)
+    }
+
+    /// 只看不写：把备份按去重键与当前账户对齐，得到“新增 / 重复 / 冲突”三组。
+    /// 重复与冲突都要拿当前密钥仓里的 secret 才能判断，密钥缺失的本地条目跳过。
+    public func previewRestore(_ payload: OTPBackupPayload) -> OTPBackupRestorePreview {
+        func labelKey(_ account: OTPAccount) -> String {
+            [OTPCanonical.cleanText(account.issuer).lowercased(),
+             OTPCanonical.cleanText(account.account).lowercased()].joined(separator: "|")
+        }
+
+        func plan(incoming: [OTPBackupAccount], existing: [OTPAccount],
+                  categoryTrashed: Bool) -> OTPBackupMergePlan {
+            var result = OTPBackupMergePlan()
+            let existingSecrets = existing.compactMap { account -> (OTPAccount, Data)? in
+                guard let secret = secret(for: account) else { return nil }
+                return (account, secret)
+            }
+            for item in incoming {
+                guard let secret = item.secretData else {
+                    result.conflicts.append(OTPBackupConflict(incoming: item,
+                                                              existing: item.account,
+                                                              existingIsTrashed: categoryTrashed))
+                    continue
+                }
+                let incomingKey = item.account.deduplicationKey(secret: secret)
+                if existingSecrets.contains(where: { $0.0.deduplicationKey(secret: $0.1) == incomingKey }) {
+                    result.duplicateLabels.append(item.account.displayName)
+                    continue
+                }
+                if let match = existingSecrets.first(where: { labelKey($0.0) == labelKey(item.account) }) {
+                    result.conflicts.append(OTPBackupConflict(incoming: item,
+                                                              existing: match.0,
+                                                              existingIsTrashed: categoryTrashed))
+                    continue
+                }
+                result.newAccounts.append(item)
+            }
+            return result
+        }
+
+        // 回收站条目如果和正常条目同 secret，恢复成回收站没有意义，直接算重复。
+        let activePlan = plan(incoming: payload.accounts, existing: accounts, categoryTrashed: false)
+        var trashPlan = plan(incoming: payload.trashed, existing: trashed, categoryTrashed: true)
+        let activeKeys = accounts.compactMap { account -> String? in
+            guard let secret = secret(for: account) else { return nil }
+            return account.deduplicationKey(secret: secret)
+        }
+        let activeDuplicates = trashPlan.newAccounts.filter { item in
+            guard let secret = item.secretData else { return false }
+            return activeKeys.contains(item.account.deduplicationKey(secret: secret))
+        }
+        trashPlan.duplicateLabels.append(contentsOf: activeDuplicates.map { $0.account.displayName })
+        trashPlan.newAccounts.removeAll { item in
+            guard let secret = item.secretData else { return false }
+            return activeKeys.contains(item.account.deduplicationKey(secret: secret))
+        }
+        return OTPBackupRestorePreview(createdAt: payload.createdAt,
+                                       deviceName: payload.deviceName,
+                                       driftOffset: payload.driftOffset,
+                                       active: activePlan, trash: trashPlan)
+    }
+
+    /// 两阶段恢复：先把所有要写入的密钥落进新的 Keychain account，
+    /// 全部成功后才一次性替换元数据；任何一步失败都清掉新密钥，旧数据不动。
+    /// 冲突必须由调用方逐条给选择；没给的按保留本地处理。
+    public func applyRestore(_ preview: OTPBackupRestorePreview,
+                             payload: OTPBackupPayload,
+                             restoreTrash: Bool,
+                             applyDriftOffset: Bool,
+                             choices: [UUID: OTPBackupConflictChoice]) -> OTPBackupRestoreOutcome {
+        enum Pending {
+            case newActive(OTPBackupAccount)
+            case newTrash(OTPBackupAccount)
+            case replaceActive(OTPBackupAccount, existing: OTPAccount)
+            case replaceTrash(OTPBackupAccount, existing: OTPAccount)
+        }
+
+        var pending: [Pending] = []
+        var keptLocal = 0
+        let skipped = preview.active.duplicateLabels.count
+            + (restoreTrash ? preview.trash.duplicateLabels.count : 0)
+
+        for item in preview.active.newAccounts { pending.append(.newActive(item)) }
+        for conflict in preview.active.conflicts {
+            switch choices[conflict.incoming.account.id] ?? .keepLocal {
+            case .keepLocal: keptLocal += 1
+            case .useBackup: pending.append(.replaceActive(conflict.incoming, existing: conflict.existing))
+            }
+        }
+        if restoreTrash {
+            for item in preview.trash.newAccounts { pending.append(.newTrash(item)) }
+            for conflict in preview.trash.conflicts {
+                switch choices[conflict.incoming.account.id] ?? .keepLocal {
+                case .keepLocal: keptLocal += 1
+                case .useBackup: pending.append(.replaceTrash(conflict.incoming, existing: conflict.existing))
+                }
+            }
+        }
+
+        // 先把密钥全部写进临时分配的新 account。失败时只清这些新 account。
+        var writtenKeys: [String] = []
+        func writeSecret(_ secret: Data) -> String? {
+            let key = UUID().uuidString
+            guard secrets.setSecret(secret, for: key) else { return nil }
+            writtenKeys.append(key)
+            return key
+        }
+        func rollback() {
+            for key in writtenKeys { _ = secrets.removeSecret(for: key) }
+        }
+
+        var staged: [(Pending, String)] = []
+        for item in pending {
+            let incoming: OTPBackupAccount
+            switch item {
+            case .newActive(let value), .newTrash(let value),
+                 .replaceActive(let value, _), .replaceTrash(let value, _):
+                incoming = value
+            }
+            guard let secret = incoming.secretData else {
+                rollback()
+                return OTPBackupRestoreOutcome(failure: L10n.OTP.Backup.errorSecret)
+            }
+            guard let key = writeSecret(secret) else {
+                let reason = secrets.lastError ?? L10n.OTP.Backup.errorWrite
+                rollback()
+                return OTPBackupRestoreOutcome(failure: reason)
+            }
+            staged.append((item, key))
+        }
+
+        // 密钥都就位后再动内存与元数据。这里只有一次 persist，失败最多留下孤儿密钥。
+        var addedActive = 0
+        var addedTrash = 0
+        var replaced = 0
+        var oldKeys: [String] = []
+        for (item, key) in staged {
+            switch item {
+            case .newActive(let incoming):
+                var account = incoming.account
+                account.id = UUID()
+                account.keychainAccount = key
+                account.deletedAt = nil
+                account.sortIndex = (accounts.map(\.sortIndex).max() ?? -1) + 1
+                accounts.append(account)
+                addedActive += 1
+            case .newTrash(let incoming):
+                var account = incoming.account
+                account.id = UUID()
+                account.keychainAccount = key
+                account.deletedAt = incoming.account.deletedAt ?? Date()
+                trashed.insert(account, at: 0)
+                addedTrash += 1
+            case .replaceActive(let incoming, let existing):
+                guard let index = accounts.firstIndex(where: { $0.id == existing.id }) else {
+                    _ = secrets.removeSecret(for: key)
+                    continue
+                }
+                var account = incoming.account
+                account.id = existing.id
+                account.keychainAccount = key
+                account.deletedAt = nil
+                account.sortIndex = existing.sortIndex
+                accounts[index] = account
+                oldKeys.append(existing.keychainAccount)
+                replaced += 1
+            case .replaceTrash(let incoming, let existing):
+                guard let index = trashed.firstIndex(where: { $0.id == existing.id }) else {
+                    _ = secrets.removeSecret(for: key)
+                    continue
+                }
+                var account = incoming.account
+                account.id = existing.id
+                account.keychainAccount = key
+                account.deletedAt = existing.deletedAt ?? incoming.account.deletedAt
+                trashed[index] = account
+                oldKeys.append(existing.keychainAccount)
+                replaced += 1
+            }
+        }
+        renumber()
+        if applyDriftOffset { driftOffset = payload.driftOffset }
+        persist()
+        for key in oldKeys { _ = secrets.removeSecret(for: key) }
+        lastError = nil
+        return OTPBackupRestoreOutcome(addedActive: addedActive, addedTrash: addedTrash,
+                                       replaced: replaced, keptLocal: keptLocal,
+                                       skippedDuplicates: skipped,
+                                       driftApplied: applyDriftOffset)
+    }
+
     // MARK: 展示
 
     /// 清掉钥匙串里没人引用的密钥（历次验收 seed 留下的残渣）。
     /// 元数据为空时**拒绝执行**：宁可留几条孤儿，也不能把真密钥当孤儿删掉。
+    /// 回收站里的条目仍然引用密钥，必须一起算进 keeping，否则会被当孤儿误删。
     @discardableResult
     public func purgeOrphanSecrets() -> KeychainSecretStore.SecretPurge? {
-        guard !accounts.isEmpty, let store = secrets as? KeychainSecretStore else { return nil }
-        let result = store.purgeUnreferenced(keeping: Set(accounts.map(\.keychainAccount)))
+        guard !accounts.isEmpty || !trashed.isEmpty,
+              let store = secrets as? KeychainSecretStore else { return nil }
+        let keeping = Set((accounts + trashed).map(\.keychainAccount))
+        let result = store.purgeUnreferenced(keeping: keeping)
         if !result.refused.isEmpty {
             lastError = L10n.OTP.Keychain.orphanRefused(result.refused.count)
         }
@@ -216,10 +586,17 @@ public final class OTPStore {
     }
 
     /// 按 issuer 分组，组内保持手动顺序。⌘1..9 的位次就按这个扁平顺序数。
+    /// 到期账户先放进“待换钥”虚拟组，并从原 issuer 组里移走，避免同一个账户出现两次。
     public var grouped: [(issuer: String, accounts: [OTPAccount])] {
+        let due = keyReminderDue()
+        let dueIDs = Set(due.map(\.id))
         var order: [String] = []
         var buckets: [String: [OTPAccount]] = [:]
-        for account in accounts {
+        if !due.isEmpty {
+            order.append(L10n.OTP.keyReminderSection)
+            buckets[L10n.OTP.keyReminderSection] = due
+        }
+        for account in accounts where !dueIDs.contains(account.id) {
             let key = account.issuer.isEmpty ? L10n.OTP.unnamed : account.issuer
             if buckets[key] == nil { order.append(key) }
             buckets[key, default: []].append(account)

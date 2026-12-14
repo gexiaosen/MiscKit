@@ -46,8 +46,8 @@ public final class HotkeyDispatcher {
         /// 把当前选择写进 hosts（可能触发系统授权）。写盘是异步的，结果由实现方
         /// 用 `report` 补一条——所以这里只表示"已经交给它了"。
         public var writeHosts: (UUID) -> Void = { _ in }
-        /// 返回 false 表示没写进剪贴板。
-        public var copySecret: (String) -> Bool = { _ in false }
+        /// 返回 false 表示没写进剪贴板。第二个参数是验证码剩余有效秒数，nil = 用默认停留时间。
+        public var copySecret: (String, TimeInterval?) -> Bool = { _, _ in false }
 
         public init() {}
     }
@@ -133,7 +133,7 @@ public final class HotkeyDispatcher {
         guard let code = otp.code(for: account) else {
             return failure(key, L10n.Hotkey.Dispatch.otpSecretMissing(account.displayName))
         }
-        guard handlers.copySecret(code) else {
+        guard handlers.copySecret(code, otp.secondsRemaining(for: account).map(TimeInterval.init)) else {
             return failure(key, L10n.Hotkey.Dispatch.clipboardFailed)
         }
         if account.kind == .hotp { otp.advanceCounter(account) }

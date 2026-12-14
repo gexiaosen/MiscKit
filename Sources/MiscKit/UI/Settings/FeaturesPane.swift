@@ -35,6 +35,26 @@ struct FeaturesPane: View {
                     featureRow(row)
                 }
             }
+            Section(L10n.OTP.KeyReminder.title) {
+                Picker(L10n.OTP.KeyReminder.title, selection: $settings.otpKeyReminderDays) {
+                    ForEach(OTPKeyReminder.daysChoices, id: \.self) { days in
+                        Text(L10n.OTP.KeyReminder.days(days)).tag(days)
+                    }
+                }
+                .id("picker-otp-key-reminder-\(appLanguage.resolved.rawValue)")
+                Text(L10n.OTP.KeyReminder.detail)
+                    .font(Type.meta)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            Section(L10n.OTP.Appearance.title) {
+                Toggle(L10n.OTP.Appearance.siteBadges, isOn: $settings.otpSiteBadgesEnabled)
+                Text(L10n.OTP.Appearance.siteBadgesDetail)
+                    .font(Type.meta)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            Section(L10n.OTP.Backup.title) {
+                OTPBackupSettingsContent(settings: settings)
+            }
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)

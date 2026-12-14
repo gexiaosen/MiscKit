@@ -358,6 +358,11 @@ public enum L10n {
             public static var systemTitle: String { L10n.tr("tools.dictionary.systemTitle") }
         }
 
+        public enum ScreenRecording {
+            public static var title: String { L10n.tr("permissions.screenRecording.title") }
+            public static var detail: String { L10n.tr("permissions.screenRecording.detail") }
+        }
+
         public enum Files {
             public static var title: String { L10n.tr("tools.files.title") }
             public static var trigger: String { L10n.tr("tools.files.trigger") }
@@ -930,6 +935,7 @@ public enum L10n {
         public static func deleteTitleNamed(_ name: String) -> String { L10n.format("otp.deleteTitleNamed", name) }
         public static func digits8(_ period: String) -> String { L10n.format("otp.digits8", period) }
         public static var emptyAccounts: String { L10n.tr("otp.emptyAccounts") }
+        public static var keyReminderSection: String { L10n.tr("otp.keyReminder.section") }
         public static var noMatch: String { L10n.tr("otp.noMatch") }
         public static func periodSeconds(_ seconds: Int) -> String { L10n.format("otp.periodSeconds", Int64(seconds)) }
         public static var searchPlaceholder: String { L10n.tr("otp.searchPlaceholder") }
@@ -938,6 +944,109 @@ public enum L10n {
         }
         public static var unnamed: String { L10n.tr("otp.unnamed") }
         public static var unparseable: String { L10n.tr("otp.unparseable") }
+
+        public enum Appearance {
+            public static var title: String { L10n.tr("otp.appearance.title") }
+            public static var siteBadges: String { L10n.tr("otp.appearance.siteBadges") }
+            public static var siteBadgesDetail: String { L10n.tr("otp.appearance.siteBadgesDetail") }
+        }
+
+        public enum Backup {
+            public static var title: String { L10n.tr("otp.backup.title") }
+            public static var autoSnapshot: String { L10n.tr("otp.backup.autoSnapshot") }
+            public static var autoSnapshotDetail: String { L10n.tr("otp.backup.autoSnapshotDetail") }
+            public static func lastSnapshot(_ value: String) -> String { L10n.format("otp.backup.lastSnapshot", value) }
+            public static var never: String { L10n.tr("otp.backup.never") }
+            public static var snapshotNow: String { L10n.tr("otp.backup.snapshotNow") }
+            public static var snapshotDone: String { L10n.tr("otp.backup.snapshotDone") }
+            public static var exportDone: String { L10n.tr("otp.backup.exportDone") }
+            public static var passwordMismatch: String { L10n.tr("otp.backup.passwordMismatch") }
+            public static func snapshotConflict(_ value: String) -> String { L10n.format("otp.backup.snapshotConflict", value) }
+            public static var export: String { L10n.tr("otp.backup.export") }
+            public static var exportDetail: String { L10n.tr("otp.backup.exportDetail") }
+            public static var restoreLastGood: String { L10n.tr("otp.backup.restoreLastGood") }
+            public static var restore: String { L10n.tr("otp.backup.restore") }
+            public static var restoreDetail: String { L10n.tr("otp.backup.restoreDetail") }
+            public static var passwordTitleExport: String { L10n.tr("otp.backup.passwordTitleExport") }
+            public static var passwordTitleRestore: String { L10n.tr("otp.backup.passwordTitleRestore") }
+            public static var passwordPlaceholder: String { L10n.tr("otp.backup.passwordPlaceholder") }
+            public static var confirmPlaceholder: String { L10n.tr("otp.backup.confirmPlaceholder") }
+            public static var generatePassphrase: String { L10n.tr("otp.backup.generatePassphrase") }
+            public static func strength(_ value: String) -> String { L10n.format("otp.backup.strength", value) }
+            public static var strengthWeak: String { L10n.tr("otp.backup.strength.weak") }
+            public static var strengthFair: String { L10n.tr("otp.backup.strength.fair") }
+            public static var strengthGood: String { L10n.tr("otp.backup.strength.good") }
+            public static var strengthStrong: String { L10n.tr("otp.backup.strength.strong") }
+            public static var exportButton: String { L10n.tr("otp.backup.exportButton") }
+            public static var restoreButton: String { L10n.tr("otp.backup.restoreButton") }
+            public static var chooseExport: String { L10n.tr("otp.backup.chooseExport") }
+            public static var chooseBackup: String { L10n.tr("otp.backup.chooseBackup") }
+            public static var previewTitle: String { L10n.tr("otp.backup.previewTitle") }
+            public static func previewNew(_ count: Int) -> String { L10n.format("otp.backup.previewNew", Int64(count)) }
+            public static func previewDuplicate(_ count: Int) -> String { L10n.format("otp.backup.previewDuplicate", Int64(count)) }
+            public static func previewConflict(_ count: Int) -> String { L10n.format("otp.backup.previewConflict", Int64(count)) }
+            public static func includeTrash(_ count: Int) -> String { L10n.format("otp.backup.includeTrash", Int64(count)) }
+            public static func restoreDrift(_ offset: String) -> String { L10n.format("otp.backup.restoreDrift", offset) }
+            public static var conflictTitle: String { L10n.tr("otp.backup.conflictTitle") }
+            public static var keepLocal: String { L10n.tr("otp.backup.keepLocal") }
+            public static var useBackup: String { L10n.tr("otp.backup.useBackup") }
+            public static func restored(_ added: Int, _ replaced: Int, _ kept: Int) -> String {
+                L10n.format("otp.backup.restored", Int64(added), Int64(replaced), Int64(kept))
+            }
+            public static var noAccounts: String { L10n.tr("otp.backup.noAccounts") }
+            public static var backupContains: String { L10n.tr("otp.backup.backupContains") }
+            public static var touchIDReasonExport: String { L10n.tr("otp.backup.touchIDReasonExport") }
+            public static var touchIDReasonRestore: String { L10n.tr("otp.backup.touchIDReasonRestore") }
+            public static var authUnavailable: String { L10n.tr("otp.backup.authUnavailable") }
+            public static var working: String { L10n.tr("otp.backup.working") }
+            public static var errorTitle: String { L10n.tr("otp.backup.errorTitle") }
+            public static var errorUnsupportedFormat: String { L10n.tr("otp.backup.error.unsupportedFormat") }
+            public static var errorInvalidKDF: String { L10n.tr("otp.backup.error.invalidKDF") }
+            public static var errorInvalidFile: String { L10n.tr("otp.backup.error.invalidFile") }
+            public static var errorTooLarge: String { L10n.tr("otp.backup.error.tooLarge") }
+            public static var errorKeyMissing: String { L10n.tr("otp.backup.error.keyMissing") }
+            public static var errorKeyWriteFailed: String { L10n.tr("otp.backup.error.keyWriteFailed") }
+            public static var errorKDFFailed: String { L10n.tr("otp.backup.error.kdfFailed") }
+            public static var errorEncryptFailed: String { L10n.tr("otp.backup.error.encryptFailed") }
+            public static var errorAuthentication: String { L10n.tr("otp.backup.error.authentication") }
+            public static var errorCorrupt: String { L10n.tr("otp.backup.error.corrupt") }
+            public static var errorPassword: String { L10n.tr("otp.backup.error.password") }
+            public static var errorPasswordWeak: String { L10n.tr("otp.backup.error.passwordWeak") }
+            public static var errorPasswordCharacter: String { L10n.tr("otp.backup.error.passwordCharacter") }
+            public static var errorSecret: String { L10n.tr("otp.backup.error.secret") }
+            public static var errorWrite: String { L10n.tr("otp.backup.error.write") }
+            public static var errorRestore: String { L10n.tr("otp.backup.error.restore") }
+            public static var errorCancelled: String { L10n.tr("otp.backup.error.cancelled") }
+        }
+
+        public enum Kind {
+            public static var totp: String { L10n.tr("otp.kind.totp") }
+            public static var hotp: String { L10n.tr("otp.kind.hotp") }
+            public static var steam: String { L10n.tr("otp.kind.steam") }
+            public static var battle: String { L10n.tr("otp.kind.battle") }
+        }
+
+        public enum KeyReminder {
+            public static var title: String { L10n.tr("otp.keyReminder.title") }
+            public static var detail: String { L10n.tr("otp.keyReminder.detail") }
+            public static func days(_ count: Int) -> String { L10n.format("otp.keyReminder.days", Int64(count)) }
+            public static func dueCount(_ count: Int) -> String { L10n.format("otp.keyReminder.dueCount", Int64(count)) }
+        }
+
+        public enum Trash {
+            public static var button: String { L10n.tr("otp.trash.button") }
+            public static func count(_ count: Int) -> String { L10n.format("otp.trash.count", Int64(count)) }
+            public static var title: String { L10n.tr("otp.trash.title") }
+            public static var description: String { L10n.tr("otp.trash.description") }
+            public static var empty: String { L10n.tr("otp.trash.empty") }
+            public static func daysLeft(_ days: Int) -> String { L10n.format("otp.trash.daysLeft", Int64(days)) }
+            public static var restore: String { L10n.tr("otp.trash.restore") }
+            public static var deleteNow: String { L10n.tr("otp.trash.deleteNow") }
+            public static var emptyButton: String { L10n.tr("otp.trash.emptyButton") }
+            public static var emptyConfirmTitle: String { L10n.tr("otp.trash.emptyConfirmTitle") }
+            public static var emptyConfirmMessage: String { L10n.tr("otp.trash.emptyConfirmMessage") }
+            public static var restoreFailed: String { L10n.tr("otp.trash.restoreFailed") }
+        }
 
         public enum Health {
             public static func denied(_ count: Int) -> String { L10n.format("otp.health.denied", Int64(count)) }
@@ -958,10 +1067,48 @@ public enum L10n {
             }
             public static var button: String { L10n.tr("otp.import.button") }
             public static var description: String { L10n.tr("otp.import.description") }
+            public static func duplicateCount(_ count: Int) -> String { L10n.format("otp.import.duplicateCount", Int64(count)) }
             public static func moreFailures(_ count: Int) -> String { L10n.format("otp.import.moreFailures", Int64(count)) }
+            public enum File {
+                public static var button: String { L10n.tr("otp.import.file.button") }
+                public static var choose: String { L10n.tr("otp.import.file.choose") }
+                public static var tooLarge: String { L10n.tr("otp.import.file.tooLarge") }
+                public static var unreadable: String { L10n.tr("otp.import.file.unreadable") }
+                public static var unsupported: String { L10n.tr("otp.import.file.unsupported") }
+                public static var invalidJSON: String { L10n.tr("otp.import.file.invalidJSON") }
+                public static var invalidCSV: String { L10n.tr("otp.import.file.invalidCSV") }
+                public static var misckitBackup: String { L10n.tr("otp.import.file.misckitBackup") }
+                public static func passwordRequired(_ format: String) -> String {
+                    L10n.format("otp.import.file.passwordRequired", format)
+                }
+                public static func encryptedUnsupported(_ format: String) -> String {
+                    L10n.format("otp.import.file.encryptedUnsupported", format)
+                }
+                public static var wrongPassword: String { L10n.tr("otp.import.file.wrongPassword") }
+                public static var invalidEncrypted: String { L10n.tr("otp.import.file.invalidEncrypted") }
+                public enum Password {
+                    public static func title(_ format: String) -> String {
+                        L10n.format("otp.import.file.password.title", format)
+                    }
+                    public static var detail: String { L10n.tr("otp.import.file.password.detail") }
+                    public static var unlock: String { L10n.tr("otp.import.file.password.unlock") }
+                }
+                public static func noAccounts(_ format: String) -> String {
+                    L10n.format("otp.import.file.noAccounts", format)
+                }
+                public static func summary(_ format: String, _ count: Int) -> String {
+                    L10n.format("otp.import.file.summary", format, Int64(count))
+                }
+                public static func skipped(_ count: Int) -> String {
+                    L10n.format("otp.import.file.skipped", Int64(count))
+                }
+            }
+
             public static var noClipboardImage: String { L10n.tr("otp.import.noClipboardImage") }
+            public static var clipboardDenied: String { L10n.tr("otp.import.clipboardDenied") }
             public static var noneAdded: String { L10n.tr("otp.import.noneAdded") }
             public static var pasteImage: String { L10n.tr("otp.import.pasteImage") }
+            public static var qrMenu: String { L10n.tr("otp.import.qrMenu") }
             public static var pastedLabel: String { L10n.tr("otp.import.pastedLabel") }
             public static var pastedMissingLink: String { L10n.tr("otp.import.pastedMissingLink") }
             public static var pickImage: String { L10n.tr("otp.import.pickImage") }
@@ -982,8 +1129,13 @@ public enum L10n {
             public static var account: String { L10n.tr("otp.manual.account") }
             public static var digitsTitle: String { L10n.tr("otp.manual.digitsTitle") }
             public static func digitsValue(_ count: Int) -> String { L10n.format("otp.manual.digitsValue", Int64(count)) }
+            public static func duplicateNamed(_ name: String) -> String { L10n.format("otp.manual.duplicateNamed", name) }
             public static var heading: String { L10n.tr("otp.manual.heading") }
+            public static var disclosure: String { L10n.tr("otp.manual.disclosure") }
             public static var issuer: String { L10n.tr("otp.manual.issuer") }
+            public static var kindTitle: String { L10n.tr("otp.manual.kindTitle") }
+            public static var steamDetail: String { L10n.tr("otp.manual.steamDetail") }
+            public static var battleDetail: String { L10n.tr("otp.manual.battleDetail") }
             public static var labelFallback: String { L10n.tr("otp.manual.labelFallback") }
             public static var noteLocal: String { L10n.tr("otp.manual.noteLocal") }
             public static var noteSync: String { L10n.tr("otp.manual.noteSync") }
@@ -1011,9 +1163,26 @@ public enum L10n {
             public static var title: String { L10n.tr("otp.note.title") }
         }
 
+        public enum Reveal {
+            public static var action: String { L10n.tr("otp.reveal.action") }
+            public static var title: String { L10n.tr("otp.reveal.title") }
+            public static var reason: String { L10n.tr("otp.reveal.reason") }
+            public static var authFailed: String { L10n.tr("otp.reveal.authFailed") }
+            public static var unavailable: String { L10n.tr("otp.reveal.unavailable") }
+            public static var copy: String { L10n.tr("otp.reveal.copy") }
+            public static var copied: String { L10n.tr("otp.reveal.copied") }
+            public static var hint: String { L10n.tr("otp.reveal.hint") }
+        }
+
         public enum QR {
             public static var noBarcode: String { L10n.tr("otp.qr.noBarcode") }
             public static var unreadable: String { L10n.tr("otp.qr.unreadable") }
+            public static var permissionDenied: String { L10n.tr("otp.qr.permissionDenied") }
+            public static var captureFailed: String { L10n.tr("otp.qr.captureFailed") }
+            public static var screenPick: String { L10n.tr("otp.qr.screenPick") }
+            public static var screenInstruction: String { L10n.tr("otp.qr.screenInstruction") }
+            public static var screenHint: String { L10n.tr("otp.qr.screenHint") }
+            public static var screenLabel: String { L10n.tr("otp.qr.screenLabel") }
         }
 
         public enum Subtitle {
@@ -1046,6 +1215,11 @@ public enum L10n {
         public static var openSettingsButton: String { L10n.tr("permissions.openSettingsButton") }
         public static var refresh: String { L10n.tr("permissions.refresh") }
         public static var request: String { L10n.tr("permissions.request") }
+
+        public enum ScreenRecording {
+            public static var title: String { L10n.tr("permissions.screenRecording.title") }
+            public static var detail: String { L10n.tr("permissions.screenRecording.detail") }
+        }
 
         public enum Files {
             public static var title: String { L10n.tr("permissions.files.title") }

@@ -1,8 +1,36 @@
 import Foundation
 
-public enum OTPKind: String, Codable, CaseIterable, Sendable {
+public enum OTPKind: String, Codable, CaseIterable, Hashable, Sendable {
     case totp
     case hotp
+    /// Steam Guard：TOTP 的 31 位截断值写成 5 个 Steam 字母表字符。
+    case steam
+    /// Battle.net：固定 8 位、SHA-1、30 秒的 TOTP。
+    case battle
+
+    /// 手工录入可选的类型。HOTP 需要计数器，仍只从 otpauth 链接进来。
+    public static var manualCases: [OTPKind] { [.totp, .steam, .battle] }
+
+    /// 固定参数的类型：解析、出码和展示都以这里为准，忽略账户里可能残留的旧值。
+    public var fixedParameters: (algorithm: OTPAlgorithm, digits: Int, period: Int)? {
+        switch self {
+        case .steam: return (.sha1, 5, 30)
+        case .battle: return (.sha1, 8, 30)
+        case .totp, .hotp: return nil
+        }
+    }
+
+    public var isCounterBased: Bool { self == .hotp }
+    public var isTimeBased: Bool { self != .hotp }
+
+    public var label: String {
+        switch self {
+        case .totp: return L10n.OTP.Kind.totp
+        case .hotp: return L10n.OTP.Kind.hotp
+        case .steam: return L10n.OTP.Kind.steam
+        case .battle: return L10n.OTP.Kind.battle
+        }
+    }
 }
 
 /// 账户元数据。**不含 secret** —— secret 只进 Keychain，这里存它的条目名。
@@ -25,11 +53,15 @@ public struct OTPAccount: Identifiable, Codable, Equatable, Sendable {
     /// 可选而非空串默认值：合成 Codable 对非可选字段遇到缺键会直接抛错，
     /// 而老版本的元数据里根本没有这个键。空串在写入时就被归一成 nil。
     public var note: String?
+    /// 移入回收站的时间。nil = 正常使用；有值 = 已删除但仍在 30 天保留期内。
+    /// 老元数据没有这个键，解出来是 nil。
+    public var deletedAt: Date?
 
     public init(id: UUID = UUID(), kind: OTPKind = .totp, issuer: String = "",
                 account: String, algorithm: OTPAlgorithm = .sha1, digits: Int = 6,
                 period: Int = 30, counter: UInt64 = 0, keychainAccount: String,
-                addedAt: Date = .init(), sortIndex: Int = 0, note: String? = nil) {
+                addedAt: Date = .init(), sortIndex: Int = 0, note: String? = nil,
+                deletedAt: Date? = nil) {
         self.id = id
         self.kind = kind
         self.issuer = issuer
@@ -42,6 +74,28 @@ public struct OTPAccount: Identifiable, Codable, Equatable, Sendable {
         self.addedAt = addedAt
         self.sortIndex = sortIndex
         self.note = note
+        self.deletedAt = deletedAt
+    }
+
+    /// 固定参数类型（Steam / Battle.net）以类型为准；TOTP 仍用账户自己的值。
+    public var effectiveAlgorithm: OTPAlgorithm {
+        kind.fixedParameters?.algorithm ?? algorithm
+    }
+
+    public var effectiveDigits: Int {
+        kind.fixedParameters?.digits ?? digits
+    }
+
+    public var effectivePeriod: Int {
+        kind.fixedParameters?.period ?? period
+    }
+
+    /// 去重键。secret 不在账户元数据里，调用方从密钥仓取出来再传。
+    public func deduplicationKey(secret: Data) -> String {
+        OTPCanonical.deduplicationKey(issuer: issuer, account: account, secret: secret,
+                                      algorithm: effectiveAlgorithm,
+                                      digits: effectiveDigits,
+                                      period: effectivePeriod)
     }
 
     /// 列表与搜索用的显示名：有 issuer 就 "issuer (account)"，跟 Google Authenticator 导出的形态一致。
@@ -68,13 +122,27 @@ public struct OTPAccount: Identifiable, Codable, Equatable, Sendable {
 }
 
 /// 一条待导入的账户：元数据 + 解好的密钥，还没落盘。
+/// 密钥放在 `SecretBytes` 里，条目释放时清零；`secret` 每次读取返回一份副本，
+/// 只给“马上写进 Keychain / 马上出码”的调用点用，不要长期持有。
 public struct OTPEntry: Equatable, Sendable {
     public var account: OTPAccount
-    public var secret: Data
+    private let secretBytes: SecretBytes
+
+    public var secret: Data { secretBytes.data }
 
     public init(account: OTPAccount, secret: Data) {
         self.account = account
-        self.secret = secret
+        self.secretBytes = SecretBytes(secret)
+    }
+
+    public static func == (lhs: OTPEntry, rhs: OTPEntry) -> Bool {
+        lhs.account == rhs.account && lhs.secretBytes == rhs.secretBytes
+    }
+}
+
+extension OTPEntry: CustomDebugStringConvertible {
+    public var debugDescription: String {
+        "OTPEntry(account: \(account.displayName), secret: <redacted>)"
     }
 }
 
@@ -118,6 +186,37 @@ public struct OTPFailure: Equatable, Sendable {
     public var displayText: String { "\(label)：\(reason)" }
 }
 
+/// 把账户和密钥重新编码成 `otpauth://`，用于「显示设置密钥」里的二维码。
+/// 只在用户主动验证身份后调用；不写日志，不放进错误信息。
+public extension OtpAuthURI {
+    static func encode(account: OTPAccount, secret: Data) -> String {
+        var components = URLComponents()
+        components.scheme = "otpauth"
+        components.host = account.kind.rawValue
+        let issuer = account.issuer.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = account.account.trimmingCharacters(in: .whitespacesAndNewlines)
+        components.path = "/" + (issuer.isEmpty ? name : "\(issuer):\(name)")
+
+        var items = [URLQueryItem(name: "secret", value: Base32.encode(secret))]
+        if !issuer.isEmpty { items.append(URLQueryItem(name: "issuer", value: issuer)) }
+        if account.kind == .hotp {
+            items.append(URLQueryItem(name: "counter", value: String(account.counter)))
+            items.append(URLQueryItem(name: "digits", value: String(account.digits)))
+            if account.algorithm != .sha1 {
+                items.append(URLQueryItem(name: "algorithm", value: account.algorithm.rawValue))
+            }
+        } else if account.kind == .totp {
+            items.append(URLQueryItem(name: "digits", value: String(account.digits)))
+            items.append(URLQueryItem(name: "period", value: String(account.period)))
+            if account.algorithm != .sha1 {
+                items.append(URLQueryItem(name: "algorithm", value: account.algorithm.rawValue))
+            }
+        }
+        components.queryItems = items
+        return components.string ?? ""
+    }
+}
+
 /// `otpauth://` 解析。密钥合法性交给 `Base32`，这里只管参数取值范围。
 public enum OtpAuthURI {
     public static func parse(_ text: String, now: Date = Date()) -> Result<OTPEntry, OTPImportError> {
@@ -138,24 +237,35 @@ public enum OtpAuthURI {
         guard let secretText = query["secret"], !secretText.isEmpty else { return .failure(.missingSecret) }
         guard let secret = Base32.decode(secretText) else { return .failure(.invalidSecret) }
 
-        // 参数写了但解不出数字时不能悄悄用默认值：那会让用户以为导对了，结果位数不一样。
+        // Steam / Battle.net 的参数是类型自带的：文件里写了别的值也以类型为准，
+        // 与 Safay 的 fixed_parameters 一致，避免导入后出码永远对不上。
+        let fixed = kind.fixedParameters
         let digits: Int
-        if let raw = query["digits"] {
-            guard let value = Int(raw) else { return .failure(.invalidDigits(-1)) }
-            digits = value
+        if let fixed {
+            digits = fixed.digits
         } else {
-            digits = 6
+            // 参数写了但解不出数字时不能悄悄用默认值：那会让用户以为导对了，结果位数不一样。
+            if let raw = query["digits"] {
+                guard let value = Int(raw) else { return .failure(.invalidDigits(-1)) }
+                digits = value
+            } else {
+                digits = 6
+            }
+            guard digits == 6 || digits == 8 else { return .failure(.invalidDigits(digits)) }
         }
-        guard digits == 6 || digits == 8 else { return .failure(.invalidDigits(digits)) }
 
         let period: Int
-        if let raw = query["period"] {
-            guard let value = Int(raw) else { return .failure(.invalidPeriod(-1)) }
-            period = value
+        if let fixed {
+            period = fixed.period
         } else {
-            period = 30
+            if let raw = query["period"] {
+                guard let value = Int(raw) else { return .failure(.invalidPeriod(-1)) }
+                period = value
+            } else {
+                period = 30
+            }
+            guard period > 0 else { return .failure(.invalidPeriod(period)) }
         }
-        guard period > 0 else { return .failure(.invalidPeriod(period)) }
 
         var counter: UInt64 = 0
         if kind == .hotp {
@@ -165,7 +275,9 @@ public enum OtpAuthURI {
 
         // 写了不认识的算法不能悄悄按 SHA1 算：导入会"成功"，码却永远不对。
         let algorithm: OTPAlgorithm
-        if let raw = query["algorithm"] {
+        if let fixed {
+            algorithm = fixed.algorithm
+        } else if let raw = query["algorithm"] {
             guard let value = OTPAlgorithm(name: raw) else { return .failure(.unsupportedAlgorithm(raw)) }
             algorithm = value
         } else {
@@ -173,8 +285,8 @@ public enum OtpAuthURI {
         }
         let label = label(from: components)
         // issuer 参数优先（Google/Microsoft 都这么给）；没有就用 label 冒号前那段。
-        let issuer = nonEmpty(query["issuer"]) ?? nonEmpty(label.issuer) ?? ""
-        let account = nonEmpty(label.account) ?? nonEmpty(label.issuer) ?? ""
+        let issuer = OTPCanonical.cleanText(nonEmpty(query["issuer"]) ?? nonEmpty(label.issuer) ?? "")
+        let account = OTPCanonical.cleanText(nonEmpty(label.account) ?? nonEmpty(label.issuer) ?? "")
         let entry = OTPAccount(kind: kind, issuer: issuer, account: account,
                                algorithm: algorithm, digits: digits, period: period,
                                counter: counter, keychainAccount: UUID().uuidString,
@@ -264,21 +376,32 @@ public enum OtpAuthURI {
 /// 与链接导入共用同一套校验和同一个 `OTPEntry` 出口，密钥同样只交给 `OTPStore` 落钥匙串，
 /// 这里不碰任何持久化。
 public enum OTPManualEntry {
-    public static func entry(issuer: String, account accountName: String, secret: String,
+    public static func entry(issuer: String, account accountName: String,
+                             kind: OTPKind = .totp, secret: String,
                              digits: Int = 6, period: Int = 30, note: String? = nil,
                              now: Date = Date()) -> Result<OTPEntry, OTPImportError> {
-        let trimmedIssuer = issuer.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedAccount = accountName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedIssuer = OTPCanonical.cleanText(issuer)
+        let trimmedAccount = OTPCanonical.cleanText(accountName)
         let label = trimmedIssuer.isEmpty ? trimmedAccount : trimmedAccount.isEmpty ? trimmedIssuer : trimmedAccount
         guard !label.isEmpty else { return .failure(.missingLabel) }
-        guard digits == 6 || digits == 8 else { return .failure(.invalidDigits(digits)) }
-        guard period > 0 else { return .failure(.invalidPeriod(period)) }
+        guard kind != .hotp else { return .failure(.unsupportedKind(kind.rawValue)) }
+
+        let fixed = kind.fixedParameters
+        let effectiveDigits = fixed?.digits ?? digits
+        let effectivePeriod = fixed?.period ?? period
+        let effectiveAlgorithm = fixed?.algorithm ?? .sha1
+        if fixed == nil {
+            guard effectiveDigits == 6 || effectiveDigits == 8 else { return .failure(.invalidDigits(effectiveDigits)) }
+            guard effectivePeriod > 0 else { return .failure(.invalidPeriod(effectivePeriod)) }
+        }
         // 站点常把密钥写成带空格或连字符的形式，Base32.decode 已经容忍；空串单独拦
         guard !secret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return .failure(.missingSecret) }
         guard let key = Base32.decode(secret) else { return .failure(.invalidSecret) }
 
-        let account = OTPAccount(issuer: trimmedIssuer, account: label, digits: digits,
-                                 period: period, keychainAccount: UUID().uuidString,
+        let account = OTPAccount(kind: kind, issuer: trimmedIssuer, account: label,
+                                 algorithm: effectiveAlgorithm, digits: effectiveDigits,
+                                 period: effectivePeriod,
+                                 keychainAccount: UUID().uuidString,
                                  addedAt: now, note: normalizedNote(note))
         return .success(OTPEntry(account: account, secret: key))
     }

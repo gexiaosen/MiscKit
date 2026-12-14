@@ -12,7 +12,7 @@
 
 ## English
 
-A native macOS launcher and all-in-one glass-panel utility suite built with Swift 6.2 and SwiftUI — zero external code dependencies, with the single exception of [Sparkle 2](https://github.com/sparkle-project/Sparkle) for auto-updates.
+A native macOS launcher and all-in-one glass-panel utility suite built with Swift 6.2 and SwiftUI — zero external Swift package dependencies, with two audited exceptions: [Sparkle 2](https://github.com/sparkle-project/Sparkle) for auto-updates, and the vendored Argon2 reference C implementation used only for encrypted OTP backup key derivation. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ### Compatibility
 
@@ -41,7 +41,7 @@ All tools live inside a single translucent launcher panel (`⌥Space` / `⌥Z` o
 - **App Launcher**: Search and launch installed apps (English, Chinese, Pinyin, and custom aliases) + quick actions (Quit, Force Quit, Relaunch, Reveal in Finder, Terminal).
 - **File Search**: Spotlight & filesystem search with quick scopes (`file`), previews, Finder/Terminal actions, and trash support.
 - **Meeting Codes**: Recognizes meeting codes and invite links from typed text or recent clipboard.
-- **OTP Authenticator**: TOTP/HOTP 2FA codes with Keychain-backed secret storage, QR/screenshot/migration import, time-drift calibration, and 60-second clipboard auto-clear.
+- **OTP Authenticator**: TOTP/HOTP, Steam Guard and Battle.net codes with Keychain-backed secret storage, QR/screenshot/screen-selection/migration import, imports from Aegis, 2FAS (plain and encrypted), Bitwarden, Authenticator (plain and v3 encrypted) and password-manager CSV, optional local letter badges, authenticated setup-key/QR view, time-drift calibration, key-age reminders, a 30-day recently-deleted bin, clipboard auto-clear at the code's period end, plus encrypted local snapshots, a one-click last-good restore, and password-protected portable backups.
 - **Scratchpad Calculator (`Calc`)**: Multi-sheet live math, variables, constants, units, and percentage expressions (`calc` / `=`).
 - **Health Reminders**: Configurable water & stand intervals, active hours, weekday/weekend rules, full-screen / gentle overlays, and menu bar countdowns.
 - **Hosts Manager**: Multi-section Base + Overlay `/etc/hosts` editing, drag-and-drop overlay ordering, line-level toggles, validation, diff preview, automatic backups, and atomic privileged apply.
@@ -78,13 +78,16 @@ swift test  --arch arm64 --scratch-path "$HOME/.cache/misckit-build"
 
 - **Preferences, Scratchpad Sheets, Aliases, File Scopes & Recents**: `UserDefaults`.
 - **File Index, App Snapshot, Settings Pane Cache, Quicklinks, Hosts State & Backups**: `~/Library/Application Support/MiscKit/` for Release, `~/Library/Application Support/MiscKit-Dev/` for Debug. These are separate indexes; uninstalling the Dev app must never delete the Release directory.
-- **OTP Secrets**: Stored strictly in the macOS Keychain; JSON metadata stores only account identifiers and display labels.
+- **OTP Secrets**: Stored strictly in the macOS Keychain; plaintext JSON metadata stores only account identifiers and display labels (no secrets).
+- **OTP Backups**: Local snapshots are AES-256-GCM encrypted under a random 32-byte key kept in Keychain, written to `~/Library/Application Support/MiscKit/OTP/Backups/otp-snapshot.mkbak` atomically with `0600`/`0700` permissions and one `last-good` copy. Portable exports use Argon2id (`t=3`, `m=64 MiB`, `p=1`) plus AES-256-GCM, and require Touch ID / device password before export or restore. The payload contains OTP metadata, all secrets, notes, drift offset and trash; it does not contain hotkeys, Hosts, file indexes, or UI settings.
 
 ### Security Model & Privacy
 
-- **OTP Secrets**: Stored strictly in the macOS Keychain via `SecItem*` APIs; account metadata JSON stores only non-secret identifiers and labels. Copied OTP codes are automatically cleared from `NSPasteboard` after 60 seconds (`ClipboardGuard`).
+- **OTP Secrets**: Stored strictly in the macOS Keychain via `SecItem*` APIs; account metadata JSON stores only non-secret identifiers and labels. Copied OTP codes are marked concealed/transient and cleared at the code's period end (capped at 60 seconds) by `ClipboardGuard`.
 - **Privileged Writes (`Hosts`)**: Writing `/etc/hosts` always creates a timestamped local backup first and performs atomic writes via system administrator authorization (`osascript`), never storing or caching credentials.
-- **Minimal Network**: The only background request is the Sparkle update check — once a day against the GitHub Releases feed, EdDSA-verified. No analytics, no telemetry, no other network activity.
+- **Minimal Network**: The only background request is the Sparkle update check — once a day against the GitHub Releases feed, EdDSA-verified. No analytics, no telemetry, no other network activity. OTP backups never upload themselves; screen QR capture and local letter badges never leave the machine.
+- **Permissions**: Input Monitoring only for optional double-tap summon; Screen Recording only when the user chooses a QR code from the screen (one capture, memory only). Camera and Accessibility are not requested. See [SECURITY.md](SECURITY.md).
+- **Backup Threat Model**: A local snapshot cannot move to another Mac; it protects against accidental deletion, bad imports, and local rollback. A password-protected export is the disaster-recovery path. Neither protects against malware already running as the user.
 - **Release Verification**: Automated secret scan (`Scripts/scan-secrets.sh`) is enforced in CI and build packaging.
 - **Vulnerability Disclosure**: Please report security vulnerabilities privately via GitHub Security Advisories or maintainer contact rather than public issues.
 
@@ -117,7 +120,7 @@ Licensed under the **GNU General Public License v3.0 (GPL-3.0)**. See [LICENSE](
 
 ## 简体中文
 
-原生 macOS 玻璃面板启动器与效率工具套件，基于 Swift 6.2 与 SwiftUI 构建——零第三方代码依赖（自动更新框架 [Sparkle 2](https://github.com/sparkle-project/Sparkle) 是唯一例外）。
+原生 macOS 玻璃面板启动器与效率工具套件，基于 Swift 6.2 与 SwiftUI 构建——零第三方 Swift 包依赖；有两处经过审计的例外：自动更新框架 [Sparkle 2](https://github.com/sparkle-project/Sparkle)，以及仅用于 OTP 加密备份密钥派生的 Argon2 参考 C 实现（vendored）。详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 ### 系统与硬件兼容性
 
@@ -146,7 +149,7 @@ xattr -cr /Applications/MiscKit.app
 - **应用直达**：支持英文、中文、拼音与自定义别名搜索，支持退出、强制退出、重启、在访达显示、终端打开等行内动作。
 - **文件搜索**：结合 Spotlight 与本地索引快速检索文件与目录，支持范围过滤、预览与移至废纸篓。
 - **会议号识别**：自动识别文本或剪贴板中的会议号与入会链接。
-- **OTP 验证码**：基于系统钥匙串安全保存 TOTP/HOTP 密钥，支持二维码截图/迁移包导入、时间校准及复制后 60 秒自动清理剪贴板。
+- **OTP 验证码**：基于系统钥匙串安全保存 TOTP/HOTP、Steam Guard 与 Battle.net 密钥，支持二维码截图、屏幕选码、迁移包，以及 Aegis、2FAS（明文/加密）、Bitwarden、Authenticator（明文/v3 加密）和密码管理器 CSV 的导入；可选本地彩色字母标，支持验证身份后查看设置密钥/二维码、时间校准、换钥提醒、30 天回收站，复制后按验证码周期自动清理剪贴板；另含本地加密快照、一键恢复上一份快照与口令加密的可拷走备份。
 - **稿纸计算（Calc）**：多页实时表达式、变量、常量与单位换算。
 - **健康提醒**：喝水与站立定时提醒、时段窗口与周末跳过、免打扰黑名单、全屏覆盖提醒与菜单栏倒计时。
 - **Hosts 分段管理**：基座 + 多叠加段启用与拖拽排序、逐行临时禁用、语法与跨段冲突校验、生效预览、Diff 对比、自动备份与原子化管理员写入。
@@ -178,13 +181,16 @@ make install                    # 打包 Release → 干净退出旧实例 → �
 
 - **偏好设置、稿纸内容、应用别名、文件范围与最近打开**：`UserDefaults`。
 - **文件索引、应用快照、设置面板缓存、网址别名与 Hosts 备份**：正式版在 `~/Library/Application Support/MiscKit/`，开发版在 `~/Library/Application Support/MiscKit-Dev/`。两边索引完全独立；卸载开发版时绝对不要删除正式版的 `MiscKit` 目录。
-- **OTP 密钥**：仅存于 macOS 系统钥匙串，本地 JSON 元数据仅保存条目名与顺序。
+- **OTP 密钥**：仅存于 macOS 系统钥匙串；本地明文 JSON 元数据只保存条目名、备注与顺序，不含密钥。
+- **OTP 备份**：本地快照使用 Keychain 里的随机 32 字节密钥做 AES-256-GCM 加密，写到 `~/Library/Application Support/MiscKit/OTP/Backups/otp-snapshot.mkbak`，同目录临时文件 + fsync + rename 原子写入，权限 `0600`/`0700`，并保留一份 `last-good`。可拷走的导出文件使用 Argon2id（`t=3`、`m=64 MiB`、`p=1`）加 AES-256-GCM，导出/恢复前要求 Touch ID 或设备密码。备份正文含 OTP 元数据、全部密钥、备注、时间偏移与回收站；不含热键、Hosts、文件索引或界面设置。
 
 ### 安全机制与隐私
 
-- **OTP 密钥**：通过 `SecItem*` API 严格保存在系统钥匙串中；本地 JSON 仅保存非敏感标识符与展示标签。复制的 OTP 验证码会在 60 秒后自动从剪贴板清除（`ClipboardGuard`）。
+- **OTP 密钥**：通过 `SecItem*` API 严格保存在系统钥匙串中；本地 JSON 仅保存非敏感标识符与展示标签。复制的 OTP 验证码会标记为敏感/临时内容，并在验证码周期结束时自动清除（最长 60 秒，`ClipboardGuard`）。
 - **Hosts 写入**：写入 `/etc/hosts` 前强制生成带时间戳的本地备份，通过系统管理员授权（`osascript`）原子写入，绝不缓存管理员凭据。
-- **最小网络面**：后台仅有 Sparkle 每日一次的更新检查（访问 GitHub Releases feed，EdDSA 签名校验），不含任何分析、遥测或其他网络行为。
+- **最小网络面**：后台仅有 Sparkle 每日一次的更新检查（访问 GitHub Releases feed，EdDSA 签名校验），不含任何分析、遥测或其他网络行为。OTP 备份不会自动上传；屏幕选码与本地字母标不离开本机。
+- **权限面**：输入监控只给可选的双击修饰键唤起；屏幕录制只给「从屏幕选二维码」的一次性截屏（仅在内存识别）。不申请相机与辅助功能。完整威胁模型见 [SECURITY.md](SECURITY.md)。
+- **备份威胁模型**：本地快照不能换机带走，只防误删、导入事故和本机回滚；口令加密的导出文件才是灾备路径。两者都不防已经以用户身份运行的恶意代码。
 - **发布审计门禁**：打包脚本强制运行敏感信息扫描（`Scripts/scan-secrets.sh`），CI 同样覆盖。
 - **漏洞披露**：如发现安全漏洞，请通过 GitHub 私密漏洞汇报通道或私下联系维护者，请勿公开发布 exploit 详情。
 
