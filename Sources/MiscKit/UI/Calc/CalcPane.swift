@@ -8,6 +8,7 @@ struct CalcPane: View {
     private static let sheetListWidth: CGFloat = 168
 
     @Environment(\.appLanguage) private var appLanguage
+    @Environment(\.colorScheme) private var scheme
     @State private var model: CalcModel
     @State private var store: CalcStore
     @State private var renameTarget: CalcSheet?
@@ -126,13 +127,19 @@ struct CalcPane: View {
     private var sheetList: some View {
         VStack(alignment: .leading, spacing: Layout.Spacing.xs) {
             if listing == .active {
-                TextField(L10n.Calc.searchPlaceholder, text: $searchTerm)
-                    .textFieldStyle(.plain)
-                    .font(Type.label)
-                    .padding(.horizontal, Layout.Spacing.s)
-                    .frame(height: 22)
-                    .background(Theme.previewFill,
-                                in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                HStack(spacing: 4) {
+                    Image(systemName: "magnifyingglass")
+                        .font(Type.meta)
+                        .foregroundStyle(Theme.decorationOnly)
+                    TextField(L10n.Calc.searchPlaceholder, text: $searchTerm)
+                        .textFieldStyle(.plain)
+                        .font(Type.label)
+                }
+                .padding(.horizontal, Layout.Spacing.s)
+                .frame(height: 26)
+                .background(Theme.chipFill,
+                            in: RoundedRectangle(cornerRadius: Layout.Metric.tileCornerRadius,
+                                                 style: .continuous))
             } else {
                 Text(L10n.Calc.archivedHeader(store.archivedSheets.count))
                     .font(Type.label)
@@ -170,22 +177,33 @@ struct CalcPane: View {
                 }
                 .buttonStyle(.plain)
             }
-            Button {
-                listing = listing == .archived ? .active : .archived
-                searchTerm = ""
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: listing == .archived ? "chevron.left" : "archivebox")
-                        .font(Type.meta.weight(.semibold))
-                    Text(listing == .archived ? L10n.Calc.backToActive : L10n.Calc.archivedButton(store.archivedSheets.count))
-                        .font(Type.label.weight(.medium))
+            // 没有归档张时不摆这个入口：禁用态会被系统压到几乎看不见，
+            // 一块灰字吊在右下角，比不显示更像出了 bug。
+            if listing == .archived || !store.archivedSheets.isEmpty {
+                Button {
+                    listing = listing == .archived ? .active : .archived
+                    searchTerm = ""
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: listing == .archived ? "chevron.left" : "archivebox")
+                            .font(Type.meta.weight(.semibold))
+                        Text(listing == .archived
+                             ? L10n.Calc.backToActive
+                             : L10n.Calc.archivedButton(store.archivedSheets.count))
+                            .font(Type.label.weight(.medium))
+                    }
+                    .foregroundStyle(Theme.secondaryText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .foregroundStyle(Theme.secondaryText)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
-            .disabled(listing == .active && store.archivedSheets.isEmpty)
         }
+        .padding(6)
+        // 历史一列以前是"悬在玻璃上的几行字"，没有边界；给它一层极淡的面，
+        // 和左边的稿纸分开，但仍然能看见底下的玻璃。
+        .background(Theme.contentWell(for: scheme),
+                    in: RoundedRectangle(cornerRadius: Layout.Metric.innerCornerRadius,
+                                         style: .continuous))
         .frame(width: Self.sheetListWidth, alignment: .leading)
     }
 
@@ -201,16 +219,17 @@ struct CalcPane: View {
             model.focus(sheet.rows.first?.id)
         } label: {
             Text(sheet.name)
-                .font(Type.label.monospacedDigit())
-                .foregroundStyle(isSelected ? Theme.tileText : Theme.secondaryText)
+                .font(Type.label.weight(isSelected ? .semibold : .regular).monospacedDigit())
+                .foregroundStyle(isSelected ? Theme.ink : Theme.textBody)
                 .lineLimit(1)
                 .padding(.horizontal, Layout.Spacing.s)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .frame(height: 26)
+                .background(isSelected ? Theme.ink.opacity(0.08) : Color.clear,
+                            in: RoundedRectangle(cornerRadius: Layout.Metric.tileCornerRadius,
+                                                 style: .continuous))
         }
         .buttonStyle(.plain)
-        .modifier(SelectedRowGlass(selected: isSelected,
-                                   cornerRadius: Layout.concentric(8, inset: 0)))
         .contextMenu {
             Button(L10n.Calc.rename) {
                 renameTarget = sheet
@@ -226,41 +245,38 @@ struct CalcPane: View {
 
     // MARK: 底部工具条
 
+    /// 底部工具条：左边全是文字按钮，右边是两组胶囊片。
+    /// 以前用的是系统 bezel 按钮 + 分段控件 + 开关按钮 —— 一套里三种控件长相，
+    /// 其中开关按钮还是系统蓝，和面板其它地方对不上。
     private var toolbar: some View {
-        HStack(spacing: Layout.Spacing.m) {
-            Button(L10n.Calc.clearRows) {
+        HStack(spacing: 2) {
+            PanelTextButton(title: L10n.Calc.clearRows) {
                 guard let id = store.selectedSheetID else { return }
                 store.clearRows(of: id)
                 model.focus(store.selectedSheet?.rows.first?.id)
             }
-            Button(L10n.Calc.rename) {
+            PanelTextButton(title: L10n.Calc.rename) {
                 guard let sheet = store.selectedSheet else { return }
                 renameTarget = sheet
                 renameText = sheet.name
             }
-            Button(L10n.Calc.copySheet) { copyAll() }
-            Button(L10n.Calc.undoDelete) {
+            PanelTextButton(title: L10n.Calc.copySheet) { copyAll() }
+            PanelTextButton(title: L10n.Calc.undoDelete, enabled: store.canUndoRow) {
                 model.undoDelete()
             }
-            .disabled(!store.canUndoRow)
 
             Spacer(minLength: Layout.Spacing.s)
 
-            Picker(L10n.Calc.decimals, selection: $store.scale) {
-                ForEach(CalcScale.allCases) { Text($0.label).tag($0) }
+            ChipGroup(items: CalcScale.allCases,
+                      title: { $0.label },
+                      isOn: { $0 == store.scale },
+                      action: { store.scale = $0 })
+            ChipSegment(title: L10n.Calc.grouping, isOn: store.groupingEnabled) {
+                store.groupingEnabled.toggle()
             }
-            .pickerStyle(.segmented)
-            .fixedSize()
-            .labelsHidden()
-            .id("picker-calc-scale-\(appLanguage.resolved.rawValue)")
-
-            Toggle(L10n.Calc.grouping, isOn: $store.groupingEnabled)
-                .toggleStyle(.button)
-                .controlSize(.small)
+            .padding(.leading, Layout.Spacing.s)
         }
-        .controlSize(.small)
-        .font(Type.label)
-        .frame(height: 26)
+        .frame(height: 28)
     }
 
     private func copyAll() {
@@ -309,6 +325,7 @@ private struct CalcRowView: View {
     let isFocused: Bool
 
     @Environment(\.appLanguage) private var appLanguage
+    @Environment(\.colorScheme) private var scheme
     @State private var settings = AppSettings.shared
     @State private var a11y = AccessibilityPreferences.shared
 
@@ -332,8 +349,8 @@ private struct CalcRowView: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(.horizontal, Layout.SpacingValue.rowPadding)
-        .frame(minHeight: 56, alignment: .leading)
-        .background(isFocused ? Theme.previewFill : .clear,
+        .frame(minHeight: Layout.Metric.rowHeight, alignment: .leading)
+        .background(isFocused ? Theme.editWell(for: scheme) : Color.clear,
                     in: RoundedRectangle(cornerRadius: Layout.Metric.rowCornerRadius,
                                          style: .continuous))
         .contentShape(Rectangle())

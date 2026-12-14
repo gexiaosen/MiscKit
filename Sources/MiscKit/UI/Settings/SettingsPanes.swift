@@ -32,7 +32,7 @@ struct ShortcutsPane: View {
                     }
                     if rows.isEmpty {
                         Text(emptyHint(for: group.kind))
-                            .font(.caption)
+                            .font(Type.label)
                             .foregroundStyle(Theme.secondaryText)
                     }
                     if group.kind.canAddTarget { addAppRow }
@@ -43,7 +43,7 @@ struct ShortcutsPane: View {
             lastActionSection
 
             if let localError {
-                Text(localError).font(.caption).foregroundStyle(Theme.errorText)
+                Text(localError).font(Type.label).foregroundStyle(Theme.errorText)
             }
 
         }
@@ -104,7 +104,7 @@ struct ShortcutsPane: View {
                 }
                 LabeledContent(L10n.Shortcuts.fallbackCombo) {
                     Text(L10n.Shortcuts.fallbackAvailable(settings.summonCombo.displayString))
-                        .font(.caption)
+                        .font(Type.label)
                         .foregroundStyle(Theme.secondaryText)
                 }
                 inputMonitoringRow
@@ -132,13 +132,13 @@ struct ShortcutsPane: View {
                 Text(target.title)
                 if !target.detail.isEmpty {
                     Text(target.detail)
-                        .font(.caption)
+                        .font(Type.label)
                         .foregroundStyle(Theme.secondaryText)
                 }
                 // 注册失败的原因就写在行上：用户能立刻知道是"这个键别人占了"。
                 if let error = hotkeys.errors[target.key] {
                     Text(error)
-                        .font(.caption)
+                        .font(Type.label)
                         .foregroundStyle(Theme.errorText)
                 }
             }
@@ -150,7 +150,7 @@ struct ShortcutsPane: View {
         LabeledContent(L10n.Shortcuts.add) {
             if appIndex.apps.isEmpty {
                 Text(L10n.Shortcuts.loadingApps)
-                    .font(.caption)
+                    .font(Type.label)
                     .foregroundStyle(Theme.secondaryText)
             } else {
                 HStack(spacing: Layout.Spacing.s) {
@@ -186,7 +186,7 @@ struct ShortcutsPane: View {
                     }
                 }
                 Text(L10n.Shortcuts.orphansHint)
-                    .font(.caption)
+                    .font(Type.label)
                     .foregroundStyle(Theme.secondaryText)
             }
         }
@@ -198,7 +198,7 @@ struct ShortcutsPane: View {
             Section(L10n.Shortcuts.Section.lastAction) {
                 LabeledContent(HotkeyTargets.title(of: outcome.key)) {
                     Text(message)
-                        .font(.caption)
+                        .font(Type.label)
                         .foregroundStyle(outcome.isFailure ? Theme.errorText : Theme.secondaryText)
                 }
             }
@@ -210,13 +210,13 @@ struct ShortcutsPane: View {
         if permissions.inputMonitoring == .granted {
             LabeledContent(L10n.Shortcuts.status) {
                 Text(L10n.Shortcuts.inputMonitoringGranted(settings.summonDoubleTapModifier.symbol))
-                    .font(.caption)
+                    .font(Type.label)
                     .foregroundStyle(Theme.secondaryText)
             }
         } else {
             VStack(alignment: .leading, spacing: Layout.Spacing.s) {
                 Text(L10n.Shortcuts.inputMonitoringMissing(settings.summonCombo.displayString))
-                    .font(.caption)
+                    .font(Type.label)
                     .foregroundStyle(Theme.warningText)
                 HStack(spacing: Layout.Spacing.m) {
                     Button(L10n.Permissions.request) { permissions.promptInputMonitoring() }
@@ -224,7 +224,7 @@ struct ShortcutsPane: View {
                     Button(L10n.Permissions.refresh) { permissions.refresh() }
                 }
                 Text(L10n.Shortcuts.inputMonitoringHint)
-                    .font(.caption2)
+                    .font(Type.meta)
                     .foregroundStyle(Theme.secondaryText)
             }
         }
@@ -360,7 +360,7 @@ struct PermissionsPane: View {
             LabeledContent(L10n.Permissions.Files.title) {
                 HStack(spacing: Layout.Spacing.m) {
                     Text(L10n.Permissions.Files.detail)
-                        .font(.caption)
+                        .font(Type.label)
                         .foregroundStyle(Theme.secondaryText)
                     Button(L10n.Common.openSettings) { permissions.openSettings(.filesAndFolders) }
                 }
@@ -381,7 +381,7 @@ struct PermissionsPane: View {
         LabeledContent(title) {
             HStack(spacing: Layout.Spacing.m) {
                 Text(state.label)
-                    .font(.caption)
+                    .font(Type.label)
                     .foregroundStyle(state.isGranted ? Theme.ink : Theme.secondaryText)
                 Button(L10n.Permissions.request) { prompt() }
                 Button(L10n.Common.openSettings) { permissions.openSettings(pane) }
@@ -432,7 +432,7 @@ struct ReminderSettingsPane: View {
         Form {
             Section(L10n.Reminder.Settings.screenSection) {
                 Text(L10n.Reminder.Settings.screenDesc)
-                    .font(.caption)
+                    .font(Type.label)
                     .foregroundStyle(Theme.secondaryText)
                 Toggle(L10n.Reminder.Settings.menuCountdown, isOn: $settings.reminderCountdownInMenuBar)
                 Button(L10n.Reminder.Settings.preview) { preview() }
@@ -467,7 +467,7 @@ struct ReminderSettingsPane: View {
                 }
                 .onChange(of: newBlacklistEntry) { _, _ in blacklistError = nil }
                 if let error = blacklistError {
-                    Text(error).font(.caption).foregroundStyle(Theme.errorText)
+                    Text(error).font(Type.label).foregroundStyle(Theme.errorText)
                 }
                 ForEach(Array(settings.reminderFocusWindows.enumerated()), id: \.offset) { index, window in
                     LabeledContent(L10n.Reminder.Settings.focusRow(window.display)) {
@@ -488,10 +488,10 @@ struct ReminderSettingsPane: View {
                     }
                 }
                 if let error = focusError {
-                    Text(error).font(.caption).foregroundStyle(Theme.errorText)
+                    Text(error).font(Type.label).foregroundStyle(Theme.errorText)
                 }
                 Text(L10n.Reminder.Settings.dndFooter)
-                    .font(.caption)
+                    .font(Type.label)
                     .foregroundStyle(Theme.secondaryText)
             }
         }
@@ -510,7 +510,7 @@ struct ReminderSettingsPane: View {
             Toggle(L10n.Reminder.Settings.skipWeekends, isOn: boolBinding(kind, \.skipWeekends))
             minuteField(L10n.Reminder.Settings.snooze, kind: kind, \.snoozeMinutes, range: 1...60, step: 1)
             if !plan.windowIsValid {
-                Text(L10n.Reminder.Settings.invalidWindow).font(.caption)
+                Text(L10n.Reminder.Settings.invalidWindow).font(Type.label)
                     .foregroundStyle(Theme.errorText)
             }
         }

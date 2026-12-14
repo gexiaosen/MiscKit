@@ -664,7 +664,7 @@ private struct FileScopeSettingsSheet: View {
             .id("picker-file-scope-\(appLanguage.resolved.rawValue)")
 
             Text(L10n.Files.Scope.description)
-                .font(Type.micro)
+                .font(Type.label)
                 .foregroundStyle(Theme.textBody)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -673,7 +673,7 @@ private struct FileScopeSettingsSheet: View {
                     .font(Type.meta.weight(.medium))
                 if model.settings.directories.isEmpty {
                     Text(L10n.Files.Scope.empty)
-                        .font(Type.micro)
+                        .font(Type.label)
                         .foregroundStyle(Theme.textBody)
                 } else {
                     ScrollView {
@@ -687,7 +687,7 @@ private struct FileScopeSettingsSheet: View {
                                             .font(Type.body)
                                             .lineLimit(1)
                                         Text(url.path)
-                                            .font(Type.micro)
+                                            .font(Type.meta)
                                             .foregroundStyle(Theme.textBody)
                                             .lineLimit(1)
                                             .truncationMode(.middle)

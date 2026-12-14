@@ -414,6 +414,7 @@ struct HostsPane: View {
             ))
             .labelsHidden()
             .toggleStyle(.switch)
+            .tint(Theme.ink)
             .controlSize(.mini)
 
             Button {

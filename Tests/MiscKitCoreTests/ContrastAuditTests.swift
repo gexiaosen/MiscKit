@@ -94,10 +94,15 @@ struct ContrastAuditTests {
         #expect(backingHits == ["Components.swift"], "chromeBacking 出现在 \(backingHits)")
 
         // 玻璃不上色（实测否决过两次：tint 会把 11pt 副标题冲掉）。以前只是文档里的一句话。
+        // 2026-12-14 收窄到"玻璃本身"：`.tint()` 用在开关这类普通控件上是允许的
+        // （系统蓝退出界面后，开关要靠 tint 变墨色），但它绝不能和玻璃出现在同一个文件里。
         // 扫整个 Sources：`Theme.panelGlass` 与 `RowSelection.glass` 都在 Core，只扫 UI 会漏
         let all = try sourceFiles(under: "Sources").mapValues(codeOnly)
-        let tinted = all.filter { $0.value.contains(".tint(") }.map(\.key.lastPathComponent).sorted()
-        #expect(tinted.isEmpty, "这些文件给玻璃上了色：\(tinted)")
+        let glassAPI = [".glassEffect(", "Theme.panelGlass", "RowSelection.glass"]
+        let tinted = all.filter { $0.value.contains(".tint(") }
+            .filter { entry in glassAPI.contains { entry.value.contains($0) } }
+            .map(\.key.lastPathComponent).sorted()
+        #expect(tinted.isEmpty, "这些文件把 tint 和玻璃放在了一起：\(tinted)")
     }
 
     /// 14/15 没有 Liquid Glass，回退成系统材质。回退只准待在那两处玻璃封装里，

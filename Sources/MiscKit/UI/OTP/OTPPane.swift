@@ -310,7 +310,7 @@ struct OTPPane: View {
         return issuer.isEmpty ? AnyView(EmptyView()) : AnyView(
             Text(issuer)
                 .font(Type.label.weight(.semibold))
-                .foregroundStyle(isDue ? Theme.warningText : Theme.textTertiary)
+                .foregroundStyle(isDue ? Theme.warningText : Theme.textBody)
                 .padding(.horizontal, Layout.SpacingValue.rowPadding)
                 .padding(.top, Layout.Spacing.m)
                 // TimelineView 会把子视图按自身默认对齐方式摆放；显式撑满再左对齐，

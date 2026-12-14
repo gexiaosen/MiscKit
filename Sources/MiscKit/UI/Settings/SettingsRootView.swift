@@ -324,7 +324,7 @@ struct GeneralPane: View {
                 }
             }
             if let error = settings.loginItemError {
-                Text(error).font(.caption).foregroundStyle(Theme.errorText)
+                Text(error).font(Type.label).foregroundStyle(Theme.errorText)
             }
         }
         .formStyle(.grouped)
@@ -366,20 +366,20 @@ struct AboutPane: View {
             Text("MiscKit")
                 .font(Type.display.weight(.semibold))
             Text(L10n.About.version(version))
-                .font(.caption)
+                .font(Type.label)
                 .foregroundStyle(Theme.secondaryText)
             Text(L10n.About.platform)
-                .font(.caption)
+                .font(Type.label)
                 .foregroundStyle(Theme.textBody)
             Text(L10n.About.license)
-                .font(.caption)
+                .font(Type.label)
                 .foregroundStyle(Theme.textBody)
             // 静默检查发现的新版：给出可见提示 + 手动入口；不自动弹窗（见 QuietUserDriver）。
             // 固定高度状态槽：没有新版时也占位，出现时只淡入，不把下面的按钮顶一下。
             ZStack {
                 if let newVersion = updates.availableVersion {
                     Text(L10n.About.newVersion(newVersion))
-                        .font(.caption.weight(.medium))
+                        .font(Type.label.weight(.medium))
                         .foregroundStyle(Theme.errorText)
                         .lineLimit(1)
                         .transition(.opacity.combined(with: .move(edge: .top)))

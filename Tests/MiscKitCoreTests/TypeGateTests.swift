@@ -59,6 +59,22 @@ struct TypeGateTests {
         #expect(offenders.isEmpty, "这些位置还在用 9/10pt：\(offenders.joined(separator: " | "))")
     }
 
+    /// SwiftUI 的语义字号（`.caption` / `.body` …）是另一条绕过 `Type` 的路：
+    /// 它们会跟着系统设置变，和固定七档不是一回事，界面里只留一条口径。
+    @Test("视图层不再直接用 SwiftUI 语义字号")
+    func noSemanticFontsInViews() {
+        let banned = [".font(.caption", ".font(.footnote", ".font(.headline",
+                      ".font(.subheadline", ".font(.title", ".font(.body"]
+        var offenders: [String] = []
+        for url in swiftFiles() where url.lastPathComponent != "Type.swift" {
+            guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
+            for needle in banned where text.contains(needle) {
+                offenders.append("\(url.lastPathComponent): \(needle)")
+            }
+        }
+        #expect(offenders.isEmpty, "改用 Type.* 令牌：\(offenders.joined(separator: " | "))")
+    }
+
     @Test("七档磅值就是 macOS 语义字阶，且不低于官方最小值 10pt")
     func scaleMatchesNativeSteps() {
         #expect(Type.pointSizePublic(.display) == 22)

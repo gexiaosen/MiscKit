@@ -66,6 +66,7 @@ struct FeaturesPane: View {
             Toggle(L10n.Common.enable, isOn: binding(for: row.id))
                 .labelsHidden()
                 .toggleStyle(.switch)
+                .tint(Theme.ink)
                 .accessibilityLabel(row.title)
         } label: {
             VStack(alignment: .leading, spacing: Layout.Spacing.xs) {

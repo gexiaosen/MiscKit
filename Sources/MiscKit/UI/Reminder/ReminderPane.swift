@@ -94,6 +94,7 @@ struct ReminderPane: View {
             ))
             .labelsHidden()
             .toggleStyle(.switch)
+            .tint(Theme.ink)
             .controlSize(.mini)
         }
         .padding(.horizontal, Layout.Spacing.m)
@@ -152,12 +153,12 @@ struct ReminderPane: View {
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 4) {
                 Text(title)
-                    .font(Type.micro)
+                    .font(Type.meta)
                     .foregroundStyle(Theme.textBody)
                     .lineLimit(1)
                 Spacer(minLength: 0)
                 Text(L10n.Reminder.sevenDays)
-                    .font(Type.micro)
+                    .font(Type.meta)
                     .foregroundStyle(Theme.decorationOnly)
             }
             HStack(alignment: .bottom, spacing: 3) {

@@ -45,9 +45,6 @@ public enum Theme {
     /// 白色桌面上 0.85 被冲淡到"看着发灰"（他连着两轮说"还是有点底"）。
     /// 玻璃仍然一层、仍然不上色，这里只是不再自己先打八五折。
     public static var rowText: Color { Color(nsColor: .labelColor) }
-    /// 第三级文字（计数、剩余秒数、时间戳）。比 `textBody` 再退一档，
-    /// 但仍是"能读"的语义色 —— 不要拿 `decorationOnly` 去承担信息。
-    public static var textTertiary: Color { Color(nsColor: .secondaryLabelColor) }
     /// 只用于装饰与占位（水印、禁用态点缀）。承载信息的文字一律用 `textBody` 以上。
     public static var decorationOnly: Color { Color(nsColor: .tertiaryLabelColor) }
     /// 应用图标角上那个「正在运行」的点。绿色是要一眼看见"它开着"，跟命中高亮无关。
@@ -68,6 +65,11 @@ public enum Theme {
     public static var successText: Color { Color(nsColor: .systemGreen) }
     /// 唯一允许出现在"时间将尽"上的暖色：倒计时最后 5 秒。
     public static var ember: Color { Color(nsColor: .systemOrange) }
+    /// 可编辑行的底衬（稿纸当前行、输入框）。只比纸面深一点点，
+    /// 不能再用 `previewFill` —— 那是不透明灰，一整条横过去像选中了一块水泥。
+    public static func editWell(for scheme: ColorScheme) -> Color {
+        Color(nsColor: .labelColor).opacity(scheme == .dark ? 0.10 : 0.055)
+    }
     /// 内容层（列表/分组）压在玻璃上的那层极淡底衬。0 就是不铺。
     /// P2 的"内容 well"只由这一个数控制，觉得太厚/太薄就改它。
     public static func contentWell(for scheme: ColorScheme) -> Color {

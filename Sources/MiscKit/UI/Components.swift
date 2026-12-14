@@ -228,7 +228,7 @@ private struct OTPCodeBadge: View {
                 if let remaining = OTPStore.shared.secondsRemaining(for: account, date: timeline.date) {
                     Text("\(remaining)s")
                         .font(Type.label.monospacedDigit())
-                        .foregroundStyle(Theme.textTertiary)
+                        .foregroundStyle(Theme.textBody)
                 }
             }
             .accessibilityLabel(L10n.Launcher.A11y.currentOTP)
@@ -342,6 +342,91 @@ struct ToastBanner: View {
         .padding(.horizontal, 12)
         .frame(height: 26)
         .background(tone == .success ? Theme.successFill : Theme.errorFill, in: Capsule())
+    }
+}
+
+/// 面板内的小胶囊片：分段选择、开关、筛选共用。
+/// 选中 = 墨底反色（不再出现系统蓝），未选中透明，悬浮时只给一层极淡底。
+struct ChipSegment: View {
+    let title: String
+    let isOn: Bool
+    var action: () -> Void
+
+    @State private var settings = AppSettings.shared
+    @State private var a11y = AccessibilityPreferences.shared
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(Type.label.weight(isOn ? .semibold : .regular))
+                .foregroundStyle(isOn ? Theme.inkInverted : Theme.textBody)
+                .padding(.horizontal, 9)
+                .frame(height: 24)
+                .background {
+                    Capsule().fill(isOn ? Theme.ink
+                                   : (hovering ? Theme.controlHoverFill : Color.clear))
+                }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(feedback, value: hovering)
+        .animation(feedback, value: isOn)
+    }
+
+    private var feedback: Animation? {
+        let duration = a11y.motionDuration(Layout.Motion.hoverFeedback, scale: settings.motionScale)
+        return duration > 0 ? .easeOut(duration: duration) : nil
+    }
+}
+
+/// 一组互斥的胶囊片。间距 2，读到的是一个整体而不是一排按钮。
+struct ChipGroup<Item: Hashable>: View {
+    let items: [Item]
+    let title: (Item) -> String
+    let isOn: (Item) -> Bool
+    let action: (Item) -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(items, id: \.self) { item in
+                ChipSegment(title: title(item), isOn: isOn(item)) { action(item) }
+            }
+        }
+    }
+}
+
+/// 工具条上的文字按钮：没有描边、没有默认 bezel，只有悬浮时的一层胶囊底。
+struct PanelTextButton: View {
+    let title: String
+    var enabled = true
+    var action: () -> Void
+
+    @State private var settings = AppSettings.shared
+    @State private var a11y = AccessibilityPreferences.shared
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(Type.label.weight(.medium))
+                .foregroundStyle(enabled ? Theme.textBody : Theme.decorationOnly)
+                .padding(.horizontal, 8)
+                .frame(height: 24)
+                .background(hovering && enabled ? Theme.controlHoverFill : Color.clear,
+                            in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .onHover { hovering = $0 }
+        .animation(feedback, value: hovering)
+    }
+
+    private var feedback: Animation? {
+        let duration = a11y.motionDuration(Layout.Motion.hoverFeedback, scale: settings.motionScale)
+        return duration > 0 ? .easeOut(duration: duration) : nil
     }
 }
 
