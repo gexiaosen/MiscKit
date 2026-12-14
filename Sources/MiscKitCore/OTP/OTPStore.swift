@@ -291,15 +291,6 @@ public final class OTPStore {
         persist()
     }
 
-    /// 站点图标的域名覆盖。保存前归一成裸域名；不合法就按"没填"处理，回退自动推断。
-    public func updateIconDomain(_ text: String?, for id: UUID) {
-        guard let index = accounts.firstIndex(where: { $0.id == id }) else { return }
-        let normalized = OTPIconDomain.normalized(text)
-        guard accounts[index].iconDomain != normalized else { return }
-        accounts[index].iconDomain = normalized
-        persist()
-    }
-
     private func renumber() {
         for index in accounts.indices { accounts[index].sortIndex = index }
     }

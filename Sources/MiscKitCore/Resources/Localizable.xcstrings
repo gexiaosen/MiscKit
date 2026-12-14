@@ -12705,13 +12705,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Site icons"
+            "value": "Colored letter badges"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "站点图标"
+            "value": "彩色字母标"
           }
         }
       }
@@ -12722,13 +12722,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use the service’s own favicon, fetched directly from its domain and cached locally. Falls back to a colored letter badge when unavailable. No third-party icon service. Off by default."
+            "value": "Use the service name’s first letter, colored locally. No favicon fetch, no network request."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "从服务自身域名直接拉取网站图标并缓存本地；取不到时回退首字母彩色标。不经过第三方图标服务，默认关闭。"
+            "value": "按服务名首字母生成彩色标，完全本地计算；不抓 favicon、不发网络请求。"
           }
         }
       }
@@ -13188,74 +13188,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "系统当前不允许 MiscKit 读取剪贴板。到 系统设置 → 隐私与安全性 → 从其他 App 粘贴，把 MiscKit 设为允许后重试。"
-          }
-        }
-      }
-    },
-    "otp.iconDomain.action": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Set icon domain…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "设置图标域名…"
-          }
-        }
-      }
-    },
-    "otp.iconDomain.title": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Set Icon Domain"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "设置图标域名"
-          }
-        }
-      }
-    },
-    "otp.iconDomain.placeholder": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "e.g. aliyun.com"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "例如 aliyun.com"
-          }
-        }
-      }
-    },
-    "otp.iconDomain.message": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Only used to fetch this service’s favicon. Leave it empty to infer automatically. The icon is cached locally."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "只用于拉取该服务的网站图标；留空则按服务名自动推断。图标会缓存到本地。"
           }
         }
       }
