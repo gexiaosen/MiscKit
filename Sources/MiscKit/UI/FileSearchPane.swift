@@ -20,6 +20,7 @@ struct FileSearchPane: View {
     /// 筛选 chip 的鼠标悬浮态：只亮当前这一个，选中的强调色不受影响。
     @State private var hoveredCategory: FileCategory?
     @State private var scopeHovered = false
+    @State private var sortArrowHovered = false
     /// 首屏级联：新一批结果出现时给行添加递延入场动画
     @State private var rowStaggerArmed = true
 
@@ -342,61 +343,56 @@ struct FileSearchPane: View {
         .padding(.horizontal, Layout.Spacing.l)
     }
 
+    /// 排序控件拆成两个热区：左边箭头点一下就地翻方向（不再需要开菜单找「升序/降序」），
+    /// 右边字段名开菜单换指标。菜单项全部走 Toggle：勾选列由 AppKit 统一预留，
+    /// 文字不会因为只有当前项带勾而错开一格。
     private var sortMenu: some View {
+        HStack(spacing: 1) {
+            if model.settings.sort.supportsDirection {
+                directionToggle
+            }
+            sortFieldMenu
+        }
+    }
+
+    private var directionToggle: some View {
+        Button {
+            model.setSortAscending(!model.settings.sortAscending)
+        } label: {
+            Image(systemName: model.settings.sortAscending ? "arrow.up" : "arrow.down")
+                .font(Type.micro.weight(.semibold))
+                .foregroundStyle(Theme.secondaryText)
+                .frame(width: 20, height: 20)
+                .background(sortArrowHovered ? Theme.keycapFill.opacity(0.8) : .clear,
+                            in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { sortArrowHovered = $0 }
+        .accessibilityLabel(model.settings.sortAscending
+                            ? L10n.Files.Sort.ascending
+                            : L10n.Files.Sort.descending)
+    }
+
+    private var sortFieldMenu: some View {
         Menu {
             ForEach(FileSort.allCases) { sort in
-                Button {
-                    model.selectSort(sort)
-                } label: {
-                    if model.settings.sort == sort {
-                        Label(sort.label, systemImage: "checkmark")
-                    } else {
-                        Text(sort.label)
-                    }
-                }
-            }
-            if model.settings.sort.supportsDirection {
-                Divider()
-                Button { model.setSortAscending(true) } label: {
-                    if model.settings.sortAscending {
-                        Label(L10n.Files.Sort.ascending, systemImage: "checkmark")
-                    } else {
-                        Text(L10n.Files.Sort.ascending)
-                    }
-                }
-                Button { model.setSortAscending(false) } label: {
-                    if model.settings.sortAscending {
-                        Text(L10n.Files.Sort.descending)
-                    } else {
-                        Label(L10n.Files.Sort.descending, systemImage: "checkmark")
-                    }
-                }
+                Toggle(sort.label, isOn: Binding(
+                    get: { model.settings.sort == sort },
+                    set: { on in if on { model.selectSort(sort) } }
+                ))
             }
         } label: {
-            HStack(spacing: 3) {
-                // 箭头就是方向本身：向上=正序，向下=倒序，不用点开菜单才知道。
-                Image(systemName: directionSymbol)
-                    .font(Type.micro.weight(.semibold))
-                Text(model.settings.sort.label)
-                    .font(Type.label)
-            }
-            .foregroundStyle(Theme.secondaryText)
-            .contentShape(Rectangle())
+            Text(model.settings.sort.label)
+                .font(Type.label)
+                .foregroundStyle(Theme.secondaryText)
+                .padding(.horizontal, 2)
+                .frame(height: 20)
+                .contentShape(Rectangle())
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .accessibilityLabel("\(model.settings.sort.label) \(directionLabel)")
-    }
-
-    private var directionSymbol: String {
-        guard model.settings.sort.supportsDirection else { return "arrow.up.arrow.down" }
-        return model.settings.sortAscending ? "arrow.up" : "arrow.down"
-    }
-
-    private var directionLabel: String {
-        guard model.settings.sort.supportsDirection else { return "" }
-        return model.settings.sortAscending ? L10n.Files.Sort.ascending : L10n.Files.Sort.descending
+        .accessibilityLabel(model.settings.sort.label)
     }
 
     private var viewToggle: some View {
