@@ -117,6 +117,33 @@ struct ColorTests {
         #expect(!store.contains(value))
     }
 
+    @Test("节气：今天落在哪一格，跨年也不出错")
+    func solarTermMatchesToday() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Shanghai")!
+        func day(_ m: Int, _ d: Int) -> Date {
+            calendar.date(from: DateComponents(year: 2026, month: m, day: d))!
+        }
+        #expect(SolarTermInfo.current(on: day(12, 15), calendar: calendar).name == "大雪")
+        #expect(SolarTermInfo.current(on: day(12, 22), calendar: calendar).name == "冬至")
+        #expect(SolarTermInfo.current(on: day(2, 4), calendar: calendar).name == "立春")
+        // 1 月 6 日之前还属于上一轮的冬至
+        #expect(SolarTermInfo.current(on: day(1, 3), calendar: calendar).name == "冬至")
+        #expect(SolarTermInfo.current(on: day(1, 6), calendar: calendar).name == "小寒")
+
+        #expect(SolarTermInfo.all.count == 24)
+        #expect(Set(SolarTermInfo.all.map(\.name)).count == 24)
+        for season in SolarTermInfo.Season.allCases {
+            #expect(SolarTermInfo.all.filter { $0.season == season }.count == 6)
+        }
+    }
+
+    @Test("节气的名字与色板分组一一对得上")
+    func termsLineUpWithPalette() {
+        let paletteTerms = ColorPaletteData.shared.china.map(\.term)
+        #expect(paletteTerms == SolarTermInfo.all.map(\.name))
+    }
+
     @Test("两条入口：说「色彩」进得去，敲一个色值也进得去")
     @MainActor
     func toolMatchesKeywordAndRawValue() {

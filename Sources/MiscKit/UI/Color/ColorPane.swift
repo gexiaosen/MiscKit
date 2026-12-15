@@ -21,11 +21,6 @@ struct ColorPane: View {
         }
     }
 
-    private enum Origin: String, CaseIterable {
-        case china, japan
-        var title: String { self == .china ? L10n.Color.groupChina : L10n.Color.groupJapan }
-    }
-
     @Environment(\.appLanguage) private var appLanguage
     @Environment(\.colorScheme) private var scheme
     @State private var settings = AppSettings.shared
@@ -33,7 +28,9 @@ struct ColorPane: View {
     @State private var store = ColorStore.shared
 
     @State private var tab: Tab = .value
-    @State private var origin: Origin = .china
+    @State private var showsJapan = false
+    /// 默认落在今天所在的节气 —— 打开就是"当下这半个月的颜色"。
+    @State private var termName = SolarTermInfo.current().name
     /// 传统色 / 渐变的检索词
     @State private var filter = ""
     /// 色值页的输入。和 `filter` 分开：一页是"读一个色值"，另一页是"找一种颜色"，
@@ -96,7 +93,22 @@ struct ColorPane: View {
                           if next != .value { inputFocused = false }
                       })
             Spacer(minLength: Layout.Spacing.s)
-            if tab == .traditional || tab == .gradient {
+            if tab == .traditional {
+                chipField(placeholder: L10n.Color.searchPlaceholder)
+                    .frame(width: 188)
+                Button { withAnimation(feedback) { showsJapan.toggle() } } label: {
+                    Text(showsJapan ? L10n.Color.chinaEntry(palette.chineseColorCount)
+                                    : L10n.Color.japanEntry(palette.japan.count))
+                        .font(Type.meta)
+                        .foregroundStyle(Theme.secondaryText)
+                        .padding(.horizontal, 8)
+                        .frame(height: 26)
+                        .background(Theme.chipFill,
+                                    in: RoundedRectangle(cornerRadius: Layout.Metric.tileCornerRadius,
+                                                         style: .continuous))
+                }
+                .buttonStyle(.plain)
+            } else if tab == .gradient {
                 chipField(placeholder: L10n.Color.searchPlaceholder)
                     .frame(width: 208)
             }
@@ -278,57 +290,154 @@ struct ColorPane: View {
 
     // MARK: 传统色
 
+    private var todayTerm: SolarTermInfo { SolarTermInfo.current() }
+
     private var traditionalPage: some View {
-        let result = palette.search(filter)
+        VStack(alignment: .leading, spacing: Layout.Spacing.s) {
+            if !filter.isEmpty {
+                searchBoard
+            } else if showsJapan {
+                japanBoard
+            } else {
+                HStack(alignment: .top, spacing: Layout.Spacing.m) {
+                    termIndex
+                        .frame(width: 284, alignment: .leading)
+                    termBoard
+                }
+            }
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    /// 二十四节气索引：四季各一行、行内六个。今天所在的节气右上角点一个墨点。
+    private var termIndex: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            ForEach(SolarTermInfo.Season.allCases, id: \.self) { season in
+                HStack(spacing: 4) {
+                    Text(season.name)
+                        .font(Type.micro)
+                        .foregroundStyle(Theme.secondaryText)
+                        .frame(width: 13, alignment: .leading)
+                    ForEach(SolarTermInfo.all.filter { $0.season == season }) { term in
+                        termChip(term)
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+    }
+
+    private func termChip(_ term: SolarTermInfo) -> some View {
+        let isOn = term.name == termName
+        return Button { select(term.name) } label: {
+            Text(term.name)
+                .font(Type.label)
+                .foregroundStyle(isOn ? Theme.rowText : Theme.secondaryText)
+                .padding(.horizontal, 6)
+                .frame(height: 22)
+                .background(isOn ? Theme.chipFill : Color.clear,
+                            in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .overlay(alignment: .topTrailing) {
+                    if term.name == todayTerm.name {
+                        Circle()
+                            .fill(Theme.rowText)
+                            .frame(width: 3, height: 3)
+                            .offset(x: 1, y: 1)
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(term.name)
+    }
+
+    /// 选中节气的十六色。换节气时整块淡入，不做位移动画——色卡跳来跳去反而看不清。
+    private var termBoard: some View {
+        let colors = palette.china.first { $0.term == termName }?.colors ?? []
         return VStack(alignment: .leading, spacing: Layout.Spacing.s) {
-            HStack(spacing: Layout.Spacing.s) {
-                ChipGroup(items: Origin.allCases,
-                          title: { $0.title },
-                          isOn: { $0 == origin },
-                          action: { origin = $0 })
-                Text(L10n.Color.count(origin == .china ? result.china.reduce(0) { $0 + $1.colors.count }
-                                                     : result.japan.count))
-                    .font(Type.meta)
-                    .foregroundStyle(Theme.secondaryText)
+            HStack(spacing: 6) {
+                Text(termName)
+                    .font(Type.row.weight(.semibold))
+                    .foregroundStyle(Theme.rowText)
+                if termName == todayTerm.name {
+                    Text(L10n.Color.todayHint)
+                        .font(Type.micro)
+                        .foregroundStyle(Theme.secondaryText)
+                        .padding(.horizontal, 5)
+                        .frame(height: 16)
+                        .background(Theme.chipFill, in: Capsule())
+                }
                 Spacer(minLength: 0)
+                Text(L10n.Color.count(colors.count))
+                    .font(Type.micro)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            LazyVGrid(columns: columns(4), spacing: 6) {
+                ForEach(colors) { swatchTile($0) }
+            }
+            Spacer(minLength: 0)
+        }
+        .id(termName)
+        .transition(.opacity)
+    }
+
+    private var japanBoard: some View {
+        VStack(alignment: .leading, spacing: Layout.Spacing.s) {
+            HStack(spacing: 6) {
+                Text(L10n.Color.groupJapan)
+                    .font(Type.row.weight(.semibold))
+                    .foregroundStyle(Theme.rowText)
+                Spacer(minLength: 0)
+                Text(L10n.Color.count(palette.japan.count))
+                    .font(Type.micro)
+                    .foregroundStyle(Theme.secondaryText)
             }
             ScrollView {
-                if origin == .china {
-                    LazyVStack(alignment: .leading, spacing: Layout.Spacing.s) {
-                        ForEach(result.china) { group in
-                            termHeader(group)
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: Layout.Spacing.s)],
-                                      spacing: Layout.Spacing.s) {
-                                ForEach(group.colors) { swatchTile($0) }
-                            }
-                        }
-                        emptyHint(result.china.isEmpty)
-                    }
-                } else {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: Layout.Spacing.s)],
-                              spacing: Layout.Spacing.s) {
-                        ForEach(result.japan) { swatchTile($0) }
-                    }
-                    emptyHint(result.japan.isEmpty)
+                LazyVGrid(columns: columns(6), spacing: 6) {
+                    ForEach(palette.japan) { swatchTile($0) }
                 }
             }
             .scrollIndicators(.hidden)
         }
     }
 
-    private func termHeader(_ group: PaletteTerm) -> some View {
-        HStack(spacing: 6) {
-            Text(group.term)
-                .font(Type.label.weight(.semibold))
-                .foregroundStyle(Theme.rowText)
-            Text(L10n.Color.count(group.colors.count))
-                .font(Type.micro)
-                .foregroundStyle(Theme.secondaryText)
+    /// 搜索时不分组、不分节气：按名字/读音/色值全库命中，命中的格子标出所属节气。
+    private var searchBoard: some View {
+        let hits = palette.search(filter)
+        let chinaHits = hits.china
+        let total = showsJapan ? hits.japan.count : chinaHits.reduce(0) { $0 + $1.colors.count }
+        return VStack(alignment: .leading, spacing: Layout.Spacing.s) {
+            HStack(spacing: 6) {
+                Text(L10n.Color.count(total))
+                    .font(Type.meta)
+                    .foregroundStyle(Theme.secondaryText)
+                Spacer(minLength: 0)
+            }
+            ScrollView {
+                LazyVGrid(columns: columns(6), spacing: 6) {
+                    if showsJapan {
+                        ForEach(hits.japan) { swatchTile($0) }
+                    } else {
+                        ForEach(chinaHits) { group in
+                            ForEach(group.colors) { swatchTile($0, showsTerm: true) }
+                        }
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
         }
-        .padding(.top, 2)
     }
 
-    private func swatchTile(_ item: PaletteSwatch) -> some View {
+    private func columns(_ count: Int) -> [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 6), count: count)
+    }
+
+    private func select(_ name: String) {
+        guard name != termName else { return }
+        withAnimation(feedback) { termName = name }
+    }
+
+    private func swatchTile(_ item: PaletteSwatch, showsTerm: Bool = false) -> some View {
         Button { pick(item) } label: {
             VStack(alignment: .leading, spacing: 3) {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -346,27 +455,18 @@ struct ColorPane: View {
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
                             .strokeBorder(Theme.hairline, lineWidth: 0.5)
                     }
-                Text(item.hex)
+                Text(showsTerm && !item.note.isEmpty ? "\(item.hex) · \(item.note)" : item.hex)
                     .font(Type.micro)
                     .foregroundStyle(Theme.secondaryText)
                     .monospacedDigit()
+                    .lineLimit(1)
             }
         }
         .buttonStyle(.plain)
+        .help(item.note.isEmpty ? item.name : "\(item.name) · \(item.note)")
         .contextMenu {
             Button(L10n.Color.tabValue) { picked = item.value; input = item.hex; tab = .value }
             Button(L10n.Color.save) { save(item.value) }
-        }
-    }
-
-    private func emptyHint(_ isEmpty: Bool) -> some View {
-        Group {
-            if isEmpty {
-                Text(L10n.Launcher.noMatch)
-                    .font(Type.label)
-                    .foregroundStyle(Theme.textBody)
-                    .padding(.top, Layout.Spacing.m)
-            }
         }
     }
 
@@ -514,6 +614,23 @@ struct ColorPane: View {
     private var toastAnimation: Animation? {
         let duration = a11y.motionDuration(Layout.Motion.toast, scale: settings.motionScale)
         return duration > 0 ? .easeOut(duration: duration) : nil
+    }
+
+    /// 换节气、切数据集这类"同一块地方换内容"的过渡：只走淡入，不做位移。
+    private var feedback: Animation? {
+        let duration = a11y.motionDuration(Layout.Motion.hoverFeedback, scale: settings.motionScale)
+        return duration > 0 ? .easeOut(duration: duration) : nil
+    }
+
+    private func emptyHint(_ isEmpty: Bool) -> some View {
+        Group {
+            if isEmpty {
+                Text(L10n.Launcher.noMatch)
+                    .font(Type.label)
+                    .foregroundStyle(Theme.textBody)
+                    .padding(.top, Layout.Spacing.m)
+            }
+        }
     }
 }
 

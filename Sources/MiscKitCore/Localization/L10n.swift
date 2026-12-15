@@ -491,6 +491,13 @@ public enum L10n {
         public static func saved(_ value: String) -> String { L10n.format("color.saved", value) }
         public static func unsaved(_ value: String) -> String { L10n.format("color.unsaved", value) }
         public static var copiedCSS: String { L10n.tr("color.copiedCSS") }
+        public static var seasonSpring: String { L10n.tr("color.season.spring") }
+        public static var seasonSummer: String { L10n.tr("color.season.summer") }
+        public static var seasonAutumn: String { L10n.tr("color.season.autumn") }
+        public static var seasonWinter: String { L10n.tr("color.season.winter") }
+        public static var todayHint: String { L10n.tr("color.todayHint") }
+        public static func chinaEntry(_ count: Int) -> String { L10n.format("color.chinaEntry", Int64(count)) }
+        public static func japanEntry(_ count: Int) -> String { L10n.format("color.japanEntry", Int64(count)) }
         public static var emptyFavorite: String { L10n.tr("color.emptyFavorite") }
         public static var invalidInput: String { L10n.tr("color.invalidInput") }
         public static var notAColor: String { L10n.tr("color.notAColor") }
