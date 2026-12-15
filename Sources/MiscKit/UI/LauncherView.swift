@@ -30,7 +30,7 @@ struct LauncherView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     private enum PinnedWorkspace: Equatable {
-        case file, hosts, reminder, otp, calc
+        case file, hosts, reminder, otp, calc, color
     }
 
     /// 点了功能入口行后钉在对应工作区，Esc 返回命令列表。
@@ -79,6 +79,10 @@ struct LauncherView: View {
         isExpanded && pinnedWorkspace == .calc
     }
 
+    private var isColorMode: Bool {
+        isExpanded && pinnedWorkspace == .color
+    }
+
     /// 功能开关的唯一取数点。闸在 `ToolRegistry`，视图不许自己读 `disabledTools` 数组 ——
     /// 那样「关没关」就有了两处判，改一处另一处还当它开着。
     private func on(_ tool: ToolID) -> Bool { ToolRegistry.shared.isEnabled(tool) }
@@ -94,7 +98,7 @@ struct LauncherView: View {
 
     private var results: [ToolResult] {
         guard isExpanded, !isFileMode, !isHostsMode, !isReminderMode, !isOTPMode,
-              !isCalcMode else { return [] }
+              !isCalcMode, !isColorMode else { return [] }
         return ToolRegistry.shared.rankedResults(for: MatchInput(text: query))
     }
 
@@ -176,6 +180,7 @@ struct LauncherView: View {
                 case .reminder: rung = "reminder"
                 case .otp: rung = "otp"
                 case .calc: rung = "calc"
+                case .color: rung = "color"
                 case .file: rung = "file"
                 }
                 exitWorkspace()
@@ -308,7 +313,7 @@ struct LauncherView: View {
 
     /// 内容区形态：只用来给"换工作区"一个共同节拍，不参与路由判断。
     private enum ContentMode: Equatable {
-        case results, empty, hosts, reminder, otp, calc, files
+        case results, empty, hosts, reminder, otp, calc, color, files
     }
 
     private var contentMode: ContentMode {
@@ -316,6 +321,7 @@ struct LauncherView: View {
         if isReminderMode { return .reminder }
         if isOTPMode { return .otp }
         if isCalcMode { return .calc }
+        if isColorMode { return .color }
         if isFileMode { return .files }
         return results.isEmpty ? .empty : .results
     }
@@ -357,6 +363,8 @@ struct LauncherView: View {
             OTPPane(model: otpModel)
         } else if isCalcMode {
             CalcPane(model: calcModel)
+        } else if isColorMode {
+            ColorPane(seed: query)
         } else if isFileMode {
             FileSearchPane(model: fileModel,
                            panelWidth: model.panelWidth,
@@ -521,6 +529,7 @@ struct LauncherView: View {
             calcModel.move(delta)
             return
         }
+        if isColorMode { return }
         if isHostsMode {
             // 段列表走行选段、段内容页走行选行；跳过空行，否则 ↑↓ 会停在没信息的位置
             hostsModel.move(by: delta, store: HostsStore.shared)
@@ -626,6 +635,9 @@ struct LauncherView: View {
         case "calc":
             model.query = CalcTool.openQuery
             pinnedWorkspace = .calc
+        case "color":
+            model.query = ColorTool().title
+            pinnedWorkspace = .color
         default:
             break
         }
@@ -660,6 +672,9 @@ struct LauncherView: View {
         if isCalcMode {
             return Layout.Metric.barHeight + Layout.Metric.panelGap + CalcPane.contentHeight
         }
+        if isColorMode {
+            return Layout.Metric.barHeight + Layout.Metric.panelGap + ColorPane.contentHeight
+        }
         let content = isFileMode ? fileModel.contentHeight(panelWidth: model.panelWidth) : rowAreaHeight
         return Layout.Metric.barHeight + Layout.Metric.panelGap + content
     }
@@ -682,6 +697,7 @@ struct LauncherView: View {
             _ = calcModel.addRowAfterFocused()
             return
         }
+        if isColorMode { return }
         if isFileMode {
             guard let item = fileModel.selectedItem else { return }
             execute(fileModel.primaryAction(for: item))
@@ -728,6 +744,10 @@ struct LauncherView: View {
                 enterWorkspace(.calc)
                 return
             }
+            if result.toolID == Self.colorToolID {
+                enterWorkspace(.color)
+                return
+            }
         }
         execute(result.action)
     }
@@ -737,6 +757,7 @@ struct LauncherView: View {
     private static let reminderToolID = ToolID.reminder
     private static let otpToolID = ToolID.otp
     private static let calcToolID = ToolID.calc
+    private static let colorToolID = ToolID.color
 
     private func execute(_ action: ToolAction) {
         let dismisses = action.dismissesPanel

@@ -1,0 +1,144 @@
+import Foundation
+import Testing
+
+@testable import MiscKitCore
+
+@Suite("色彩：色值解析、换算与色板")
+struct ColorTests {
+    @Test("十六进制三种长度都能认，短写法按位展开")
+    func parsesHex() throws {
+        let long = try #require(ColorValue(text: "#3A7BD5"))
+        #expect(abs(long.red - 0x3A / 255.0) < 0.001)
+        #expect(abs(long.green - 0x7B / 255.0) < 0.001)
+        #expect(abs(long.blue - 0xD5 / 255.0) < 0.001)
+
+        let short = try #require(ColorValue(text: "#fff"))
+        #expect(short == .white)
+
+        let noHash = try #require(ColorValue(text: "3A7BD5"))
+        #expect(noHash.hexString == "#3A7BD5")
+
+        let withAlpha = try #require(ColorValue(text: "#3A7BD580"))
+        #expect(abs(withAlpha.alpha - 0x80 / 255.0) < 0.01)
+        #expect(withAlpha.hexStringWithAlpha.hasSuffix("80"))
+    }
+
+    @Test("rgb() 与 hsl() 的括号写法，以及分号这类尾巴")
+    func parsesFunctionalNotation() throws {
+        let rgb = try #require(ColorValue(text: "rgb(58, 123, 213);"))
+        #expect(rgb.hexString == "#3A7BD5")
+
+        let rgba = try #require(ColorValue(text: "rgba(58,123,213,0.5)"))
+        #expect(abs(rgba.alpha - 0.5) < 0.001)
+
+        // hsl(210, 60%, 40%) ≈ #2966A3
+        let hsl = try #require(ColorValue(text: "hsl(210, 60%, 40%)"))
+        #expect(hsl.hexString == "#2966A3")
+
+        #expect(ColorValue(text: "色彩") == nil, "普通文字不该被当成颜色")
+        #expect(ColorValue(text: "abc") == nil, "三个字母不是十六进制短写")
+        #expect(ColorValue(text: "") == nil)
+    }
+
+    @Test("各档换算互相自洽：HSL 回填到 HEX 不漂")
+    func formatsRoundTrip() throws {
+        let value = try #require(ColorValue(hex: "#E6B422"))
+        let (h, s, l) = value.hslParts
+        let back = ColorValue(hue: h, saturation: s, lightness: l)
+        #expect(abs(back.red - value.red) < 0.004)
+        #expect(abs(back.green - value.green) < 0.004)
+        #expect(abs(back.blue - value.blue) < 0.004)
+
+        #expect(value.rgbString == "rgb(230, 180, 34)")
+        #expect(value.hslString.hasPrefix("hsl("))
+        #expect(value.hsvString.hasPrefix("hsv("))
+        #expect(value.cmykString.hasPrefix("cmyk("))
+        #expect(value.labString.hasPrefix("lab("))
+    }
+
+    @Test("对比度：黑白之间 21:1，同色 1:1")
+    func contrastMatchesWCAGAnchor() {
+        let ratio = ColorValue.white.contrast(with: .black)
+        #expect(abs(ratio - 21) < 0.01)
+        #expect(abs(ColorValue.white.contrast(with: .white) - 1) < 0.001)
+
+        // 浅色上压黑字、深色上压白字
+        #expect(ColorValue(hex: "#F6E58D")?.readsBetterWithDarkText == true)
+        #expect(ColorValue(hex: "#0B1F33")?.readsBetterWithDarkText == false)
+    }
+
+    @Test("转色相 180° 再转回来还是原色")
+    func hueRotationIsStable() throws {
+        let value = try #require(ColorValue(hex: "#38B48B"))
+        #expect(value.rotated(by: 180).rotated(by: 180).hexString == value.hexString)
+        #expect(value.rotated(by: 180).hexString != value.hexString)
+    }
+
+    @Test("色板随包发出：中国 384 色 / 日本 465 色 / 382 组渐变")
+    func paletteShipsWithTheBundle() {
+        let palette = ColorPaletteData.shared
+        #expect(palette.china.count == 24, "二十四节气应各有一组")
+        #expect(palette.chineseColorCount == 384)
+        #expect(palette.japan.count == 465)
+        #expect(palette.gradients.count >= 380, "渐变组少了：\(palette.gradients.count)")
+        #expect(palette.china.first?.term == "立春")
+        // 每个色都必须真的解成了色值，解析失败的条目在 loading 时已经被丢掉，数量会少
+        #expect(palette.china.allSatisfy { group in group.colors.allSatisfy { $0.hex.hasPrefix("#") } })
+    }
+
+    @Test("色板检索：名字、假名、色值三路都通")
+    func paletteSearchCoversNameNoteAndHex() {
+        let palette = ColorPaletteData.shared
+        let byName = palette.search("松花")
+        #expect(byName.china.contains { $0.colors.contains { $0.name == "松花" } })
+
+        let byHex = palette.search("#38B48B")
+        #expect(byHex.japan.contains { $0.name == "翡翠色" })
+
+        let empty = palette.search("   ")
+        #expect(empty.china.count == palette.china.count)
+    }
+
+    @Test("收藏只认色值本身，重复收藏不再叠一条")
+    @MainActor
+    func favoritesDoNotDuplicate() throws {
+        let defaults = try #require(UserDefaults(suiteName: "color.tests.\(UUID().uuidString)"))
+        let store = ColorStore(defaults: defaults)
+        let value = try #require(ColorValue(hex: "#3A7BD5"))
+
+        #expect(store.toggle(value) == true)
+        #expect(store.contains(value))
+        #expect(store.favorites.count == 1)
+
+        // 换一种写法进来还是同一格：认色值，不认字符串
+        let same = try #require(ColorValue(text: "rgb(58,123,213)"))
+        #expect(store.contains(same))
+        #expect(store.toggle(same) == false)
+        #expect(!store.contains(value))
+    }
+
+    @Test("两条入口：说「色彩」进得去，敲一个色值也进得去")
+    @MainActor
+    func toolMatchesKeywordAndRawValue() {
+        let tool = ColorTool()
+        let keywordHit = tool.triggers.compactMap { $0.match(MatchInput(text: "色彩")) }.max { $0.score < $1.score }
+        #expect(keywordHit != nil)
+
+        let valueHit = tool.triggers.compactMap { $0.match(MatchInput(text: "#3A7BD5")) }
+        #expect(valueHit.contains { $0.score == 70 })
+
+        // 半个色值不该抢应用名
+        #expect(tool.triggers.allSatisfy { $0.match(MatchInput(text: "3A7")) == nil })
+
+        let rows = tool.results(for: MatchInput(text: "#3A7BD5"), hit: MatchHit(score: 70))
+        #expect(rows.first?.title.contains("#3A7BD5") == true)
+        #expect(rows.first?.action.isOpenTool == true)
+    }
+}
+
+private extension ToolAction {
+    var isOpenTool: Bool {
+        if case .openTool = self { return true }
+        return false
+    }
+}

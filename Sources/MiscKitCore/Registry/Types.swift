@@ -16,6 +16,7 @@ public extension ToolID {
     static let meeting = ToolID("meeting")
     static let otp = ToolID("otp")
     static let calc = ToolID("calc")
+    static let color = ToolID("color")
     static let reminder = ToolID("reminder")
     static let hosts = ToolID("hosts")
     static let system = ToolID("system")

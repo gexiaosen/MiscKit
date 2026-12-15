@@ -24,10 +24,19 @@ public enum Theme {
         public static var amber: Color { Color(nsColor: .systemOrange) }
         public static var violet: Color { Color(nsColor: .systemPurple) }
         public static var pink: Color { Color(nsColor: .systemPink) }
+        /// 第九块：色彩工具的图标井。八块已经被现有工具占满，新功能才补这一档。
+        public static var mint: Color { Color(nsColor: .systemMint) }
     }
 
     /// 压在彩色图标井上的符号：饱和底色上一律白色，深浅外观都不换。
     public static var onTint: Color { .white }
+
+    /// 压在**任意色块**上的字（色彩工具里的色卡、大色块）。
+    /// 这两个黑白不是界面配色，而是相对色块本身算出来的选择：色块是数据，可能是任何亮度，
+    /// 跟当前是深色还是浅色外观无关。所以它留在 `Theme` 里，但不走语义色。
+    public static func onSwatch(darkText: Bool) -> Color {
+        darkText ? .black : .white
+    }
 
     /// 面板结果行左侧方块的底色，按工具分。应用行不会用到（它显示真实图标）。
     public static func toolTint(_ id: ToolID) -> Color {
@@ -35,6 +44,7 @@ public enum Theme {
         case .files: return Palette.blue
         case .otp: return Palette.green
         case .calc: return Palette.amber
+        case .color: return Palette.mint
         case .reminder: return Palette.cyan
         case .hosts: return Palette.indigo
         case .quicklink: return Palette.teal

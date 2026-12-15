@@ -353,6 +353,17 @@ public enum L10n {
             public static func sheetsCount(_ count: Int) -> String { L10n.format("tools.calc.sheetsCount", Int64(count)) }
         }
 
+        public enum Color {
+            public static var title: String { L10n.tr("tools.color.title") }
+            public static var titleRow: String { L10n.tr("tools.color.titleRow") }
+            public static var trigger: String { L10n.tr("tools.color.trigger") }
+            public static var entry: String { L10n.tr("tools.color.entry") }
+            public static func valueRow(_ hex: String) -> String { L10n.format("tools.color.valueRow", hex) }
+            public static func paletteSummary(_ china: Int, _ japan: Int, _ gradients: Int) -> String {
+                L10n.format("tools.color.paletteSummary", Int64(china), Int64(japan), Int64(gradients))
+            }
+        }
+
         public enum Dictionary {
             public static var title: String { L10n.tr("tools.dictionary.title") }
             public static var systemTitle: String { L10n.tr("tools.dictionary.systemTitle") }
@@ -452,6 +463,37 @@ public enum L10n {
                 L10n.format("system.error.failed", operation, reason)
             }
         }
+    }
+
+    // MARK: - Color
+
+    public enum Color {
+        public static var tabValue: String { L10n.tr("color.tab.value") }
+        public static var tabTraditional: String { L10n.tr("color.tab.traditional") }
+        public static var tabGradient: String { L10n.tr("color.tab.gradient") }
+        public static var tabFavorite: String { L10n.tr("color.tab.favorite") }
+        public static var searchPlaceholder: String { L10n.tr("color.searchPlaceholder") }
+        public static var inputPlaceholder: String { L10n.tr("color.inputPlaceholder") }
+        public static var groupChina: String { L10n.tr("color.group.china") }
+        public static var groupJapan: String { L10n.tr("color.group.japan") }
+        public static func count(_ count: Int) -> String { L10n.format("color.count", Int64(count)) }
+        public static var contrastWhite: String { L10n.tr("color.contrast.white") }
+        public static var contrastBlack: String { L10n.tr("color.contrast.black") }
+        public static var harmonyTitle: String { L10n.tr("color.harmony.title") }
+        public static var harmonyComplement: String { L10n.tr("color.harmony.complement") }
+        public static var harmonyAnalogous: String { L10n.tr("color.harmony.analogous") }
+        public static var harmonyTriad: String { L10n.tr("color.harmony.triad") }
+        public static var copyHint: String { L10n.tr("color.copyHint") }
+        public static var save: String { L10n.tr("color.save") }
+        public static var unsave: String { L10n.tr("color.unsave") }
+        public static var copyCSS: String { L10n.tr("color.copyCSS") }
+        public static func copied(_ value: String) -> String { L10n.format("color.copied", value) }
+        public static func saved(_ value: String) -> String { L10n.format("color.saved", value) }
+        public static func unsaved(_ value: String) -> String { L10n.format("color.unsaved", value) }
+        public static var copiedCSS: String { L10n.tr("color.copiedCSS") }
+        public static var emptyFavorite: String { L10n.tr("color.emptyFavorite") }
+        public static var invalidInput: String { L10n.tr("color.invalidInput") }
+        public static var notAColor: String { L10n.tr("color.notAColor") }
     }
 
     // MARK: - Calc

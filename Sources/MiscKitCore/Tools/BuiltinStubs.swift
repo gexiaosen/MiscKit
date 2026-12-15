@@ -220,7 +220,7 @@ public struct HostsTool: Tool {
 public enum BuiltinTools {
     /// 注册顺序即同分时的展示顺序（应用 > 文件 > 工具）。
     public static let ordered: [any Tool] = [
-        AppsTool(), FilesTool(), MeetingTool(), OTPTool(), CalcTool(),
+        AppsTool(), FilesTool(), MeetingTool(), OTPTool(), CalcTool(), ColorTool(),
         ReminderTool(), HostsTool(), SystemTool(), SettingsTool(),
         QuicklinkTool(), DictionaryTool(),
     ]
@@ -229,5 +229,7 @@ public enum BuiltinTools {
         for tool in ordered { registry.register(tool) }
         // 设置面板要读 294 个 appex，放到后台先扫好；否则第一次按键要等它。
         SettingsPaneIndex.shared.prime()
+        // 色板 JSON 51 KB：在启动线程上先解掉，免得第一次敲「色彩」时卡在解码上。
+        _ = ColorPaletteData.shared
     }
 }
