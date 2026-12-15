@@ -11,7 +11,7 @@
 - UPXS 是 uTools 5 起启用的**加密 + 开发者签名**包（官方更新说明写明），整个文件熵 7.9996，没有明文段，
   密钥在 uTools 的 V8 字节码里，不适合为了取一份色板去逆向；
 - 本机 `~/Library/Application Support/uTools/plugins/` 里已经装着**同版本 5.0.1 的已解密副本**
-  （`8c295309bdd56255296da4252e06b0f7.asar`），所以解包读的是这一份。内容与包里一致。
+  （以插件 id 命名的 `.asar`），所以解包读的是这一份。内容与包里一致。
 
 ## 二、它有什么（逐页）
 
@@ -33,7 +33,8 @@
   出 HEX、RGB、HSL、HSV、CMYK、LAB 六档，点一下复制。比原插件多一档 LAB，少一个可编辑输入框。
 - **明暗**：按 WCAG 算白字/黑字对比度，直接给结论 —— 原插件没有这条，是纯增项。
 - **衍生**：互补（180°）、类似（+30°）、三分（+120°），点一下复制。
-- **传统色**：384 + 465，按 24 节气分组，名字/假名/色值三路搜索。
+- **传统色**：二十四节气做索引（四季各一行、行内六个，一屏排完不滚动），右侧是当前节气的十六色；
+  默认落在今天所在的节气。名字/假名/色值三路搜索，一输入就切到全库结果。日本 465 色收进右上角切换。
 - **渐变**：382 组，复制 `linear-gradient(90deg, …)`。
 - **收藏**：只存色值，去重。
 - **入口两条**：关键词「色彩」；或把 `#3A7BD5` 直接敲进启动器，第一行就是它 —— 取到色值的人不会先去想词。
@@ -61,20 +62,15 @@
 - 色块上的字按色块自身亮度二选一黑白（`Theme.onSwatch`），判断对象是数据，不是外观。
 - 不新增玻璃层、不新增字号字面量；`ContrastAuditTests` / `TypeGateTests` / `LocalizationTests` 全绿。
 
-## 五、一处要留意的
-
-色名与色值本身是事实，但「故宫 24 节气 × 16 色」这一层**编排**是原作者挑的。
-MiscKit 是 GPL-3.0 分发，建议在 `THIRD_PARTY_NOTICES.md` 里记一笔来源（来源：uTools 颜色助手 5.0.1，
-传统色数据整理者另计），成本一行字，省掉以后解释。
-
-## 六、代码落点
+## 五、代码落点
 
 ```
 Sources/MiscKitCore/Color/ColorValue.swift    解析、六档换算、对比度、转色相
 Sources/MiscKitCore/Color/ColorPalette.swift  色板装载与检索
 Sources/MiscKitCore/Color/ColorStore.swift    收藏
+Sources/MiscKitCore/Color/SolarTerms.swift    二十四节气表与"今天落在哪个节气"
 Sources/MiscKitCore/Resources/ColorPalettes.json
 Sources/MiscKitCore/Tools/ColorTool.swift     两条入口
 Sources/MiscKit/UI/Color/ColorPane.swift      四页工作区
-Tests/MiscKitCoreTests/ColorTests.swift       9 条
+Tests/MiscKitCoreTests/ColorTests.swift       11 条
 ```
