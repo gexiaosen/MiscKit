@@ -17,6 +17,10 @@ public final class FileSearchSettings {
     public var sort: FileSort {
         didSet { defaults.set(sort.rawValue, forKey: Key.sort) }
     }
+    /// 排序方向。字段本身有默认方向，用户翻过一次就记住，重开面板保持一致。
+    public var sortAscending: Bool {
+        didSet { defaults.set(sortAscending, forKey: Key.sortAscending) }
+    }
     public var directories: [URL] {
         didSet { persistPaths(directories, key: Key.directories) }
     }
@@ -29,7 +33,9 @@ public final class FileSearchSettings {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         scope = FileScope(rawValue: defaults.string(forKey: Key.scope) ?? "") ?? .mac
-        sort = FileSort(rawValue: defaults.string(forKey: Key.sort) ?? "") ?? .relevance
+        let storedSort = FileSort(rawValue: defaults.string(forKey: Key.sort) ?? "") ?? .relevance
+        sort = storedSort
+        sortAscending = defaults.object(forKey: Key.sortAscending) as? Bool ?? storedSort.defaultAscending
         directories = Self.paths(forKey: Key.directories, defaults: defaults)
         viewMode = FileViewMode(rawValue: defaults.string(forKey: Key.viewMode) ?? "") ?? .split
     }
@@ -55,6 +61,7 @@ public final class FileSearchSettings {
     private enum Key {
         static let scope = "file.scope.v1"
         static let sort = "file.sort.v1"
+        static let sortAscending = "file.sortAscending.v1"
         static let directories = "file.directories.v1"
         static let viewMode = "file.viewMode.v1"
     }

@@ -8,18 +8,21 @@ public struct FileSearchRequest: Sendable {
     public var scope: FileScope
     public var directories: [URL]
     public var sort: FileSort
+    /// 升序为正序（旧→新 / A→Z / 小→大）。相关度忽略此值。
+    public var ascending: Bool
     public var limit: Int
     /// 路径直达失败后的回退：只搜完整路径，不搜文件名。
     public var pathSearch: Bool
 
     public init(text: String, category: FileCategory = .all, scope: FileScope = .mac,
-                directories: [URL] = [], sort: FileSort = .relevance, limit: Int = 80,
-                pathSearch: Bool = false) {
+                directories: [URL] = [], sort: FileSort = .relevance, ascending: Bool? = nil,
+                limit: Int = 80, pathSearch: Bool = false) {
         self.text = text
         self.category = category
         self.scope = scope
         self.directories = directories
         self.sort = sort
+        self.ascending = ascending ?? sort.defaultAscending
         self.limit = limit
         self.pathSearch = pathSearch
     }
@@ -347,7 +350,7 @@ public final class FileSearchService {
         }
         var items = children.map { FileItemFactory.make(url: $0, origin: .path) }
             .filter(request.category.matches)
-        items = sorted(items, by: request.sort, term: "")
+        items = sorted(items, by: request.sort, term: "", ascending: request.ascending)
         let total = items.count
         let limited = Array(items.prefix(request.limit))
         return FileSearchResponse(items: limited, total: total,
@@ -388,7 +391,7 @@ public final class FileSearchService {
         let sequence = querySequence
         let started = Date()
         let result = await runQuery(predicate: makePredicate(term: term, category: request.category),
-                                    scopes: scopes, sort: request.sort, limit: request.limit,
+                                    scopes: scopes, sort: request.sort, ascending: request.ascending, limit: request.limit,
                                     earlyResultCount: earlyResultCount)
         if Task.isCancelled { return FileSearchResponse(items: [], total: 0, isTruncated: false) }
 
@@ -419,7 +422,7 @@ public final class FileSearchService {
         if request.sort == .relevance {
             // 隐藏文件是白名单命中，放在 Spotlight 结果前；其余保持 Spotlight 相关度顺序
         } else {
-            items = sorted(items, by: request.sort, term: term)
+            items = sorted(items, by: request.sort, term: term, ascending: request.ascending)
         }
 
         let total = max(result.total, 0) + hiddenCount
@@ -439,7 +442,7 @@ public final class FileSearchService {
     }
 
     private func runQuery(predicate: NSPredicate, scopes: [Any], sort: FileSort,
-                          limit: Int, earlyResultCount: Int = 0) async -> QueryResult {
+                          ascending: Bool, limit: Int, earlyResultCount: Int = 0) async -> QueryResult {
         activeQuery?.stop()
         stopScopedColdQueries()
         if earlyResultCount > 0, scopes.count > 1 {
@@ -451,7 +454,7 @@ public final class FileSearchService {
         query.searchScopes = scopes
         // 冷启动预览不要带 sortDescriptors：按修改时间排序会逼 Spotlight 先收齐元数据，
         // 首条从 ~60ms 掉到 200ms+。先拿一批结果，回来按本地字段排一次，索引 ready 后再精确替换。
-        query.sortDescriptors = earlyResultCount > 0 ? [] : sortDescriptors(for: sort)
+        query.sortDescriptors = earlyResultCount > 0 ? [] : sortDescriptors(for: sort, ascending: ascending)
         query.notificationBatchingInterval = 0.05
         activeQuery = query
         query.start()
@@ -601,22 +604,23 @@ public final class FileSearchService {
         return NSCompoundPredicate(andPredicateWithSubpredicates: [name, categoryPredicate])
     }
 
-    private func sortDescriptors(for sort: FileSort) -> [NSSortDescriptor] {
+    private func sortDescriptors(for sort: FileSort, ascending: Bool) -> [NSSortDescriptor] {
         switch sort {
         case .relevance:
             return []
         case .modified:
-            return [NSSortDescriptor(key: "kMDItemFSContentChangeDate", ascending: false)]
+            return [NSSortDescriptor(key: "kMDItemFSContentChangeDate", ascending: ascending)]
         case .created:
-            return [NSSortDescriptor(key: "kMDItemFSCreationDate", ascending: false)]
+            return [NSSortDescriptor(key: "kMDItemFSCreationDate", ascending: ascending)]
         case .name:
-            return [NSSortDescriptor(key: "kMDItemFSName", ascending: true)]
+            return [NSSortDescriptor(key: "kMDItemFSName", ascending: ascending)]
         case .size:
-            return [NSSortDescriptor(key: "kMDItemFSSize", ascending: false)]
+            return [NSSortDescriptor(key: "kMDItemFSSize", ascending: ascending)]
         }
     }
 
-    private func sorted(_ items: [FileItem], by sort: FileSort, term: String) -> [FileItem] {
+    private func sorted(_ items: [FileItem], by sort: FileSort, term: String,
+                        ascending: Bool) -> [FileItem] {
         switch sort {
         case .relevance:
             return items.sorted {
@@ -625,13 +629,23 @@ public final class FileSearchService {
                 return l == r ? $0.name.localizedStandardCompare($1.name) == .orderedAscending : l > r
             }
         case .modified:
-            return items.sorted { ($0.modificationDate ?? .distantPast) > ($1.modificationDate ?? .distantPast) }
+            return items.sorted {
+                ascending ? ($0.modificationDate ?? .distantPast) < ($1.modificationDate ?? .distantPast)
+                          : ($0.modificationDate ?? .distantPast) > ($1.modificationDate ?? .distantPast)
+            }
         case .created:
-            return items.sorted { ($0.creationDate ?? .distantPast) > ($1.creationDate ?? .distantPast) }
+            return items.sorted {
+                ascending ? ($0.creationDate ?? .distantPast) < ($1.creationDate ?? .distantPast)
+                          : ($0.creationDate ?? .distantPast) > ($1.creationDate ?? .distantPast)
+            }
         case .name:
-            return items.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            return items.sorted {
+                $0.name.localizedStandardCompare($1.name) == (ascending ? .orderedAscending : .orderedDescending)
+            }
         case .size:
-            return items.sorted { ($0.fileSize ?? 0) > ($1.fileSize ?? 0) }
+            return items.sorted {
+                ascending ? ($0.fileSize ?? 0) < ($1.fileSize ?? 0) : ($0.fileSize ?? 0) > ($1.fileSize ?? 0)
+            }
         }
     }
 

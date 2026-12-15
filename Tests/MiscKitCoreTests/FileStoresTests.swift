@@ -141,10 +141,12 @@ struct FileStoresTests {
 
         store.scope = .folders
         store.sort = .name
+        store.sortAscending = false
         store.viewMode = .list
         let reopened = FileSearchSettings(defaults: defaults)
         #expect(reopened.scope == .folders)
         #expect(reopened.sort == .name)
+        #expect(reopened.sortAscending == false, "方向必须跟着字段一起记住")
         #expect(reopened.viewMode == .list)
         #expect(reopened.directories.map(\.path) == [dir.path])
 
@@ -152,5 +154,20 @@ struct FileStoresTests {
         #expect(reopened.directories.isEmpty)
         #expect(reopened.scope == .mac, "删光指定目录要退回全盘，否则搜索范围是空的")
         #expect(FileSearchSettings(defaults: defaults).scope == .mac)
+    }
+
+    @Test("排序方向：字段各有默认，相关度不给切")
+    func sortDirectionDefaults() throws {
+        #expect(FileSort.modified.defaultAscending == false, "修改时间默认最新在前")
+        #expect(FileSort.created.defaultAscending == false)
+        #expect(FileSort.size.defaultAscending == false, "大小默认大在前")
+        #expect(FileSort.name.defaultAscending)
+        #expect(FileSort.relevance.defaultAscending)
+        #expect(FileSort.relevance.supportsDirection == false)
+        #expect(FileSort.name.supportsDirection)
+        // 请求不显式给方向时，跟字段默认走，避免各处手抄一份。
+        #expect(FileSearchRequest(text: "").ascending)
+        #expect(FileSearchRequest(text: "", sort: .size).ascending == false)
+        #expect(FileSearchRequest(text: "", sort: .size, ascending: true).ascending)
     }
 }

@@ -167,6 +167,15 @@ final class FileSearchModel {
         noteTap(kind: "sort", to: value.rawValue)
         guard settings.sort != value else { return }
         settings.sort = value
+        // 换字段回到该字段的默认方向：刚从“最新在前”跳到“名称”，不该还是倒序。
+        settings.sortAscending = value.defaultAscending
+        rerun()
+    }
+
+    func setSortAscending(_ value: Bool) {
+        guard settings.sortAscending != value else { return }
+        noteTap(kind: "sortDir", to: value ? "asc" : "desc")
+        settings.sortAscending = value
         rerun()
     }
 
@@ -368,6 +377,7 @@ final class FileSearchModel {
                                         scope: settings.scope,
                                         directories: settings.directories,
                                         sort: settings.sort,
+                                        ascending: settings.sortAscending,
                                         limit: Self.resultLimit)
         fastPreviewTask = Task { [weak self] in
             guard let self else { return }
@@ -399,6 +409,7 @@ final class FileSearchModel {
                                         scope: settings.scope,
                                         directories: settings.directories,
                                         sort: settings.sort,
+                                        ascending: settings.sortAscending,
                                         limit: Self.resultLimit)
 
         // 索引就绪时走三段：fast 先上屏，body 补包含段，count 只更新底栏。

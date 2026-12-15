@@ -257,6 +257,18 @@ public enum FileSort: String, CaseIterable, Identifiable, Sendable {
         case .size: return L10n.Files.Sort.size
         }
     }
+
+    /// 每个字段的默认方向：时间与大小是「新/大在前」，名称与相关度是正序。
+    /// 界面上那个箭头就照它初始化，切换字段时也回到这里，避免记忆出反直觉的状态。
+    public var defaultAscending: Bool {
+        switch self {
+        case .relevance, .name: return true
+        case .modified, .created, .size: return false
+        }
+    }
+
+    /// 相关度是算分排序，方向没有意义，界面上不提供切换。
+    public var supportsDirection: Bool { self != .relevance }
 }
 
 public enum FileScope: String, CaseIterable, Identifiable, Sendable {

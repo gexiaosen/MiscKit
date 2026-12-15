@@ -355,18 +355,48 @@ struct FileSearchPane: View {
                     }
                 }
             }
+            if model.settings.sort.supportsDirection {
+                Divider()
+                Button { model.setSortAscending(true) } label: {
+                    if model.settings.sortAscending {
+                        Label(L10n.Files.Sort.ascending, systemImage: "checkmark")
+                    } else {
+                        Text(L10n.Files.Sort.ascending)
+                    }
+                }
+                Button { model.setSortAscending(false) } label: {
+                    if model.settings.sortAscending {
+                        Text(L10n.Files.Sort.descending)
+                    } else {
+                        Label(L10n.Files.Sort.descending, systemImage: "checkmark")
+                    }
+                }
+            }
         } label: {
             HStack(spacing: 3) {
-                Image(systemName: "arrow.up.arrow.down")
-                    .font(Type.micro)
+                // 箭头就是方向本身：向上=正序，向下=倒序，不用点开菜单才知道。
+                Image(systemName: directionSymbol)
+                    .font(Type.micro.weight(.semibold))
                 Text(model.settings.sort.label)
                     .font(Type.label)
             }
             .foregroundStyle(Theme.secondaryText)
+            .contentShape(Rectangle())
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
+        .accessibilityLabel("\(model.settings.sort.label) \(directionLabel)")
+    }
+
+    private var directionSymbol: String {
+        guard model.settings.sort.supportsDirection else { return "arrow.up.arrow.down" }
+        return model.settings.sortAscending ? "arrow.up" : "arrow.down"
+    }
+
+    private var directionLabel: String {
+        guard model.settings.sort.supportsDirection else { return "" }
+        return model.settings.sortAscending ? L10n.Files.Sort.ascending : L10n.Files.Sort.descending
     }
 
     private var viewToggle: some View {
@@ -523,6 +553,7 @@ private struct FileResultRow: View {
 private struct FilePreviewPane: View {
     let item: FileItem?
     @Environment(\.appLanguage) private var appLanguage
+    @Environment(\.colorScheme) private var colorScheme
     @State private var childCount: Int?
 
     var body: some View {
@@ -561,7 +592,17 @@ private struct FilePreviewPane: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .background(Theme.previewFill)
+        .background {
+            // 属性区是一张浅卡片，不再是 `previewFill` 那块不透明灰：
+            // underPage 在浅色外观下也偏暗，整块压在白面板上像贴了片水泥。
+            RoundedRectangle(cornerRadius: Layout.Metric.innerCornerRadius, style: .continuous)
+                .fill(Theme.contentWell(for: colorScheme))
+                .overlay {
+                    RoundedRectangle(cornerRadius: Layout.Metric.innerCornerRadius, style: .continuous)
+                        .strokeBorder(Theme.hairline.opacity(0.8), lineWidth: 0.5)
+                }
+        }
+        .padding(Layout.Spacing.s)
     }
 
     private func header(_ item: FileItem) -> some View {

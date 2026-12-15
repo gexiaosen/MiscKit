@@ -602,7 +602,9 @@ public enum L10n {
         }
 
         public enum Sort {
+            public static var ascending: String { L10n.tr("files.sort.ascending") }
             public static var created: String { L10n.tr("files.sort.created") }
+            public static var descending: String { L10n.tr("files.sort.descending") }
             public static var modified: String { L10n.tr("files.sort.modified") }
             public static var name: String { L10n.tr("files.sort.name") }
             public static var relevance: String { L10n.tr("files.sort.relevance") }
