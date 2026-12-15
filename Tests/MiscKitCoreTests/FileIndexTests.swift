@@ -30,7 +30,8 @@ struct FileIndexTests {
                        scope: FileScope = .mac, directories: [URL] = [],
                        sort: FileSort = .relevance, limit: Int = 100) -> FileIndexQuery {
         FileIndexQuery(syntax: FileSearchSyntax.parse(syntax), category: category,
-                       scope: scope, directories: directories, sort: sort, limit: limit)
+                       scope: scope, directories: directories, sort: sort,
+                       ascending: sort.defaultAscending, limit: limit)
     }
 
     private func write(_ text: String, to url: URL) throws {
@@ -138,6 +139,15 @@ struct FileIndexTests {
         let bySize = try await db.query(query("报价", sort: .size))
         #expect(bySize.total == 3)
         #expect(bySize.entries.map(\.name) == ["年度报价汇总.docx", "报价.docx", "报价.pdf"])
+
+        // 方向要真的进 SQL：同一字段翻过来，首尾必须正好相反。
+        let byNameAsc = try await db.query(FileIndexQuery(
+            syntax: FileSearchSyntax.parse("报价"), category: .all, scope: .mac,
+            directories: [], sort: .name, ascending: true, limit: 100))
+        let byNameDesc = try await db.query(FileIndexQuery(
+            syntax: FileSearchSyntax.parse("报价"), category: .all, scope: .mac,
+            directories: [], sort: .name, ascending: false, limit: 100))
+        #expect(byNameAsc.entries.map(\.name) == byNameDesc.entries.map(\.name).reversed())
 
         // 带范围参数时，标量子查询与外部 WHERE 各绑一遍，参数顺序不能错。
         let scopedByModified = try await db.query(

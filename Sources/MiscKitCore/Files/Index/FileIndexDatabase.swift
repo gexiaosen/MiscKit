@@ -83,6 +83,8 @@ struct FileIndexQuery: Sendable {
     var scope: FileScope
     var directories: [URL]
     var sort: FileSort
+    /// 方向的唯一真相来自设置；索引的 SQL 也必须认它，否则快段永远是一个方向。
+    var ascending: Bool = true
     var limit: Int
     /// 路径直达失败后的回退：只看完整路径，不只看文件名。
     var pathSearch: Bool = false
@@ -780,16 +782,17 @@ actor FileIndexDatabase {
                               limit: Int, phase: FileIndexQueryPhase,
                               usingFTS: Bool) throws -> FileIndexQueryResult {
         let order: String
+        let direction = query.ascending ? "ASC" : "DESC"
         switch query.sort {
         case .relevance, .name:
             // 没有可分段的正向词（只有排除词 / 通配词）时退回名字序。
-            order = "name_folded ASC, id ASC"
+            order = "name_folded \(direction), id ASC"
         case .modified:
-            order = "COALESCE(modified, 0) DESC, name_folded ASC, id ASC"
+            order = "COALESCE(modified, 0) \(direction), name_folded ASC, id ASC"
         case .created:
-            order = "COALESCE(created, 0) DESC, name_folded ASC, id ASC"
+            order = "COALESCE(created, 0) \(direction), name_folded ASC, id ASC"
         case .size:
-            order = "COALESCE(size, 0) DESC, name_folded ASC, id ASC"
+            order = "COALESCE(size, 0) \(direction), name_folded ASC, id ASC"
         }
         var filter = base
         filter.merge(termFilter(query, skipping: nil, usingFTS: usingFTS))

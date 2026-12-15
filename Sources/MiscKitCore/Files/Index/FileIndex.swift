@@ -605,6 +605,7 @@ public final class FileIndex {
         let query = FileIndexQuery(
             syntax: syntax, category: request.category, scope: request.scope,
             directories: request.directories, sort: request.sort,
+            ascending: request.ascending,
             limit: max(request.limit, 1), pathSearch: request.pathSearch)
         let connection = await readConnection(for: phase)
         let result = try await connection.query(query, phase: phase, usingFTS: isFTSReady)
