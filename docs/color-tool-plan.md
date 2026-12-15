@@ -1,63 +1,80 @@
-# 「色彩」：从 uTools 颜色助手吸收什么、放弃什么
+# 「色彩」并入 MiscKit 的方案
 
-2026-12-15。来源是 `9lfmwu4tcggkcrqfo94mghjmdoi0nm0r.upxs`（uTools 5 的 UPXS 加密包）。
-包里是 **颜色助手 5.0.1**（uTools 团队官方插件，456 KB，加密 + 开发者签名）。
-本机 `~/Library/Application Support/uTools/plugins` 里已经装着同版本的**已解密**副本，
-所以这次解包走的是那一份，没有去逆向 UPXS 的密钥。
+2026-12-15。分析对象：`~/Downloads/9lfmwu4tcggkcrqfo94mghjmdoi0nm0r.upxs`。
 
-## 一、它有什么
+## 一、这是什么
 
-颜色助手 = 七个页面：
+**uTools 官方插件「颜色助手」5.0.1**。三条证据：
 
-| 页面 | 内容 | 值得吸收吗 |
+- 插件市场详情页给出的下载地址就是 `https://res.u-tools.cn/plugins/9lfmwu4tcggkcrqfo94mghjmdoi0nm0r.upxs`，
+  与本机这个文件同名同源；
+- UPXS 是 uTools 5 起启用的**加密 + 开发者签名**包（官方更新说明写明），整个文件熵 7.9996，没有明文段，
+  密钥在 uTools 的 V8 字节码里，不适合为了取一份色板去逆向；
+- 本机 `~/Library/Application Support/uTools/plugins/` 里已经装着**同版本 5.0.1 的已解密副本**
+  （`8c295309bdd56255296da4252e06b0f7.asar`），所以解包读的是这一份。内容与包里一致。
+
+## 二、它有什么（逐页）
+
+| 页面 | 实现 | 结论 |
 | --- | --- | --- |
-| 颜色 | 色轮拖拽、屏幕取色、衍生色（互补/类似/三角…）、HEX/RGB/HSV/HSL 可编辑 | **部分**：衍生色与换算吸收，色轮与取色器不吸收 |
-| 传统色 | 中国 384 色（故宫 24 节气 × 16）、日本 465 色，按名字搜索 | **整套吸收** |
-| 渐变色 | 382 组现成渐变，点击复制 | **整套吸收** |
-| UI 色卡 | Flat UI / Fluent / Open Color / Ant Design / Material 五套 | 暂缓（见下） |
-| 图片色卡 | 从图片提色，还能导出成色卡图片 | 暂缓 |
-| 收藏颜色 | 收藏、去重 | **吸收** |
-| AI 配色 | 调 AI 接口生成配色方案 | 不吸收 |
+| 颜色 | 可拖色轮；屏幕取色（调 uTools 宿主 API）；衍生色 4 组（互补 / 对比 / 类似 / 中差）；HEX·RGB·HSV·HSL·CMYK 五档**可编辑**+复制 | 要，但色轮与「可编辑五档」不做 |
+| 传统色 | 中国 384 色（故宫 24 节气 × 16）+ 日本 465 色，298 个名字可搜、可按相近色过滤 | **整套要**，这是它最值钱的部分 |
+| 渐变色 | 382 组现成渐变，点击复制 | **整套要** |
+| 收藏颜色 | 存在 uTools 内置 db | 要，改成 MiscKit 自己的 UserDefaults |
+| UI 色卡 | Flat UI / Fluent / Open Color / Ant Design / Material 五套 | 二期 |
+| 图片色卡 | ColorThief 那套中位切分量化，提色后还能画成色卡图导出 | 二期 |
+| AI 配色 | 走 uTools 的 AI 能力 | 不做 |
 
-## 二、吸收方案
+## 三、方案
 
-**P0（demo 已做）**
+### P0 — 已经跑通（`feat/color` 分支）
 
-1. 色值：`#RGB / #RRGGBB / #RRGGBBAA / rgb() / rgba() / hsl()` 一律能读；
-   出 HEX、RGB、HSL、HSV、CMYK、LAB 六档，点一下就复制。
-2. 明暗：白字/黑字对比度按 WCAG 算，直接告诉你这块色上该压哪种字。
-3. 衍生色：互补（180°）、类似（+30°）、三分（+120°），点一下复制。
-4. 中国传统色 384 色，按 24 节气分组；日本传统色 465 色；名字、假名、色值三路搜索。
-5. 渐变 382 组，点一下复制 `linear-gradient(90deg, …)`。
-6. 收藏：只存色值，重复收藏不叠。
-7. 入口两条：说「色彩」进得去；把 `#3A7BD5` 直接敲进启动器，第一行就是它。
+- **色值**：`#RGB / #RRGGBB / #RRGGBBAA / rgb() / rgba() / hsl()` 都能读；
+  出 HEX、RGB、HSL、HSV、CMYK、LAB 六档，点一下复制。比原插件多一档 LAB，少一个可编辑输入框。
+- **明暗**：按 WCAG 算白字/黑字对比度，直接给结论 —— 原插件没有这条，是纯增项。
+- **衍生**：互补（180°）、类似（+30°）、三分（+120°），点一下复制。
+- **传统色**：384 + 465，按 24 节气分组，名字/假名/色值三路搜索。
+- **渐变**：382 组，复制 `linear-gradient(90deg, …)`。
+- **收藏**：只存色值，去重。
+- **入口两条**：关键词「色彩」；或把 `#3A7BD5` 直接敲进启动器，第一行就是它 —— 取到色值的人不会先去想词。
 
-**P1（下一轮）**
+数据的来路：`Resources/ColorPalettes.json`（51 KB），从插件的三个内嵌 JSON 里抽出来，剥掉界面只留名字与色值。
 
-- UI 色卡：五套色板的数据要另抓（体积约 40 KB）。优先 Ant Design 与 Material，
-  这两套在国内项目里真会被抄。
-- 屏幕取色：macOS 侧要录屏权限 + `SCContentSharingPicker`，属于新权限面，得单独过一遍权限门禁。
-- 图片色卡：拖一张图进面板，k-means 提 5～8 色。导出成图片这半可以先不做。
+### P1 — 二期，各一项
 
-**P2 / 不做**
+1. **屏幕取色**：macOS 有 `NSColorSampler`（系统放大镜），**不需要录屏权限**，一个按钮 + 一次回调。
+   这是我原先估高的一项，实际成本不到一天。
+2. **UI 色卡**：五套色板要另抓一份数据（约 40 KB）。优先 Ant Design 与 Material，国内项目抄这两套最多。
+3. **图片色卡**：拖图进面板 → 中位切分提 5~8 色。算法照 ColorThief，不用引入依赖。
 
-- 色轮：SwiftUI 里自己画 HSV 环不划算，原生取色器已经够用。
-- AI 配色：要接模型，和「离线、不联网」的现状冲突。
-- 把每种格式做成可编辑输入框：复制是主要动作，回填是次要需求；先只做只读 + 复制。
+### 不做
 
-## 三、demo 落在哪
+- **色轮**：SwiftUI 手画 HSV 环不划算，系统取色器已经覆盖这个需求。
+- **AI 配色**：要联网、要 key，和 MiscKit「离线优先」的现状冲突。
+- **五档可编辑**：复制是主路径，回填是长尾；先只读 + 复制。
+- **色卡图导出**：等有人真的要把色板发给别人再说。
 
-- 核心：`Sources/MiscKitCore/Color/`
-  - `ColorValue.swift` 色值解析与各档换算、对比度、转色相
-  - `ColorPalette.swift` 色板装载与检索
-  - `ColorStore.swift` 收藏
-  - `Resources/ColorPalettes.json` 849 个传统色 + 382 组渐变（51 KB，脱掉原插件界面只留名字与色值）
-- 界面：`Sources/MiscKit/UI/Color/ColorPane.swift`
-- 接入：`ToolID.color`、`ColorTool`、`Theme` 的第四…第九块图标井（`mint`）、启动器的 `.color` 工作区
-- 测试：`Tests/MiscKitCoreTests/ColorTests.swift`（9 条）
+## 四、和 MiscKit 的贴合
 
-## 四、和现有设计语言的对齐
+- 走**面板内工作区**（和稿纸同一层），不另开窗口 —— 取色是"顺手一下"，不该切应用。
+- 界面里唯一彩色的是色块本身；分页、检索框、按钮仍是墨色。
+- 色块上的字按色块自身亮度二选一黑白（`Theme.onSwatch`），判断对象是数据，不是外观。
+- 不新增玻璃层、不新增字号字面量；`ContrastAuditTests` / `TypeGateTests` / `LocalizationTests` 全绿。
 
-- 界面里唯一彩色的东西是色块本身；分页、按钮、检索框仍然是墨色。
-- 色块上的字按色块自身亮度二选一黑白（`Theme.onSwatch`），不走语义色 —— 判断对象是数据，不是外观。
-- 不新增玻璃层、不新增字号字面量，`ContrastAuditTests` / `TypeGateTests` / `LocalizationTests` 全绿。
+## 五、一处要留意的
+
+色名与色值本身是事实，但「故宫 24 节气 × 16 色」这一层**编排**是原作者挑的。
+MiscKit 是 GPL-3.0 分发，建议在 `THIRD_PARTY_NOTICES.md` 里记一笔来源（来源：uTools 颜色助手 5.0.1，
+传统色数据整理者另计），成本一行字，省掉以后解释。
+
+## 六、代码落点
+
+```
+Sources/MiscKitCore/Color/ColorValue.swift    解析、六档换算、对比度、转色相
+Sources/MiscKitCore/Color/ColorPalette.swift  色板装载与检索
+Sources/MiscKitCore/Color/ColorStore.swift    收藏
+Sources/MiscKitCore/Resources/ColorPalettes.json
+Sources/MiscKitCore/Tools/ColorTool.swift     两条入口
+Sources/MiscKit/UI/Color/ColorPane.swift      四页工作区
+Tests/MiscKitCoreTests/ColorTests.swift       9 条
+```
