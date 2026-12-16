@@ -125,12 +125,54 @@ struct ColorPane: View {
                       isOn: { $0 == tab },
                       action: { select(tab: $0) })
             Spacer(minLength: Layout.Spacing.s)
-            if tab.isSearchable {
+            switch tab {
+            case .value:
+                if inputIsInvalid {
+                    Text(L10n.Color.invalidInput)
+                        .font(Type.meta)
+                        .foregroundStyle(Theme.errorText)
+                        .lineLimit(1)
+                }
+                valueField
+                PanelTextButton(title: isSaved ? L10n.Color.unsave : L10n.Color.save) { toggleFavorite() }
+            case .china, .japan, .gradient:
                 chipField(placeholder: L10n.Color.searchPlaceholder)
                     .frame(width: 200)
+            case .favorite:
+                EmptyView()
             }
         }
         .frame(height: 26)
+    }
+
+    /// 色值页的输入框：跟其他页的搜索框同高同形、同在该行右侧，只是左边多一颗当前色的小色块。
+    private var valueField: some View {
+        HStack(spacing: 6) {
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .fill(current.swiftUIColor)
+                .frame(width: 14, height: 14)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .strokeBorder(Theme.hairline, lineWidth: 0.5)
+                }
+            TextField(L10n.Color.inputPlaceholder, text: $input)
+                .textFieldStyle(.plain)
+                .font(Type.mono(.body))
+                .focused($inputFocused)
+                .onSubmit { commitInput() }
+        }
+        .padding(.horizontal, 10)
+        .frame(width: 240)
+        .frame(height: 26)
+        .background(Theme.chipFill,
+                    in: RoundedRectangle(cornerRadius: Layout.Metric.tileCornerRadius, style: .continuous))
+        .overlay {
+            if inputIsInvalid {
+                RoundedRectangle(cornerRadius: Layout.Metric.tileCornerRadius, style: .continuous)
+                    .strokeBorder(Theme.errorText, lineWidth: 1)
+            }
+        }
+        .help(L10n.Color.inputPlaceholder)
     }
 
     private func chipField(placeholder: String) -> some View {
@@ -172,44 +214,11 @@ struct ColorPane: View {
     // MARK: 色值
 
     private var valuePage: some View {
-        VStack(alignment: .leading, spacing: Layout.Spacing.l) {
-            inputBar
-            HStack(alignment: .top, spacing: Gauge.columnGap) {
-                swatchColumn
-                conversionColumn
-                sideCard
-            }
+        HStack(alignment: .top, spacing: Gauge.columnGap) {
+            swatchColumn
+            conversionColumn
+            sideCard
         }
-    }
-
-    private var inputBar: some View {
-        HStack(spacing: 10) {
-            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .fill(current.swiftUIColor)
-                .frame(width: 18, height: 18)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .strokeBorder(Theme.hairline, lineWidth: 0.5)
-                }
-            TextField(L10n.Color.inputPlaceholder, text: $input)
-                .textFieldStyle(.plain)
-                .font(Type.mono(.body))
-                .focused($inputFocused)
-                .onSubmit { commitInput() }
-            if inputIsInvalid {
-                Text(L10n.Color.invalidInput)
-                    .font(Type.meta)
-                    .foregroundStyle(Theme.errorText)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: Layout.Spacing.s)
-            PanelTextButton(title: isSaved ? L10n.Color.unsave : L10n.Color.save) { toggleFavorite() }
-        }
-        .padding(.leading, Layout.Spacing.m)
-        .padding(.trailing, 6)
-        .frame(height: 38)
-        .background(Theme.chipFill,
-                    in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     private var swatchColumn: some View {
