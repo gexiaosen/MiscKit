@@ -134,7 +134,6 @@ struct ColorPane: View {
                         .lineLimit(1)
                 }
                 valueField
-                PanelTextButton(title: isSaved ? L10n.Color.unsave : L10n.Color.save) { toggleFavorite() }
             case .china, .japan, .gradient:
                 chipField(placeholder: L10n.Color.searchPlaceholder)
                     .frame(width: 200)
@@ -162,7 +161,7 @@ struct ColorPane: View {
                 .onSubmit { commitInput() }
         }
         .padding(.horizontal, 10)
-        .frame(width: 240)
+        .frame(width: 200)
         .frame(height: 26)
         .background(Theme.chipFill,
                     in: RoundedRectangle(cornerRadius: Layout.Metric.tileCornerRadius, style: .continuous))
@@ -242,11 +241,15 @@ struct ColorPane: View {
             }
             .buttonStyle(.plain)
 
-            Text(current.hexString)
-                .font(Type.mono(.panel).weight(.medium))
-                .foregroundStyle(Theme.rowText)
-                .textSelection(.enabled)
-                .padding(.top, Layout.Spacing.m)
+            HStack(spacing: Layout.Spacing.s) {
+                Text(current.hexString)
+                    .font(Type.mono(.panel).weight(.medium))
+                    .foregroundStyle(Theme.rowText)
+                    .textSelection(.enabled)
+                Spacer(minLength: 0)
+                PanelTextButton(title: isSaved ? L10n.Color.unsave : L10n.Color.save) { toggleFavorite() }
+            }
+            .padding(.top, Layout.Spacing.m)
             Text(L10n.Color.copyHint)
                 .font(Type.meta)
                 .foregroundStyle(Theme.secondaryText)
