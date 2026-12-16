@@ -5,9 +5,10 @@ import SwiftUI
 ///
 /// 排版规矩：
 /// - 左边一条线：所有内容都从 `barTextInset` 起，与上面输入条里的文字对齐；
-/// - 只有色块本身是彩色，界面其余部分仍是墨色；
-/// - 三级字阶：标题（panel）/ 值（mono body）/ 标签（meta、micro），不再混用；
-/// - 中国色与日本色共用同一副骨架：左边索引栏（节气 / 五十音行），右边色板。
+/// - 只有色块本身是彩色，界面其余部分仍是墨色；色名、色值一律写在色块外面，不压在色块上；
+/// - 字阶只有四级：页签（ChipGroup 自带）/ 栏头 `Type.panel` 17 / 色名 `Type.body` 13 / 色值 `Type.mono(.micro)` 10；
+/// - 中国色：上面一条紧凑的节气带（四季四行），下面当前节气的十六色。
+/// - 日本色：四百六十五色平铺成整页，名字全部是简体中文。
 struct ColorPane: View {
     static let contentHeight: CGFloat = 448
 
@@ -35,12 +36,15 @@ struct ColorPane: View {
     private enum Gauge {
         static let swatch: CGFloat = 200
         static let side: CGFloat = 184
-        /// 索引栏宽度：中国色、日本色两页共用，切页时右栏起点不跳。
-        static let index: CGFloat = 268
         static let columnGap = Layout.Spacing.xl
-        static let tileHeight: CGFloat = 50
-        static let termRow: CGFloat = 28
-        static let kanaRow: CGFloat = 34
+        static let tileHeight: CGFloat = 62
+        static let bandRow: CGFloat = 28
+    }
+
+    /// 底部「已复制」提示：墨底反色的胶囊，色块信息带一颗对应颜色的小色点。
+    fileprivate struct Notice: Equatable {
+        let text: String
+        var swatch: ColorValue?
     }
 
     @Environment(\.appLanguage) private var appLanguage
@@ -52,15 +56,13 @@ struct ColorPane: View {
     @State private var tab: Tab = .value
     /// 默认落在今天所在的节气 —— 打开就是"当下这半个月的颜色"。
     @State private var termName = SolarTermInfo.current().name
-    /// 日本色页选中的五十音行
-    @State private var kanaLead = "あ"
     /// 中国色 / 日本色 / 渐变的检索词
     @State private var filter = ""
     /// 色值页的输入。和 `filter` 分开：一页是"读一个色值"，另一页是"找一种颜色"，
     /// 合成一个框会让输入 `#3A7BD5` 时把色板过滤空。
     @State private var input = ""
     @State private var picked = ColorValue.systemBlue
-    @State private var notice: String?
+    @State private var notice: Notice?
     @State private var noticeTask: Task<Void, Never>?
     @FocusState private var inputFocused: Bool
 
@@ -104,7 +106,7 @@ struct ColorPane: View {
         .frame(height: Self.contentHeight, alignment: .top)
         .overlay(alignment: .bottom) {
             if let notice {
-                ToastBanner(text: notice, showsIcon: false)
+                ColorToast(notice: notice)
                     .padding(.bottom, Layout.Spacing.s)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -212,7 +214,7 @@ struct ColorPane: View {
 
     private var swatchColumn: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button { copy(current.hexString, toast: L10n.Color.copied(current.hexString)) } label: {
+            Button { copy(current.hexString, toast: L10n.Color.copied(current.hexString), swatch: current) } label: {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .fill(current.swiftUIColor)
                     .frame(width: Gauge.swatch, height: Gauge.swatch)
@@ -257,7 +259,7 @@ struct ColorPane: View {
     }
 
     private func conversionRow(_ label: String, _ value: String) -> some View {
-        CopyRow(label: label, value: value) { copy(value, toast: L10n.Color.copied(value)) }
+        CopyRow(label: label, value: value) { copy(value, toast: L10n.Color.copied(value), swatch: current) }
     }
 
     private var sideCard: some View {
@@ -306,7 +308,7 @@ struct ColorPane: View {
     }
 
     private func harmonySwatch(_ label: String, _ value: ColorValue) -> some View {
-        Button { copy(value.hexString, toast: L10n.Color.copied(value.hexString)) } label: {
+        Button { copy(value.hexString, toast: L10n.Color.copied(value.hexString), swatch: value) } label: {
             VStack(spacing: 5) {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(value.swiftUIColor)
@@ -337,55 +339,45 @@ struct ColorPane: View {
             if !filter.isEmpty {
                 chinaSearch
             } else {
-                HStack(alignment: .top, spacing: Gauge.columnGap) {
-                    seasonIndex
-                        .frame(width: Gauge.index, alignment: .leading)
-                        .frame(maxHeight: .infinity, alignment: .top)
+                VStack(alignment: .leading, spacing: Layout.Spacing.m) {
+                    seasonBand
                     termBoard
                 }
             }
         }
     }
 
-    /// 二十四节气索引：按四季分四块，每块两行×三列，端到端铺满整栏。
-    /// 今天所在的节气不在这里做标记 —— 选中它时右栏标题旁会挂「今日」，格子上再点一个小点反而像顿号。
-    private var seasonIndex: some View {
-        let seasons = SolarTermInfo.Season.allCases
-        return VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(seasons.enumerated()), id: \.element) { offset, season in
-                seasonBlock(season)
-                if offset < seasons.count - 1 {
-                    Spacer(minLength: Layout.Spacing.s)
-                }
-            }
-        }
-    }
-
-    private func seasonBlock(_ season: SolarTermInfo.Season) -> some View {
-        let terms = SolarTermInfo.all.filter { $0.season == season }
-        return VStack(alignment: .leading, spacing: 6) {
-            Text(season.name)
-                .font(Type.meta.weight(.medium))
-                .foregroundStyle(Theme.secondaryText)
-                .padding(.leading, Layout.Spacing.s)
-            LazyVGrid(columns: columns(3, spacing: Layout.Spacing.xs), spacing: Layout.Spacing.xs) {
-                ForEach(terms) { term in
+    /// 二十四节气带：四季四行，一行六节气，贴紧排在上方。
+    /// 今天所在的节气在格子里跟一个「今日」，打开时默认选中的也是它。
+    private var seasonBand: some View {
+        // 用一张 7 列的网格（左 1 列季节 + 右 6 列节气）而不是四行 HStack：
+        // HStack 里带「今日」的那格内容更宽，会把它所在的一整行挤歪，列对不齐。
+        let grid = [GridItem(.fixed(14), spacing: Layout.Spacing.s)]
+            + Array(repeating: GridItem(.flexible(), spacing: Layout.Spacing.xs), count: 6)
+        return LazyVGrid(columns: grid, alignment: .leading, spacing: Layout.Spacing.xs) {
+            ForEach(SolarTermInfo.Season.allCases, id: \.self) { season in
+                Text(season.name)
+                    .font(Type.meta.weight(.medium))
+                    .foregroundStyle(Theme.secondaryText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                ForEach(SolarTermInfo.all.filter { $0.season == season }) { term in
                     IndexCell(title: term.name,
+                              detail: term.name == todayTerm.name ? L10n.Color.todayHint : nil,
                               isOn: term.name == termName,
-                              height: Gauge.termRow) { select(term: term.name) }
+                              height: Gauge.bandRow) { select(term: term.name) }
                 }
             }
         }
     }
 
-    /// 选中节气的十六色。换节气时整块淡入，不做位移——色卡跳来跳去反而看不清。
+    /// 选中节气的十六色：两行八列。换节气时整块淡入，不做位移。
     private var termBoard: some View {
         let colors = palette.china.first { $0.term == termName }?.colors ?? []
-        return VStack(alignment: .leading, spacing: Layout.Spacing.m) {
+        return VStack(alignment: .leading, spacing: Layout.Spacing.s) {
             boardHeader(termName,
                         badge: termName == todayTerm.name ? L10n.Color.todayHint : nil,
                         trailing: L10n.Color.count(colors.count))
-            LazyVGrid(columns: columns(4), spacing: Layout.Spacing.s) {
+            LazyVGrid(columns: columns(8), spacing: Layout.Spacing.s) {
                 ForEach(colors) { swatchTile($0) }
             }
         }
@@ -399,50 +391,20 @@ struct ColorPane: View {
 
     // MARK: 日本色
 
+    /// 四百六十五色平铺：不分组、不带假名，名字都是简体中文，滚到底就是全部。
     private var japanPage: some View {
         Group {
             if !filter.isEmpty {
                 japanSearch
             } else {
-                HStack(alignment: .top, spacing: Gauge.columnGap) {
-                    kanaIndex
-                        .frame(width: Gauge.index, alignment: .leading)
-                        .frame(maxHeight: .infinity, alignment: .top)
-                    kanaBoard
+                ScrollView {
+                    LazyVGrid(columns: columns(8), spacing: Layout.Spacing.s) {
+                        ForEach(palette.japan) { swatchTile($0) }
+                    }
                 }
+                .scrollIndicators(.hidden)
             }
         }
-    }
-
-    /// 五十音行索引：あ行→わ行，十行铺满整栏，与节气索引同一副骨架。
-    private var kanaIndex: some View {
-        VStack(spacing: Layout.Spacing.xs) {
-            ForEach(palette.kanaRows) { row in
-                IndexCell(title: row.name,
-                          detail: L10n.Color.count(row.colors.count),
-                          isOn: row.lead == selectedKanaRow.lead,
-                          height: Gauge.kanaRow) { select(kana: row.lead) }
-            }
-        }
-    }
-
-    private var selectedKanaRow: KanaRow {
-        palette.kanaRows.first { $0.lead == kanaLead } ?? palette.kanaRows[0]
-    }
-
-    private var kanaBoard: some View {
-        let row = selectedKanaRow
-        return VStack(alignment: .leading, spacing: Layout.Spacing.m) {
-            boardHeader(row.name, trailing: L10n.Color.count(row.colors.count))
-            ScrollView {
-                LazyVGrid(columns: columns(6), spacing: Layout.Spacing.s) {
-                    ForEach(row.colors) { swatchTile($0) }
-                }
-            }
-            .scrollIndicators(.hidden)
-        }
-        .id(row.lead)
-        .transition(.opacity)
     }
 
     private var japanSearch: some View {
@@ -453,13 +415,13 @@ struct ColorPane: View {
 
     /// 检索时不分组：按名字/读音/色值全库命中，中国色的格子下方标出所属节气。
     private func resultBoard(_ items: [PaletteSwatch], showsTerm: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: Layout.Spacing.m) {
+        VStack(alignment: .leading, spacing: Layout.Spacing.s) {
             boardHeader(L10n.Color.count(items.count), trailing: nil)
             if items.isEmpty {
                 maybeEmpty(true)
             } else {
                 ScrollView {
-                    LazyVGrid(columns: columns(6), spacing: Layout.Spacing.s) {
+                    LazyVGrid(columns: columns(8), spacing: Layout.Spacing.s) {
                         ForEach(items) { swatchTile($0, showsTerm: showsTerm) }
                     }
                 }
@@ -499,38 +461,41 @@ struct ColorPane: View {
         withAnimation(feedback) { termName = name }
     }
 
-    private func select(kana lead: String) {
-        guard lead != selectedKanaRow.lead else { return }
-        withAnimation(feedback) { kanaLead = lead }
-    }
-
+    /// 色卡：上面一块纯色，下面两行字（色名 / 色值）—— 文字统一用墨色，不压在色块里比黑白。
     private func swatchTile(_ item: PaletteSwatch, showsTerm: Bool = false) -> some View {
         Button { pick(item) } label: {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 0) {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(item.value.swiftUIColor)
                     .frame(height: Gauge.tileHeight)
-                    .overlay(alignment: .bottomLeading) {
-                        Text(item.name)
-                            .font(Type.meta.weight(.medium))
-                            .foregroundStyle(Theme.onSwatch(darkText: item.value.readsBetterWithDarkText))
-                            .lineLimit(1)
-                            .padding(.horizontal, 6)
-                            .padding(.bottom, 4)
-                    }
                     .overlay {
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
                             .strokeBorder(Theme.hairline, lineWidth: 0.5)
                     }
-                Text(showsTerm && !item.note.isEmpty ? "\(item.hex) · \(item.note)" : item.hex)
-                    .font(Type.micro)
+                Text(item.name)
+                    .font(Type.body.weight(.medium))
+                    .foregroundStyle(Theme.rowText)
+                    .lineLimit(1)
+                    .padding(.top, 6)
+                if showsTerm && !item.note.isEmpty {
+                    Text(item.note)
+                        .font(Type.meta)
+                        .foregroundStyle(Theme.secondaryText)
+                        .lineLimit(1)
+                        .padding(.top, 1)
+                }
+                Text(item.hex)
+                    .font(Type.mono(.micro))
                     .foregroundStyle(Theme.secondaryText)
                     .monospacedDigit()
                     .lineLimit(1)
+                    .padding(.top, 1)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(item.note.isEmpty ? item.name : "\(item.name) · \(item.note)")
+        .help("\(item.name) \(item.hex)")
         .contextMenu {
             Button(L10n.Color.tabValue) {
                 picked = item.value
@@ -571,7 +536,7 @@ struct ColorPane: View {
                             .strokeBorder(Theme.hairline, lineWidth: 0.5)
                     }
                 Text(stops.map(\.hexString).joined(separator: "  "))
-                    .font(Type.micro)
+                    .font(Type.mono(.micro))
                     .foregroundStyle(Theme.secondaryText)
                     .monospacedDigit()
                     .lineLimit(1)
@@ -604,7 +569,7 @@ struct ColorPane: View {
                     .padding(.top, Layout.Spacing.s)
             } else {
                 ScrollView {
-                    LazyVGrid(columns: columns(6), spacing: Layout.Spacing.s) {
+                    LazyVGrid(columns: columns(8), spacing: Layout.Spacing.s) {
                         ForEach(store.favorites, id: \.hexString) { value in
                             favoriteTile(value)
                         }
@@ -616,8 +581,8 @@ struct ColorPane: View {
     }
 
     private func favoriteTile(_ value: ColorValue) -> some View {
-        Button { copy(value.hexString, toast: L10n.Color.copied(value.hexString)) } label: {
-            VStack(alignment: .leading, spacing: 4) {
+        Button { copy(value.hexString, toast: L10n.Color.copied(value.hexString), swatch: value) } label: {
+            VStack(alignment: .leading, spacing: 0) {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(value.swiftUIColor)
                     .frame(height: Gauge.tileHeight)
@@ -626,10 +591,14 @@ struct ColorPane: View {
                             .strokeBorder(Theme.hairline, lineWidth: 0.5)
                     }
                 Text(value.hexString)
-                    .font(Type.micro)
+                    .font(Type.mono(.micro))
                     .foregroundStyle(Theme.secondaryText)
                     .monospacedDigit()
+                    .lineLimit(1)
+                    .padding(.top, 6)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .contextMenu {
@@ -649,7 +618,7 @@ struct ColorPane: View {
 
     private func pick(_ item: PaletteSwatch) {
         picked = item.value
-        copy(item.hex, toast: L10n.Color.copied("\(item.name) · \(item.hex)"))
+        copy(item.hex, toast: L10n.Color.copied("\(item.name) \(item.hex)"), swatch: item.value)
     }
 
     private func commitInput() {
@@ -660,28 +629,28 @@ struct ColorPane: View {
 
     private func save(_ value: ColorValue) {
         store.add(value)
-        show(L10n.Color.saved(value.hexString))
+        show(L10n.Color.saved(value.hexString), swatch: value)
     }
 
     private func toggleFavorite() {
         let value = current
         let added = store.toggle(value)
-        show(added ? L10n.Color.saved(value.hexString) : L10n.Color.unsaved(value.hexString))
+        show(added ? L10n.Color.saved(value.hexString) : L10n.Color.unsaved(value.hexString), swatch: value)
     }
 
-    private func copy(_ text: String, toast: String) {
+    private func copy(_ text: String, toast: String, swatch: ColorValue? = nil) {
         guard ClipboardGuard.shared.write(text) else {
             show(L10n.Actions.clipboardFailed)
             return
         }
-        show(toast)
+        show(toast, swatch: swatch)
     }
 
-    private func show(_ text: String) {
-        withAnimation(toastAnimation) { notice = text }
+    private func show(_ text: String, swatch: ColorValue? = nil) {
+        withAnimation(toastAnimation) { notice = Notice(text: text, swatch: swatch) }
         noticeTask?.cancel()
         noticeTask = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(2))
+            try? await Task.sleep(for: .seconds(1.8))
             guard !Task.isCancelled else { return }
             withAnimation(toastAnimation) { notice = nil }
         }
@@ -702,14 +671,45 @@ struct ColorPane: View {
         return duration > 0 ? .easeOut(duration: duration) : nil
     }
 
-    /// 换节气、切五十音行这类"同一块地方换内容"的过渡：只走淡入，不做位移。
+    /// 换节气这类"同一块地方换内容"的过渡：只走淡入，不做位移。
     private var feedback: Animation? {
         let duration = a11y.motionDuration(Layout.Motion.hoverFeedback, scale: settings.motionScale)
         return duration > 0 ? .easeOut(duration: duration) : nil
     }
 }
 
-/// 索引栏里的一格：中国色的节气、日本色的假名行共用。选中填浅底，悬停给一层更淡的底。
+/// 底部「已复制 / 已收藏」提示：墨底反色胶囊。复制的是具体颜色时，左边挂一颗该颜色的小色点。
+private struct ColorToast: View {
+    let notice: ColorPane.Notice
+
+    var body: some View {
+        HStack(spacing: Layout.Spacing.s) {
+            if let swatch = notice.swatch {
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(swatch.swiftUIColor)
+                    .frame(width: 14, height: 14)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .strokeBorder(Theme.hairline, lineWidth: 0.5)
+                    }
+            } else {
+                Image(systemName: "checkmark")
+                    .font(Type.micro.weight(.bold))
+            }
+            Text(notice.text)
+                .font(Type.label.weight(.medium))
+                .lineLimit(1)
+        }
+        .foregroundStyle(Theme.inkInverted)
+        .padding(.horizontal, 14)
+        .frame(height: 32)
+        .background(Theme.ink, in: Capsule())
+        .shadow(color: Theme.chromeShadow, radius: 10, y: 3)
+        .allowsHitTesting(false)
+    }
+}
+
+/// 节气带里的一格：左是节气名，右可挂「今日」；选中填浅底，悬停给一层更淡的底。
 private struct IndexCell: View {
     let title: String
     var detail: String?
@@ -731,9 +731,8 @@ private struct IndexCell: View {
                 Spacer(minLength: 0)
                 if let detail {
                     Text(detail)
-                        .font(Type.meta)
+                        .font(Type.micro)
                         .foregroundStyle(Theme.secondaryText)
-                        .monospacedDigit()
                         .lineLimit(1)
                 }
             }

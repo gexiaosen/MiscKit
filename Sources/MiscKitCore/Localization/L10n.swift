@@ -472,7 +472,6 @@ public enum L10n {
         public static var tabFavorite: String { L10n.tr("color.tab.favorite") }
         public static var searchPlaceholder: String { L10n.tr("color.searchPlaceholder") }
         public static var inputPlaceholder: String { L10n.tr("color.inputPlaceholder") }
-        public static func kanaRow(_ lead: String) -> String { L10n.format("color.kanaRow", lead) }
         public static func count(_ count: Int) -> String { L10n.format("color.count", Int64(count)) }
         public static var contrastTitle: String { L10n.tr("color.contrast.title") }
         public static var contrastWhite: String { L10n.tr("color.contrast.white") }

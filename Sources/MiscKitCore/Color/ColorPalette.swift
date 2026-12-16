@@ -31,20 +31,6 @@ public struct PaletteTerm: Identifiable, Hashable, Sendable {
     }
 }
 
-/// 日本传统色按五十音行分组：あ行 / か行 / … / わ行，共十行；无假名的归入末尾「他行」。
-public struct KanaRow: Identifiable, Hashable, Sendable {
-    public let lead: String
-    public let colors: [PaletteSwatch]
-
-    public var id: String { lead }
-    public var name: String { L10n.Color.kanaRow(lead) }
-
-    public init(lead: String, colors: [PaletteSwatch]) {
-        self.lead = lead
-        self.colors = colors
-    }
-}
-
 /// 色板数据。随 `Resources/ColorPalettes.json` 一起发，不联网、不落用户目录。
 ///
 /// 数据来自 uTools「颜色助手」那份色板（中国 384 色 / 日本 465 色 / 382 组渐变），
@@ -53,9 +39,6 @@ public struct ColorPaletteData: Sendable {
     public let china: [PaletteTerm]
     public let japan: [PaletteSwatch]
     public let gradients: [[ColorValue]]
-    /// 日本色按五十音行分好的十组，打开日本色页直接用。
-    public let kanaRows: [KanaRow]
-
     public var chineseColorCount: Int { china.reduce(0) { $0 + $1.colors.count } }
     public var isLoaded: Bool { !china.isEmpty && !japan.isEmpty }
 
@@ -63,41 +46,6 @@ public struct ColorPaletteData: Sendable {
         self.china = china
         self.japan = japan
         self.gradients = gradients
-        self.kanaRows = Self.groupKana(japan)
-    }
-
-    private static let kanaTable: [(lead: String, chars: String)] = [
-        ("あ", "あいうえお"),
-        ("か", "かきくけこがぎぐげご"),
-        ("さ", "さしすせそざじずぜぞ"),
-        ("た", "たちつてとだぢづでど"),
-        ("な", "なにぬねの"),
-        ("は", "はひふへほばびぶべぼぱぴぷぺぽ"),
-        ("ま", "まみむめも"),
-        ("や", "やゆよ"),
-        ("ら", "らりるれろ"),
-        ("わ", "わをん"),
-    ]
-
-    /// 按假名首字落进五十音行，保持「あ→わ」的固定顺序；对不上行的（数据里没有）归到末尾「他」。
-    private static func groupKana(_ japan: [PaletteSwatch]) -> [KanaRow] {
-        var buckets: [String: [PaletteSwatch]] = [:]
-        var others: [PaletteSwatch] = []
-        for swatch in japan {
-            let first = swatch.note.first.map(String.init) ?? ""
-            if let lead = kanaTable.first(where: { $0.chars.contains(first) })?.lead {
-                buckets[lead, default: []].append(swatch)
-            } else {
-                others.append(swatch)
-            }
-        }
-        var rows = kanaTable.compactMap { lead, _ in
-            buckets[lead].map { KanaRow(lead: lead, colors: $0) }
-        }
-        if !others.isEmpty {
-            rows.append(KanaRow(lead: "他", colors: others))
-        }
-        return rows
     }
 
     public static let shared: ColorPaletteData = load()

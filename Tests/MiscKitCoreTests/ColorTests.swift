@@ -144,13 +144,19 @@ struct ColorTests {
         #expect(paletteTerms == SolarTermInfo.all.map(\.name))
     }
 
-    @Test("日本色按五十音行分十组，不漏色")
-    func kanaRowsCoverJapan() {
-        let palette = ColorPaletteData.shared
-        #expect(palette.kanaRows.map(\.lead) == ["あ", "か", "さ", "た", "な", "は", "ま", "や", "ら", "わ"])
-        #expect(palette.kanaRows.reduce(0) { $0 + $1.colors.count } == palette.japan.count)
-        // 每行里的色，假名首字确实落在这行里
-        #expect(palette.kanaRows.first { $0.lead == "あ" }?.colors.allSatisfy { "あいうえお".contains($0.note.prefix(1)) } == true)
+    @Test("日本色名都是中文简体：没有假名，也没有常见繁体/日文字形")
+    func japanNamesAreSimplifiedChinese() {
+        let japan = ColorPaletteData.shared.japan
+        let hasKana = japan.filter { swatch in
+            swatch.name.unicodeScalars.contains { (0x3040...0x30FF).contains($0.value) }
+        }
+        #expect(hasKana.isEmpty, "色名里还有假名：\(hasKana.map(\.name))")
+
+        let nonSimplified = CharacterSet(charactersIn: "櫻緋鐵淺蔥紺藍綠紅黒戶鉄桜葉鳶鶯蘇濃橋長雲鬱黃間關圖圓藥樂")
+        let leftovers = japan.filter { swatch in
+            swatch.name.unicodeScalars.contains { nonSimplified.contains($0) }
+        }
+        #expect(leftovers.isEmpty, "色名里还有繁体/日文写法：\(leftovers.map(\.name))")
     }
 
     @Test("两条入口：说「色典」进得去，敲一个色值也进得去")
