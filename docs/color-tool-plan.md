@@ -1,4 +1,6 @@
-# 「色彩」并入 MiscKit 的方案
+# 「色典」并入 MiscKit 的方案
+
+> 2026-12-16 更名：功能名由「色彩」定为 **色典**（色之辞典，与「词典」同构；触发词保留 色彩/颜色/color）。
 
 2026-12-15。分析对象：`~/Downloads/9lfmwu4tcggkcrqfo94mghjmdoi0nm0r.upxs`。
 
