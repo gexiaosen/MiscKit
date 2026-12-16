@@ -1,24 +1,26 @@
 import MiscKitCore
 import SwiftUI
 
-/// 色典工作区。五页：色值 / 中国色 / 日本色 / 渐变 / 收藏。
+/// 色典工作区。六页：色值 / 节气 / 传统色 / 日本色 / 渐变 / 收藏。
 ///
 /// 排版规矩：
 /// - 左边一条线：所有内容都从 `barTextInset` 起，与上面输入条里的文字对齐；
 /// - 只有色块本身是彩色，界面其余部分仍是墨色；色名、色值一律写在色块外面，不压在色块上；
 /// - 字阶只有四级：页签（ChipGroup 自带）/ 栏头 `Type.panel` 17 / 色名 `Type.body` 13 / 色值 `Type.mono(.micro)` 10；
-/// - 中国色：上面一条紧凑的节气带（四季四行），下面当前节气的十六色。
+/// - 节气：上面一条紧凑的节气带（四季四行），下面当前节气的十六色 —— 只装原书 24 节气那 384 色；
+/// - 传统色：不在二十四节气里的那套中国古典色，五百二十六色平铺成整页；
 /// - 日本色：四百六十五色平铺成整页，名字全部是简体中文。
 struct ColorPane: View {
     static let contentHeight: CGFloat = 448
 
     enum Tab: String, CaseIterable, Identifiable {
-        case value, china, japan, gradient, favorite
+        case value, solarTerms, traditional, japan, gradient, favorite
         var id: String { rawValue }
         var title: String {
             switch self {
             case .value: return L10n.Color.tabValue
-            case .china: return L10n.Color.tabChina
+            case .solarTerms: return L10n.Color.tabSolarTerms
+            case .traditional: return L10n.Color.tabTraditional
             case .japan: return L10n.Color.tabJapan
             case .gradient: return L10n.Color.tabGradient
             case .favorite: return L10n.Color.tabFavorite
@@ -26,7 +28,7 @@ struct ColorPane: View {
         }
         var isSearchable: Bool {
             switch self {
-            case .china, .japan, .gradient: return true
+            case .solarTerms, .traditional, .japan, .gradient: return true
             case .value, .favorite: return false
             }
         }
@@ -56,7 +58,7 @@ struct ColorPane: View {
     @State private var tab: Tab = .value
     /// 默认落在今天所在的节气 —— 打开就是"当下这半个月的颜色"。
     @State private var termName = SolarTermInfo.current().name
-    /// 中国色 / 日本色 / 渐变的检索词
+    /// 节气 / 传统色 / 日本色 / 渐变的检索词
     @State private var filter = ""
     /// 色值页的输入。和 `filter` 分开：一页是"读一个色值"，另一页是"找一种颜色"，
     /// 合成一个框会让输入 `#3A7BD5` 时把色板过滤空。
@@ -73,9 +75,10 @@ struct ColorPane: View {
             _picked = State(initialValue: value)
         }
         #if DEBUG
-        // 调试：直接落到某一页（value / china / japan / gradient / favorite），截图与对稿用。
+        // 调试：直接落到某一页（value / solarTerms / traditional / japan / gradient / favorite），
+        // 旧的 `china` 当节气页的别名。截图与对稿用。
         if let raw = ProcessInfo.processInfo.environment["MISCKIT_DEBUG_COLOR_TAB"],
-           let target = Tab(rawValue: raw) {
+           let target = Tab(rawValue: raw == "china" ? "solarTerms" : raw) {
             _tab = State(initialValue: target)
         }
         #endif
@@ -134,7 +137,7 @@ struct ColorPane: View {
                         .lineLimit(1)
                 }
                 valueField
-            case .china, .japan, .gradient:
+            case .solarTerms, .traditional, .japan, .gradient:
                 chipField(placeholder: L10n.Color.searchPlaceholder)
                     .frame(width: 200)
             case .favorite:
@@ -198,7 +201,8 @@ struct ColorPane: View {
     private var content: some View {
         switch tab {
         case .value: valuePage
-        case .china: chinaPage
+        case .solarTerms: solarTermsPage
+        case .traditional: traditionalPage
         case .japan: japanPage
         case .gradient: gradientPage
         case .favorite: favoritePage
@@ -337,14 +341,14 @@ struct ColorPane: View {
         }
     }
 
-    // MARK: 中国色
+    // MARK: 节气
 
     private var todayTerm: SolarTermInfo { SolarTermInfo.current() }
 
-    private var chinaPage: some View {
+    private var solarTermsPage: some View {
         Group {
             if !filter.isEmpty {
-                chinaSearch
+                solarTermsSearch
             } else {
                 VStack(alignment: .leading, spacing: Layout.Spacing.m) {
                     seasonBand
@@ -392,8 +396,30 @@ struct ColorPane: View {
         .transition(.opacity)
     }
 
-    private var chinaSearch: some View {
+    private var solarTermsSearch: some View {
         resultBoard(palette.search(filter).china.flatMap(\.colors), showsTerm: true)
+    }
+
+    // MARK: 传统色
+
+    /// 不在二十四节气里的中国古典色，五百二十六色平铺：不分组、不标节气，滚到底就是全部。
+    private var traditionalPage: some View {
+        Group {
+            if !filter.isEmpty {
+                traditionalSearch
+            } else {
+                ScrollView {
+                    LazyVGrid(columns: columns(8), spacing: Layout.Spacing.s) {
+                        ForEach(palette.traditional) { swatchTile($0) }
+                    }
+                }
+                .scrollIndicators(.hidden)
+            }
+        }
+    }
+
+    private var traditionalSearch: some View {
+        resultBoard(palette.search(filter).traditional)
     }
 
     // MARK: 日本色
@@ -420,7 +446,7 @@ struct ColorPane: View {
 
     // MARK: 色板公共件
 
-    /// 检索时不分组：按名字/读音/色值全库命中，中国色的格子下方标出所属节气。
+    /// 检索时不分组：按名字/读音/色值全库命中，节气的格子下方标出所属节气。
     private func resultBoard(_ items: [PaletteSwatch], showsTerm: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: Layout.Spacing.s) {
             boardHeader(L10n.Color.count(items.count), trailing: nil)

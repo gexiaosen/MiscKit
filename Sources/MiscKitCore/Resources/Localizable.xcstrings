@@ -1021,19 +1021,36 @@
         }
       }
     },
-    "color.tab.china": {
+    "color.tab.solarTerms": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chinese"
+            "value": "Solar Terms"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "中国色"
+            "value": "节气"
+          }
+        }
+      }
+    },
+    "color.tab.traditional": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traditional"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "传统色"
           }
         }
       }

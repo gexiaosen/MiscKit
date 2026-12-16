@@ -466,7 +466,8 @@ public enum L10n {
 
     public enum Color {
         public static var tabValue: String { L10n.tr("color.tab.value") }
-        public static var tabChina: String { L10n.tr("color.tab.china") }
+        public static var tabSolarTerms: String { L10n.tr("color.tab.solarTerms") }
+        public static var tabTraditional: String { L10n.tr("color.tab.traditional") }
         public static var tabJapan: String { L10n.tr("color.tab.japan") }
         public static var tabGradient: String { L10n.tr("color.tab.gradient") }
         public static var tabFavorite: String { L10n.tr("color.tab.favorite") }

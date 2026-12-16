@@ -74,11 +74,17 @@ struct ColorTests {
         #expect(value.rotated(by: 180).hexString != value.hexString)
     }
 
-    @Test("色板随包发出：中国 384 色 / 日本 465 色 / 382 组渐变")
+    @Test("色板随包发出：节气 384 色 / 传统色 526 色 / 日本 465 色 / 382 组渐变")
     func paletteShipsWithTheBundle() {
         let palette = ColorPaletteData.shared
         #expect(palette.china.count == 24, "二十四节气应各有一组")
         #expect(palette.chineseColorCount == 384)
+        // 传统色：不在二十四节气里的那套中国古典色，526 色整整齐齐，名字不重、色值不重
+        #expect(palette.traditional.count == 526)
+        #expect(Set(palette.traditional.map(\.name)).count == 526)
+        #expect(Set(palette.traditional.map(\.hex)).count == 526)
+        // 名字里不留繁体/日文写法
+        #expect(palette.traditional.allSatisfy { !$0.name.contains("筍") && !$0.name.contains("榲") })
         #expect(palette.japan.count == 465)
         #expect(palette.gradients.count >= 380, "渐变组少了：\(palette.gradients.count)")
         #expect(palette.china.first?.term == "立春")
@@ -95,8 +101,13 @@ struct ColorTests {
         let byHex = palette.search("#38B48B")
         #expect(byHex.japan.contains { $0.name == "翡翠色" })
 
+        // 传统色也走同一套检索
+        let traditional = palette.search("胭脂红")
+        #expect(traditional.traditional.contains { $0.hex == "#F03F24" })
+
         let empty = palette.search("   ")
         #expect(empty.china.count == palette.china.count)
+        #expect(empty.traditional.count == palette.traditional.count)
     }
 
     @Test("收藏只认色值本身，重复收藏不再叠一条")
