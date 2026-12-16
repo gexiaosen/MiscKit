@@ -144,12 +144,23 @@ struct ColorTests {
         #expect(paletteTerms == SolarTermInfo.all.map(\.name))
     }
 
-    @Test("两条入口：说「色彩」进得去，敲一个色值也进得去")
+    @Test("日本色按五十音行分十组，不漏色")
+    func kanaRowsCoverJapan() {
+        let palette = ColorPaletteData.shared
+        #expect(palette.kanaRows.map(\.lead) == ["あ", "か", "さ", "た", "な", "は", "ま", "や", "ら", "わ"])
+        #expect(palette.kanaRows.reduce(0) { $0 + $1.colors.count } == palette.japan.count)
+        // 每行里的色，假名首字确实落在这行里
+        #expect(palette.kanaRows.first { $0.lead == "あ" }?.colors.allSatisfy { "あいうえお".contains($0.note.prefix(1)) } == true)
+    }
+
+    @Test("两条入口：说「色典」进得去，敲一个色值也进得去")
     @MainActor
     func toolMatchesKeywordAndRawValue() {
         let tool = ColorTool()
-        let keywordHit = tool.triggers.compactMap { $0.match(MatchInput(text: "色彩")) }.max { $0.score < $1.score }
+        let keywordHit = tool.triggers.compactMap { $0.match(MatchInput(text: "色典")) }.max { $0.score < $1.score }
         #expect(keywordHit != nil)
+        // 老词「色彩」仍然认
+        #expect(tool.triggers.contains { $0.match(MatchInput(text: "色彩")) != nil })
 
         let valueHit = tool.triggers.compactMap { $0.match(MatchInput(text: "#3A7BD5")) }
         #expect(valueHit.contains { $0.score == 70 })

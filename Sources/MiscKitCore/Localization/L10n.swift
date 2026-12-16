@@ -359,9 +359,6 @@ public enum L10n {
             public static var trigger: String { L10n.tr("tools.color.trigger") }
             public static var entry: String { L10n.tr("tools.color.entry") }
             public static func valueRow(_ hex: String) -> String { L10n.format("tools.color.valueRow", hex) }
-            public static func paletteSummary(_ china: Int, _ japan: Int, _ gradients: Int) -> String {
-                L10n.format("tools.color.paletteSummary", Int64(china), Int64(japan), Int64(gradients))
-            }
         }
 
         public enum Dictionary {
@@ -469,14 +466,15 @@ public enum L10n {
 
     public enum Color {
         public static var tabValue: String { L10n.tr("color.tab.value") }
-        public static var tabTraditional: String { L10n.tr("color.tab.traditional") }
+        public static var tabChina: String { L10n.tr("color.tab.china") }
+        public static var tabJapan: String { L10n.tr("color.tab.japan") }
         public static var tabGradient: String { L10n.tr("color.tab.gradient") }
         public static var tabFavorite: String { L10n.tr("color.tab.favorite") }
         public static var searchPlaceholder: String { L10n.tr("color.searchPlaceholder") }
         public static var inputPlaceholder: String { L10n.tr("color.inputPlaceholder") }
-        public static var groupChina: String { L10n.tr("color.group.china") }
-        public static var groupJapan: String { L10n.tr("color.group.japan") }
+        public static func kanaRow(_ lead: String) -> String { L10n.format("color.kanaRow", lead) }
         public static func count(_ count: Int) -> String { L10n.format("color.count", Int64(count)) }
+        public static var contrastTitle: String { L10n.tr("color.contrast.title") }
         public static var contrastWhite: String { L10n.tr("color.contrast.white") }
         public static var contrastBlack: String { L10n.tr("color.contrast.black") }
         public static var harmonyTitle: String { L10n.tr("color.harmony.title") }
@@ -496,8 +494,6 @@ public enum L10n {
         public static var seasonAutumn: String { L10n.tr("color.season.autumn") }
         public static var seasonWinter: String { L10n.tr("color.season.winter") }
         public static var todayHint: String { L10n.tr("color.todayHint") }
-        public static func chinaEntry(_ count: Int) -> String { L10n.format("color.chinaEntry", Int64(count)) }
-        public static func japanEntry(_ count: Int) -> String { L10n.format("color.japanEntry", Int64(count)) }
         public static var emptyFavorite: String { L10n.tr("color.emptyFavorite") }
         public static var invalidInput: String { L10n.tr("color.invalidInput") }
         public static var notAColor: String { L10n.tr("color.notAColor") }

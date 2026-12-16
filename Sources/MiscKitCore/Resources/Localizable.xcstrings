@@ -840,13 +840,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Colors"
+            "value": "Color Lexicon"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "色彩"
+            "value": "色典"
           }
         }
       }
@@ -857,13 +857,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open Colors"
+            "value": "Color Lexicon"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "打开色彩"
+            "value": "色典"
           }
         }
       }
@@ -874,13 +874,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Colors"
+            "value": "Color Lexicon"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "色彩"
+            "value": "色典"
           }
         }
       }
@@ -891,13 +891,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Color workspace"
+            "value": "Color Lexicon workspace"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "色彩工作区"
+            "value": "色典工作区"
           }
         }
       }
@@ -908,30 +908,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Colors · %@"
+            "value": "Color Lexicon · %@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "色彩 · %@"
-          }
-        }
-      }
-    },
-    "tools.color.paletteSummary": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld Chinese · %lld Japanese · %lld gradients"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "中国 %lld 色 · 日本 %lld 色 · %lld 组渐变"
+            "value": "色典 · %@"
           }
         }
       }
@@ -1021,40 +1004,6 @@
         }
       }
     },
-    "color.chinaEntry": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "24 terms · %lld colors"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "二十四节气 %lld 色"
-          }
-        }
-      }
-    },
-    "color.japanEntry": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Japan · %lld colors"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "日本 %lld 色"
-          }
-        }
-      }
-    },
     "color.tab.value": {
       "extractionState": "manual",
       "localizations": {
@@ -1072,19 +1021,19 @@
         }
       }
     },
-    "color.tab.traditional": {
+    "color.tab.china": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Traditional"
+            "value": "Chinese"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "传统色"
+            "value": "中国色"
           }
         }
       }
@@ -1102,6 +1051,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "渐变"
+          }
+        }
+      }
+    },
+    "color.tab.japan": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Japanese"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日本色"
+          }
+        }
+      }
+    },
+    "color.kanaRow": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ row"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@行"
           }
         }
       }
@@ -1157,40 +1140,6 @@
         }
       }
     },
-    "color.group.china": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "China"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "中国"
-          }
-        }
-      }
-    },
-    "color.group.japan": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Japan"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "日本"
-          }
-        }
-      }
-    },
     "color.count": {
       "extractionState": "manual",
       "localizations": {
@@ -1204,6 +1153,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld 色"
+          }
+        }
+      }
+    },
+    "color.contrast.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contrast"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对比度"
           }
         }
       }

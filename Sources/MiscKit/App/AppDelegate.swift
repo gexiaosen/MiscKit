@@ -68,6 +68,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         controller.prewarm()
 
         #if DEBUG
+        // 调试：指定了要开的面板就顺手展开，省掉"启动完再按一次 ⌥Z"这一步。
+        // 只是把面板叫出来，不模拟任何输入。
+        if ProcessInfo.processInfo.environment["MISCKIT_DEBUG_OPEN_PANE"] != nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                self?.controller.show()
+            }
+        }
+        #endif
+
+        #if DEBUG
         if ProcessInfo.processInfo.environment["MISCKIT_DEBUG_OPEN_SETTINGS"] == "1" {
             openSettings()
         }

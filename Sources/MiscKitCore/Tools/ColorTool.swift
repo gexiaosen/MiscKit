@@ -1,8 +1,8 @@
 import Foundation
 
-/// 色彩：色值转换 + 中国传统色 / 日本传统色 / 渐变 / 收藏。
+/// 色典：色值转换 + 中国色 / 日本色 / 渐变 / 收藏。
 ///
-/// 两条入口：说"色彩"进来；或者直接把 `#3A7BD5` / `rgb(58,123,213)` / `hsl(210,60%,40%)`
+/// 两条入口：说"色典"进来；或者直接把 `#3A7BD5` / `rgb(58,123,213)` / `hsl(210,60%,40%)`
 /// 敲进启动器，第一行就是它 —— 后者才是这个工具真正的用法，取到一个色值时人通常不会先想词。
 public struct ColorTool: Tool {
     public init() {}
@@ -14,7 +14,7 @@ public struct ColorTool: Tool {
 
     public let triggers: [TriggerDescriptor] = [
         TriggerDescriptor(code: "color", title: L10n.Tools.Color.trigger,
-                          kind: .keyword(["colors", "color", "colour", "色彩", "颜色", "颜色助手", "secai", "yanse"])),
+                          kind: .keyword(["colors", "color", "colour", "色典", "色彩", "颜色", "颜色助手", "secai", "sedian", "yanse"])),
         TriggerDescriptor(code: "color-value", title: L10n.Color.tabValue,
                           kind: .regex(pattern: ColorTool.valuePattern, label: L10n.Color.tabValue)),
     ]
@@ -30,7 +30,7 @@ public struct ColorTool: Tool {
         if let value {
             rows.append(ToolResult(toolID: id,
                                    title: L10n.Tools.Color.valueRow(value.hexString),
-                                   subtitle: "\(value.rgbString) · \(value.hslString)",
+                                   subtitle: value.rgbString,
                                    symbol: symbol,
                                    score: hit.score + 20,
                                    action: .openTool(id),
@@ -39,13 +39,9 @@ public struct ColorTool: Tool {
                                    key: "color:value:\(value.hexString)"))
         }
 
-        let palette = ColorPaletteData.shared
-        let subtitle = palette.isLoaded
-            ? L10n.Tools.Color.paletteSummary(palette.chineseColorCount, palette.japan.count, palette.gradients.count)
-            : ""
         rows.append(ToolResult(toolID: id,
                                title: L10n.Tools.Color.titleRow,
-                               subtitle: subtitle,
+                               subtitle: "",
                                symbol: symbol,
                                score: hit.score,
                                action: .openTool(id),
