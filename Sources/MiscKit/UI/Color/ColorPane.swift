@@ -144,19 +144,15 @@ struct ColorPane: View {
         .frame(height: 26)
     }
 
-    /// 色值页的输入框：跟其他页的搜索框同高同形、同在该行右侧，只是左边多一颗当前色的小色块。
+    /// 色值页的输入框：就是其他页那个搜索框 —— 同样的放大镜、同样的宽高圆角、同样贴右。
     private var valueField: some View {
-        HStack(spacing: 6) {
-            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .fill(current.swiftUIColor)
-                .frame(width: 14, height: 14)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .strokeBorder(Theme.hairline, lineWidth: 0.5)
-                }
+        HStack(spacing: 5) {
+            Image(systemName: "magnifyingglass")
+                .font(Type.meta)
+                .foregroundStyle(Theme.decorationOnly)
             TextField(L10n.Color.inputPlaceholder, text: $input)
                 .textFieldStyle(.plain)
-                .font(Type.mono(.body))
+                .font(Type.label)
                 .focused($inputFocused)
                 .onSubmit { commitInput() }
         }
@@ -171,7 +167,6 @@ struct ColorPane: View {
                     .strokeBorder(Theme.errorText, lineWidth: 1)
             }
         }
-        .help(L10n.Color.inputPlaceholder)
     }
 
     private func chipField(placeholder: String) -> some View {
