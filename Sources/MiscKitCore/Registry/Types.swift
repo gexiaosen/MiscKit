@@ -17,6 +17,9 @@ public extension ToolID {
     static let otp = ToolID("otp")
     static let calc = ToolID("calc")
     static let color = ToolID("color")
+    static let json = ToolID("json")
+    static let memo = ToolID("memo")
+    static let snippet = ToolID("snippet")
     static let reminder = ToolID("reminder")
     static let hosts = ToolID("hosts")
     static let system = ToolID("system")
@@ -80,6 +83,8 @@ public enum ToolAction: Sendable {
     case none
     case openTool(ToolID)
     case copy(String)
+    /// 复制一段内容后收起面板，并在面板消失后给一个短暂的「已复制」轻提示。
+    case copyAndDismiss(String)
     case reveal(URL?)
     case launchApp(url: URL, appID: String)
     case openFile(URL)

@@ -61,6 +61,16 @@ struct SettingsChromeTests {
         #expect(!SettingsChrome.showsHoverFill(.normal))
     }
 
+    @Test("两段切换：轨道高度由内胶囊与内缩推出，内外圆角同心")
+    func segmentedSwitchGeometry() {
+        #expect(Layout.Metric.segmentedTrackHeight
+                == Layout.Metric.segmentedItemHeight + 2 * Layout.Metric.segmentedTrackInset)
+        #expect(Layout.Metric.segmentedTrackCornerRadius == Layout.Metric.tileCornerRadius)
+        #expect(Layout.concentric(Layout.Metric.segmentedTrackCornerRadius,
+                                  inset: Layout.Metric.segmentedTrackInset) == 7)
+        #expect(Layout.Metric.segmentedItemWidth > Layout.Metric.segmentedItemHeight)
+    }
+
     /// 选中只改字重和底；图标井是带底色的，不再随选中改色
     /// （2026-12-14 起侧栏图标跟系统设置一样上色）。
     @Test("字重只跟选中走")

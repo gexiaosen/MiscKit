@@ -26,6 +26,8 @@ public enum Theme {
         public static var pink: Color { Color(nsColor: .systemPink) }
         /// 第九块：色彩工具的图标井。八块已经被现有工具占满，新功能才补这一档。
         public static var mint: Color { Color(nsColor: .systemMint) }
+        /// 第十块：JSON 工具的图标井。
+        public static var brown: Color { Color(nsColor: .systemBrown) }
     }
 
     /// 压在彩色图标井上的符号：饱和底色上一律白色，深浅外观都不换。
@@ -45,6 +47,9 @@ public enum Theme {
         case .otp: return Palette.green
         case .calc: return Palette.amber
         case .color: return Palette.mint
+        case .json: return Palette.brown
+        case .memo: return Palette.amber
+        case .snippet: return Palette.violet
         case .reminder: return Palette.cyan
         case .hosts: return Palette.indigo
         case .quicklink: return Palette.teal

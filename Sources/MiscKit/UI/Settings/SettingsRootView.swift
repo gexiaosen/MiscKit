@@ -246,7 +246,7 @@ struct SettingsRootView: View {
         case .tools:
             FeaturesPane(settings: settings)
         case .quicklinks:
-            QuicklinkPane()
+            QuickContentPane()
         case .reminders:
             ReminderSettingsPane(settings: settings)
         case .permissions:

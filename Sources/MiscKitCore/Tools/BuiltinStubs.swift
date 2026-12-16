@@ -221,6 +221,7 @@ public enum BuiltinTools {
     /// 注册顺序即同分时的展示顺序（应用 > 文件 > 工具）。
     public static let ordered: [any Tool] = [
         AppsTool(), FilesTool(), MeetingTool(), OTPTool(), CalcTool(), ColorTool(),
+        JSONTool(), MemoTool(), SnippetTool(),
         ReminderTool(), HostsTool(), SystemTool(), SettingsTool(),
         QuicklinkTool(), DictionaryTool(),
     ]

@@ -507,9 +507,10 @@ struct ChromeGlass: ViewModifier {
                 }
             }
         }
-        // 玻璃自己给的边在浅色桌面上会消失，所以补一条 hairline 与一层投影
+        // 玻璃自己给的边在浅色桌面上会消失，所以补一条 hairline。
+        // 投影交给窗口服务器（NSWindow.hasShadow）：在视图上再画一层 shadow 会被
+        // 窗口矩形裁掉，四个角只剩一截突出的圆弧，看着像叠了两层圆角。
         .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 0.5))
-        .shadow(color: Theme.chromeShadow, radius: 14, y: 6)
     }
 }
 

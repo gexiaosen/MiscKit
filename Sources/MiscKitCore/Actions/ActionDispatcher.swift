@@ -67,7 +67,7 @@ public enum ActionDispatcher {
                 throw ActionError.urlRejected("dict://\(word)")
             }
 
-        case .copy(let text):
+        case .copy(let text), .copyAndDismiss(let text):
             guard ClipboardGuard.shared.write(text) else {
                 throw ActionError.clipboardFailed
             }

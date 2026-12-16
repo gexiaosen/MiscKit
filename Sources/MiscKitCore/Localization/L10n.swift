@@ -201,6 +201,7 @@ public enum L10n {
         public static var retry: String { L10n.tr("common.retry") }
         public static var save: String { L10n.tr("common.save") }
         public static var actionFailed: String { L10n.tr("common.actionFailed") }
+        public static var copied: String { L10n.tr("common.copied") }
         public static var unknownTime: String { L10n.tr("common.unknownTime") }
     }
 
@@ -335,6 +336,25 @@ public enum L10n {
 
     public enum Features {
         public static var noKeywords: String { L10n.tr("features.noKeywords") }
+        public static var searchPlaceholder: String { L10n.tr("features.searchPlaceholder") }
+        public static var searchResults: String { L10n.tr("features.searchResults") }
+        public static var noMatch: String { L10n.tr("features.noMatch") }
+        public static func summary(enabled: Int, total: Int) -> String {
+            L10n.format("features.summaryFormat", Int64(enabled), Int64(total))
+        }
+
+        public enum Group {
+            public static var launch: String { L10n.tr("features.group.launch") }
+            public static var tools: String { L10n.tr("features.group.tools") }
+            public static var system: String { L10n.tr("features.group.system") }
+            public static var safety: String { L10n.tr("features.group.safety") }
+        }
+
+        public enum Filter {
+            public static var all: String { L10n.tr("features.filter.all") }
+            public static var enabled: String { L10n.tr("features.filter.enabled") }
+            public static var disabled: String { L10n.tr("features.filter.disabled") }
+        }
     }
 
     // MARK: - Tools
@@ -404,6 +424,30 @@ public enum L10n {
             public static var title: String { L10n.tr("tools.quicklink.title") }
             public static var label: String { L10n.tr("tools.quicklink.label") }
             public static var enterQuery: String { L10n.tr("tools.quicklink.enterQuery") }
+        }
+
+        public enum JSON {
+            public static var title: String { L10n.tr("tools.json.title") }
+            public static var titleRow: String { L10n.tr("tools.json.titleRow") }
+            public static var trigger: String { L10n.tr("tools.json.trigger") }
+            public static var rowSubtitle: String { L10n.tr("tools.json.rowSubtitle") }
+            public static var detected: String { L10n.tr("tools.json.detected") }
+        }
+
+        public enum Memo {
+            public static var title: String { L10n.tr("tools.memo.title") }
+            public static var entry: String { L10n.tr("tools.memo.entry") }
+            public static var searchLabel: String { L10n.tr("tools.memo.searchLabel") }
+            public static var openWorkspace: String { L10n.tr("tools.memo.openWorkspace") }
+            public static var emptySubtitle: String { L10n.tr("tools.memo.emptySubtitle") }
+            public static func newWith(_ term: String) -> String { L10n.format("tools.memo.newWith", term) }
+        }
+
+        public enum Snippet {
+            public static var title: String { L10n.tr("tools.snippet.title") }
+            public static var label: String { L10n.tr("tools.snippet.label") }
+            public static var entry: String { L10n.tr("tools.snippet.entry") }
+            public static var searchLabel: String { L10n.tr("tools.snippet.searchLabel") }
         }
 
         public enum Reminder {
@@ -1281,6 +1325,100 @@ public enum L10n {
         }
     }
 
+    // MARK: - JSON
+
+    public enum JSON {
+        public enum Mode {
+            public static var format: String { L10n.tr("json.mode.format") }
+            public static var minify: String { L10n.tr("json.mode.minify") }
+            public static var escape: String { L10n.tr("json.mode.escape") }
+            public static var unescape: String { L10n.tr("json.mode.unescape") }
+            public static var typescript: String { L10n.tr("json.mode.typescript") }
+        }
+
+        public static var inputPlaceholder: String { L10n.tr("json.inputPlaceholder") }
+        public static var outputPlaceholder: String { L10n.tr("json.outputPlaceholder") }
+        public static var copy: String { L10n.tr("json.copy") }
+        public static var copied: String { L10n.tr("json.copied") }
+        public static func stats(chars: Int, lines: Int) -> String {
+            L10n.format("json.stats", Int64(chars), Int64(lines))
+        }
+        public static func errorAt(line: Int, column: Int, _ message: String) -> String {
+            L10n.format("json.errorAt", Int64(line), Int64(column), message)
+        }
+
+        public enum Error {
+            public static var empty: String { L10n.tr("json.error.empty") }
+            public static func unexpectedCharacter(_ ch: String) -> String {
+                L10n.format("json.error.unexpectedCharacter", ch)
+            }
+            public static func unexpectedToken(_ token: String) -> String {
+                L10n.format("json.error.unexpectedToken", token)
+            }
+            public static var unterminatedString: String { L10n.tr("json.error.unterminatedString") }
+            public static var invalidEscape: String { L10n.tr("json.error.invalidEscape") }
+            public static var invalidNumber: String { L10n.tr("json.error.invalidNumber") }
+            public static var trailingContent: String { L10n.tr("json.error.trailingContent") }
+            public static var tooDeep: String { L10n.tr("json.error.tooDeep") }
+        }
+    }
+
+    // MARK: - Memo
+
+    public enum Memo {
+        public static var untitled: String { L10n.tr("memo.untitled") }
+        public static func count(_ n: Int) -> String { L10n.format("memo.count", Int64(n)) }
+        public static var header: String { L10n.tr("memo.header") }
+        public static var new: String { L10n.tr("memo.new") }
+        public static var copy: String { L10n.tr("memo.copy") }
+        public static var copied: String { L10n.tr("memo.copied") }
+        public static var delete: String { L10n.tr("memo.delete") }
+        public static var deleteTitle: String { L10n.tr("memo.deleteTitle") }
+        public static var deleteMessage: String { L10n.tr("memo.deleteMessage") }
+        public static var placeholder: String { L10n.tr("memo.placeholder") }
+        public static var saved: String { L10n.tr("memo.saved") }
+        public static var emptyNotSaved: String { L10n.tr("memo.emptyNotSaved") }
+        public static var emptyList: String { L10n.tr("memo.emptyList") }
+    }
+
+    // MARK: - Snippet
+
+    public enum Snippet {
+        public static var empty: String { L10n.tr("snippet.empty") }
+        public static var savedHeader: String { L10n.tr("snippet.savedHeader") }
+        public static var sectionNew: String { L10n.tr("snippet.sectionNew") }
+        public static var keywordField: String { L10n.tr("snippet.keywordField") }
+        public static var titleField: String { L10n.tr("snippet.titleField") }
+        public static var contentField: String { L10n.tr("snippet.contentField") }
+        public static var contentPlaceholder: String { L10n.tr("snippet.contentPlaceholder") }
+        public static var placeholdersHelp: String { L10n.tr("snippet.placeholdersHelp") }
+        public static func deleteA11y(_ title: String) -> String { L10n.format("snippet.deleteA11y", title) }
+
+        public enum Error {
+            public static var emptyKeyword: String { L10n.tr("snippet.error.emptyKeyword") }
+            public static var keywordWhitespace: String { L10n.tr("snippet.error.keywordWhitespace") }
+            public static func reservedKeyword(_ keyword: String) -> String {
+                L10n.format("snippet.error.reservedKeyword", keyword)
+            }
+            public static func duplicateKeyword(_ keyword: String) -> String {
+                L10n.format("snippet.error.duplicateKeyword", keyword)
+            }
+            public static var emptyTitle: String { L10n.tr("snippet.error.emptyTitle") }
+            public static var emptyContent: String { L10n.tr("snippet.error.emptyContent") }
+        }
+    }
+
+    // MARK: - Quick Content
+
+    public enum QuickContent {
+        public static var keywordPlaceholder: String { L10n.tr("quickcontent.keywordPlaceholder") }
+
+        public enum Mode {
+            public static var links: String { L10n.tr("quickcontent.mode.links") }
+            public static var snippets: String { L10n.tr("quickcontent.mode.snippets") }
+        }
+    }
+
     // MARK: - Quicklink
 
     public enum Quicklink {
@@ -1291,6 +1429,7 @@ public enum L10n {
         public static var savedHeader: String { L10n.tr("quicklink.savedHeader") }
         public static var sectionNew: String { L10n.tr("quicklink.sectionNew") }
         public static var templateField: String { L10n.tr("quicklink.templateField") }
+        public static var templateLabel: String { L10n.tr("quicklink.templateLabel") }
 
         public enum Error {
             public static func duplicateKeyword(_ keyword: String) -> String {

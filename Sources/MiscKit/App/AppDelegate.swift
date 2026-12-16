@@ -81,6 +81,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if ProcessInfo.processInfo.environment["MISCKIT_DEBUG_OPEN_SETTINGS"] == "1" {
             openSettings()
         }
+        if ProcessInfo.processInfo.environment["MISCKIT_DEBUG_SHOW_COPY_HUD"] == "1" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                CopyHUDController.shared.showCopied()
+            }
+        }
         #endif
         hotkeys.onAction = { [weak self] key in self?.handleHotkey(key) }
         doubleTap.onTrigger = { [weak self] in self?.controller.toggle() }

@@ -272,7 +272,7 @@ func triggersMapToSettingsCopy() {
 @MainActor
 func everyBuiltinToolIsListable() {
     let tools = BuiltinTools.ordered
-    #expect(tools.count == 12)
+    #expect(tools.count == 15)
     for tool in tools {
         #expect(!tool.title.isEmpty, "「\(tool.id)」没有名字，设置页只能显示空白")
         #expect(!tool.symbol.isEmpty, "「\(tool.id)」没有图标")

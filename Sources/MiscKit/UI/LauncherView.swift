@@ -30,13 +30,15 @@ struct LauncherView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     private enum PinnedWorkspace: Equatable {
-        case file, hosts, reminder, otp, calc, color
+        case file, hosts, reminder, otp, calc, color, json, memo
     }
 
     /// 点了功能入口行后钉在对应工作区，Esc 返回命令列表。
     @State private var pinnedWorkspace: PinnedWorkspace?
     /// 点了稿纸动作行后钉在计算工作区。↑↓ 与 ⌘D/⌘R 都要经它转给稿纸。
     @State private var calcModel = CalcModel()
+    /// JSON 工作区的输入 / 模式 / 输出，跨面板重绘保留。
+    @State private var jsonModel = JSONWorkspaceModel()
     /// hosts 工作区的选中状态（段 / 行 / 页签），由这里持有好让 ↑↓ 能路由
     @State private var hostsModel = HostsPaneModel()
     /// OTP 工作区的选中状态，同上：`↵` 复制、`⌘↵` 编辑备注
@@ -83,6 +85,14 @@ struct LauncherView: View {
         isExpanded && pinnedWorkspace == .color
     }
 
+    private var isJSONMode: Bool {
+        isExpanded && pinnedWorkspace == .json
+    }
+
+    private var isMemoMode: Bool {
+        isExpanded && pinnedWorkspace == .memo
+    }
+
     /// 功能开关的唯一取数点。闸在 `ToolRegistry`，视图不许自己读 `disabledTools` 数组 ——
     /// 那样「关没关」就有了两处判，改一处另一处还当它开着。
     private func on(_ tool: ToolID) -> Bool { ToolRegistry.shared.isEnabled(tool) }
@@ -98,7 +108,7 @@ struct LauncherView: View {
 
     private var results: [ToolResult] {
         guard isExpanded, !isFileMode, !isHostsMode, !isReminderMode, !isOTPMode,
-              !isCalcMode, !isColorMode else { return [] }
+              !isCalcMode, !isColorMode, !isJSONMode, !isMemoMode else { return [] }
         return ToolRegistry.shared.rankedResults(for: MatchInput(text: query))
     }
 
@@ -153,6 +163,9 @@ struct LauncherView: View {
             case .reminder where !on(Self.reminderToolID): exitWorkspace()
             case .otp where !on(Self.otpToolID): exitWorkspace()
             case .calc where !on(Self.calcToolID): exitWorkspace()
+            case .color where !on(Self.colorToolID): exitWorkspace()
+            case .json where !on(Self.jsonToolID): exitWorkspace()
+            case .memo where !on(Self.memoToolID): exitWorkspace()
             case .file where !on(Self.filesToolID): exitWorkspace()
             default: break
             }
@@ -181,6 +194,8 @@ struct LauncherView: View {
                 case .otp: rung = "otp"
                 case .calc: rung = "calc"
                 case .color: rung = "color"
+                case .json: rung = "json"
+                case .memo: rung = "memo"
                 case .file: rung = "file"
                 }
                 exitWorkspace()
@@ -313,7 +328,7 @@ struct LauncherView: View {
 
     /// 内容区形态：只用来给"换工作区"一个共同节拍，不参与路由判断。
     private enum ContentMode: Equatable {
-        case results, empty, hosts, reminder, otp, calc, color, files
+        case results, empty, hosts, reminder, otp, calc, color, json, memo, files
     }
 
     private var contentMode: ContentMode {
@@ -322,6 +337,8 @@ struct LauncherView: View {
         if isOTPMode { return .otp }
         if isCalcMode { return .calc }
         if isColorMode { return .color }
+        if isJSONMode { return .json }
+        if isMemoMode { return .memo }
         if isFileMode { return .files }
         return results.isEmpty ? .empty : .results
     }
@@ -365,6 +382,10 @@ struct LauncherView: View {
             CalcPane(model: calcModel)
         } else if isColorMode {
             ColorPane(seed: query)
+        } else if isJSONMode {
+            JsonPane(seed: JSONTool.payload(from: query))
+        } else if isMemoMode {
+            MemoPane(seed: MemoTool.seed(from: query))
         } else if isFileMode {
             FileSearchPane(model: fileModel,
                            panelWidth: model.panelWidth,
@@ -467,6 +488,11 @@ struct LauncherView: View {
     }
 
     private func revealSelection() {
+        if isJSONMode {
+            _ = jsonModel.copyResult()
+            return
+        }
+        if isMemoMode { return }
         if isHostsMode {
             // ⌘↵ = 勾选/取消该段，或临时禁用/恢复该行。关基座仍走视图里的二次确认。
             // 关基座要二次确认：模型挂 requestBaseOff，HostsPane 复用它已有的确认框
@@ -530,6 +556,7 @@ struct LauncherView: View {
             return
         }
         if isColorMode { return }
+        if isJSONMode || isMemoMode { return }
         if isHostsMode {
             // 段列表走行选段、段内容页走行选行；跳过空行，否则 ↑↓ 会停在没信息的位置
             hostsModel.move(by: delta, store: HostsStore.shared)
@@ -580,20 +607,26 @@ struct LauncherView: View {
         } else {
             fileModel.deactivate()
         }
-        // 点击按钮后把焦点还给输入框，用户不用再点一次才能继续输入。
-        searchFocused = true
+        // 点击按钮后把焦点还给输入框，用户不用再点一次才能继续输入；
+        // JSON / 备忘工作区自带编辑框，焦点由各自的 Pane 接管。
+        if target != .json && target != .memo {
+            searchFocused = true
+        }
     }
 
     private func exitWorkspace() {
         debugTrace("exit \(String(describing: pinnedWorkspace))")
-        if pinnedWorkspace == .file {
+        let leaving = pinnedWorkspace
+        if leaving == .file {
             fileModel.deactivate()
-        } else if pinnedWorkspace == .otp {
+        } else if leaving == .otp {
             // 下次进来从第一条开始，不停在已经不存在或看不见的选中项上
             otpModel.clear()
         }
         pinnedWorkspace = nil
         selection = 0
+        // 离开 JSON 工作区就清空，下次进来是干净的一张纸；备忘是持久数据，不动 store。
+        if leaving == .json { jsonModel.reset() }
     }
 
     /// 验收用：把模式切换的因果打到 stderr，只在 DEBUG 下且 MISCKIT_DEBUG 置位时出声。
@@ -638,6 +671,12 @@ struct LauncherView: View {
         case "color":
             model.query = ColorTool().title
             pinnedWorkspace = .color
+        case "json":
+            model.query = JSONTool().title
+            pinnedWorkspace = .json
+        case "memo":
+            model.query = MemoTool.openQuery
+            pinnedWorkspace = .memo
         default:
             break
         }
@@ -675,6 +714,12 @@ struct LauncherView: View {
         if isColorMode {
             return Layout.Metric.barHeight + Layout.Metric.panelGap + ColorPane.contentHeight
         }
+        if isJSONMode {
+            return Layout.Metric.barHeight + Layout.Metric.panelGap + JsonPane.contentHeight
+        }
+        if isMemoMode {
+            return Layout.Metric.barHeight + Layout.Metric.panelGap + MemoPane.contentHeight
+        }
         let content = isFileMode ? fileModel.contentHeight(panelWidth: model.panelWidth) : rowAreaHeight
         return Layout.Metric.barHeight + Layout.Metric.panelGap + content
     }
@@ -698,6 +743,11 @@ struct LauncherView: View {
             return
         }
         if isColorMode { return }
+        if isJSONMode {
+            _ = jsonModel.copyResult()
+            return
+        }
+        if isMemoMode { return }
         if isFileMode {
             guard let item = fileModel.selectedItem else { return }
             execute(fileModel.primaryAction(for: item))
@@ -748,6 +798,14 @@ struct LauncherView: View {
                 enterWorkspace(.color)
                 return
             }
+            if result.toolID == Self.jsonToolID {
+                enterWorkspace(.json)
+                return
+            }
+            if result.toolID == Self.memoToolID {
+                enterWorkspace(.memo)
+                return
+            }
         }
         execute(result.action)
     }
@@ -758,9 +816,12 @@ struct LauncherView: View {
     private static let otpToolID = ToolID.otp
     private static let calcToolID = ToolID.calc
     private static let colorToolID = ToolID.color
+    private static let jsonToolID = ToolID.json
+    private static let memoToolID = ToolID.memo
 
     private func execute(_ action: ToolAction) {
         let dismisses = action.dismissesPanel
+        let showsCopiedHUD = if case .copyAndDismiss = action { true } else { false }
         // 先收面板再执行：拉起/打开这类动作现在要盯 1 秒确认目标没秒退，让它挡在收起
         // 动画前面就变成"回车后窗口赖着不走、输入框先灰掉"。失败时再把面板叫回来说话。
         if dismisses { panel?.hide() }
@@ -769,6 +830,12 @@ struct LauncherView: View {
                 try await ActionDispatcher.perform(action)
                 guard dismisses else { return }
                 scheduleQueryReset()
+                if showsCopiedHUD {
+                    // 等面板淡出收尾再出轻提示，避免两块浮层在同一个锚点上叠影。
+                    let delay = a11y.motionDuration(Layout.Motion.dismiss, scale: settings.motionScale) + 0.03
+                    if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+                    CopyHUDController.shared.showCopied()
+                }
             } catch {
                 actionError = error.localizedDescription
                 if dismisses { panel?.show() }

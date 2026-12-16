@@ -56,6 +56,13 @@ public enum Layout {
         public static let previewBreakpoint: CGFloat = 620
         public static let avatarDiameter: CGFloat = 34
         public static let tile: CGFloat = 32
+        /// 设置页两段切换：外轨 28 = 内胶囊 24 + 上下各 2；
+        /// 外轨沿用 `tileCornerRadius`(9)，内胶囊按同心推导 = 9 − 2 = 7。
+        public static let segmentedTrackHeight: CGFloat = 28
+        public static let segmentedTrackInset: CGFloat = 2
+        public static let segmentedItemHeight: CGFloat = 24
+        public static let segmentedItemWidth: CGFloat = 88
+        public static let segmentedTrackCornerRadius: CGFloat = 9
     }
 
     /// macOS 同心圆规则：内层半径 = 外层半径 − 内缩距离。
