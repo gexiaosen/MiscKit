@@ -57,7 +57,9 @@ struct FileIndexTests {
         #expect(index.phase == .disabled)
 
         index.setEnabled(true)
-        #expect(await index.waitForReady(timeout: .seconds(5)))
+        // CI 并行跑全量测试时主 actor 可能排队数秒；这里验证生命周期，不设性能上限。
+        let initialReady = await index.waitForReady(timeout: .seconds(20))
+        #expect(initialReady, "phase=\(index.phase), error=\(index.lastError ?? "nil")")
         #expect(index.lastError == nil)
         let count = index.indexedCount
 
@@ -68,7 +70,8 @@ struct FileIndexTests {
         #expect(index.indexedCount == count)
 
         index.setEnabled(true)
-        #expect(await index.waitForReady(timeout: .seconds(5)))
+        let resumedReady = await index.waitForReady(timeout: .seconds(20))
+        #expect(resumedReady, "phase=\(index.phase), error=\(index.lastError ?? "nil")")
         index.setEnabled(false)
         #expect(index.phase == .disabled)
     }
