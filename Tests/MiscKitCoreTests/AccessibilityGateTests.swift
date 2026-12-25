@@ -37,6 +37,24 @@ struct AccessibilityGateTests {
         #expect(prefs.panelShouldBeOpaque == prefs.reduceTransparency)
     }
 
+    @Test("视图动画不得写死时长，必须经过减少动态效果出口")
+    func noLiteralAnimationDurations() throws {
+        let root = #filePath.components(separatedBy: "/Tests/").first!
+        let directory = URL(fileURLWithPath: root).appendingPathComponent("Sources/MiscKit")
+        let enumerator = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: nil)!
+        let pattern = try NSRegularExpression(
+            pattern: #"(?:easeInOut|easeOut|easeIn|spring|timingCurve)[^\n]*duration:\s*[0-9]"#)
+        var offenders: [String] = []
+        for case let url as URL in enumerator where url.pathExtension == "swift" {
+            let source = try String(contentsOf: url, encoding: .utf8)
+            let range = NSRange(source.startIndex..., in: source)
+            if pattern.firstMatch(in: source, range: range) != nil {
+                offenders.append(url.lastPathComponent)
+            }
+        }
+        #expect(offenders.isEmpty, "写死动画时长：\(offenders.joined(separator: ", "))")
+    }
+
     @Test("动效时长单点：视图层拿到的都是同一个算法")
     func motionScalingIsCentralised() {
         for base in [Layout.Motion.summon, Layout.Motion.dismiss, Layout.Motion.resize] {

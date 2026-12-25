@@ -223,6 +223,8 @@ public enum L10n {
 
         public enum Tab {
             public static var general: String { L10n.tr("settings.tab.general") }
+            public static var launcher: String { L10n.tr("settings.tab.launcher") }
+            public static var data: String { L10n.tr("settings.tab.data") }
             public static var shortcuts: String { L10n.tr("settings.tab.shortcuts") }
             public static var tools: String { L10n.tr("settings.tab.tools") }
             public static var reminders: String { L10n.tr("settings.tab.reminders") }
@@ -253,6 +255,40 @@ public enum L10n {
         public enum Motion {
             public static var section: String { L10n.tr("settings.motion.section") }
             public static var scale: String { L10n.tr("settings.motion.scale") }
+        }
+
+        public enum UserContent {
+            public static var section: String { L10n.tr("settings.userContent.section") }
+            public static var detail: String { L10n.tr("settings.userContent.detail") }
+            public static var export: String { L10n.tr("settings.userContent.export") }
+            public static var restore: String { L10n.tr("settings.userContent.restore") }
+            public static var chooseExport: String { L10n.tr("settings.userContent.chooseExport") }
+            public static var chooseRestore: String { L10n.tr("settings.userContent.chooseRestore") }
+            public static var confirmTitle: String { L10n.tr("settings.userContent.confirmTitle") }
+            public static var confirmRestore: String { L10n.tr("settings.userContent.confirmRestore") }
+            public static var exported: String { L10n.tr("settings.userContent.exported") }
+            public static var noChanges: String { L10n.tr("settings.userContent.noChanges") }
+            public static var errorTitle: String { L10n.tr("settings.userContent.errorTitle") }
+            public static var invalidFile: String { L10n.tr("settings.userContent.invalidFile") }
+            public static var fileTooLarge: String { L10n.tr("settings.userContent.fileTooLarge") }
+            public static var emptyBackup: String { L10n.tr("settings.userContent.emptyBackup") }
+            public static func confirm(_ p: UserContentRestorePreview) -> String {
+                L10n.format("settings.userContent.confirmFormat", Int64(p.memos), Int64(p.snippets),
+                            Int64(p.quicklinks), Int64(p.calcSheets))
+            }
+            public static func restored(_ r: UserContentRestoreReport) -> String {
+                L10n.format("settings.userContent.restoredFormat", Int64(r.memos.added),
+                            Int64(r.snippets.added), Int64(r.quicklinks.added), Int64(r.calcSheets.added))
+            }
+            public static func unsupportedVersion(_ version: Int) -> String {
+                L10n.format("settings.userContent.unsupportedVersion", Int64(version))
+            }
+            public static func invalidContent(_ field: String) -> String {
+                L10n.format("settings.userContent.invalidContent", field)
+            }
+            public static func restoreFailed(_ detail: String) -> String {
+                L10n.format("settings.userContent.restoreFailed", detail)
+            }
         }
 
         public static var languageLabel: String { L10n.tr("settings.language.label") }
@@ -335,6 +371,11 @@ public enum L10n {
     // MARK: - Features
 
     public enum Features {
+        public static var manage: String { L10n.tr("features.manage") }
+        public static var all: String { L10n.tr("features.all") }
+        public static func manage(_ title: String) -> String {
+            L10n.format("features.manageFormat", title)
+        }
         public static var noKeywords: String { L10n.tr("features.noKeywords") }
         public static var searchPlaceholder: String { L10n.tr("features.searchPlaceholder") }
         public static var searchResults: String { L10n.tr("features.searchResults") }
@@ -1002,6 +1043,7 @@ public enum L10n {
         }
 
         public enum Section {
+            public static var diagnostics: String { L10n.tr("shortcuts.section.diagnostics") }
             public static var lastAction: String { L10n.tr("shortcuts.section.lastAction") }
             public static var orphans: String { L10n.tr("shortcuts.section.orphans") }
             public static var summon: String { L10n.tr("shortcuts.section.summon") }
@@ -1027,7 +1069,6 @@ public enum L10n {
         public static func digits8(_ period: String) -> String { L10n.format("otp.digits8", period) }
         public static var emptyAccounts: String { L10n.tr("otp.emptyAccounts") }
         public static var emptyHint: String { L10n.tr("otp.emptyHint") }
-        public static var keyReminderSection: String { L10n.tr("otp.keyReminder.section") }
         public static var noMatch: String { L10n.tr("otp.noMatch") }
         public static func periodSeconds(_ seconds: Int) -> String { L10n.format("otp.periodSeconds", Int64(seconds)) }
         public static var searchPlaceholder: String { L10n.tr("otp.searchPlaceholder") }
@@ -1036,12 +1077,6 @@ public enum L10n {
         }
         public static var unnamed: String { L10n.tr("otp.unnamed") }
         public static var unparseable: String { L10n.tr("otp.unparseable") }
-
-        public enum Appearance {
-            public static var title: String { L10n.tr("otp.appearance.title") }
-            public static var siteBadges: String { L10n.tr("otp.appearance.siteBadges") }
-            public static var siteBadgesDetail: String { L10n.tr("otp.appearance.siteBadgesDetail") }
-        }
 
         public enum Backup {
             public static var title: String { L10n.tr("otp.backup.title") }
@@ -1116,13 +1151,6 @@ public enum L10n {
             public static var hotp: String { L10n.tr("otp.kind.hotp") }
             public static var steam: String { L10n.tr("otp.kind.steam") }
             public static var battle: String { L10n.tr("otp.kind.battle") }
-        }
-
-        public enum KeyReminder {
-            public static var title: String { L10n.tr("otp.keyReminder.title") }
-            public static var detail: String { L10n.tr("otp.keyReminder.detail") }
-            public static func days(_ count: Int) -> String { L10n.format("otp.keyReminder.days", Int64(count)) }
-            public static func dueCount(_ count: Int) -> String { L10n.format("otp.keyReminder.dueCount", Int64(count)) }
         }
 
         public enum Trash {
@@ -1392,6 +1420,7 @@ public enum L10n {
         public static var contentField: String { L10n.tr("snippet.contentField") }
         public static var contentPlaceholder: String { L10n.tr("snippet.contentPlaceholder") }
         public static var placeholdersHelp: String { L10n.tr("snippet.placeholdersHelp") }
+        public static var clipboardDeferred: String { L10n.tr("snippet.clipboardDeferred") }
         public static func deleteA11y(_ title: String) -> String { L10n.format("snippet.deleteA11y", title) }
 
         public enum Error {

@@ -4,18 +4,20 @@ import Observation
 import SwiftUI
 
 enum SettingsTab: String, CaseIterable, Identifiable {
-    case general, shortcuts, tools, quicklinks, reminders, permissions, about
+    case general, launcher, tools, shortcuts, data, about
+
+    /// 关于作为最后一个普通分类紧跟数据与权限；功能详情不再扩张侧栏。
+    static let primary: [SettingsTab] = [.general, .launcher, .tools, .shortcuts, .data, .about]
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .general: return L10n.Settings.Tab.general
-        case .shortcuts: return L10n.Settings.Tab.shortcuts
+        case .launcher: return L10n.Settings.Tab.launcher
         case .tools: return L10n.Settings.Tab.tools
-        case .quicklinks: return L10n.Settings.Tab.quicklinks
-        case .reminders: return L10n.Settings.Tab.reminders
-        case .permissions: return L10n.Settings.Tab.permissions
+        case .shortcuts: return L10n.Settings.Tab.shortcuts
+        case .data: return L10n.Settings.Tab.data
         case .about: return L10n.Settings.Tab.about
         }
     }
@@ -23,28 +25,11 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .general: return "gearshape"
-        // 侧栏六个图标要在同一条左缘线上：`keyboard` / `square.grid.3x2` 的墨迹比别的宽，
-        // 居中摆放时会向两侧各溢出一截，看着就是这两行没对齐。换成方形的窄符号。
+        case .launcher: return "menubar.rectangle"
         case .shortcuts: return "command"
         case .tools: return "square.grid.2x2"
-        case .quicklinks: return "link"
-        case .reminders: return "drop.halffull"
-        case .permissions: return "lock.shield"
+        case .data: return "externaldrive"
         case .about: return "info.circle"
-        }
-    }
-
-    /// 图标井的底色。整窗唯一的彩色来源，和系统设置同一路数：
-    /// 选中只改字重与底，图标颜色不动 —— 一选就变黑会让人以为功能被禁用。
-    var tint: Color {
-        switch self {
-        case .general: return Theme.Palette.graphite
-        case .shortcuts: return Theme.Palette.indigo
-        case .tools: return Theme.Palette.blue
-        case .quicklinks: return Theme.Palette.teal
-        case .reminders: return Theme.Palette.cyan
-        case .permissions: return Theme.Palette.green
-        case .about: return Theme.Palette.graphite
         }
     }
 }
@@ -57,16 +42,45 @@ final class SettingsRoute {
     static let shared = SettingsRoute()
 
     var tab: SettingsTab = .general
+    var featureDetail: ToolID?
+
+    func select(_ tab: SettingsTab) {
+        self.tab = tab
+        featureDetail = nil
+    }
+
+    func showDetail(_ id: ToolID) {
+        tab = .tools
+        featureDetail = id
+    }
+
+    func openFeature(_ id: ToolID) {
+        tab = .tools
+        featureDetail = id
+        applyDebugOverride()
+        NotificationCenter.default.post(name: .misckitOpenSettings, object: nil)
+    }
 
     func open(_ tab: SettingsTab) {
-        #if DEBUG
-        let debugTab = ProcessInfo.processInfo.environment["MISCKIT_DEBUG_SETTINGS_TAB"]
-            .flatMap(SettingsTab.init(rawValue:))
-        self.tab = debugTab ?? tab
-        #else
-        self.tab = tab
-        #endif
+        select(tab)
+        applyDebugOverride()
         NotificationCenter.default.post(name: .misckitOpenSettings, object: nil)
+    }
+
+    /// 旧截图／调试参数继续可用：quicklinks、reminders、permissions 映射到新归属。
+    func applyDebugOverride() {
+        #if DEBUG
+        guard let raw = ProcessInfo.processInfo.environment["MISCKIT_DEBUG_SETTINGS_TAB"] else { return }
+        switch raw {
+        case "quicklinks": showDetail(.quicklink)
+        case "snippets": showDetail(.snippet)
+        case "reminders": showDetail(.reminder)
+        case "otp": select(.tools)
+        case "permissions": select(.data)
+        default:
+            if let debugTab = SettingsTab(rawValue: raw) { select(debugTab) }
+        }
+        #endif
     }
 }
 
@@ -101,12 +115,7 @@ struct SettingsRootView: View {
     @Namespace private var tabPill
 
     init() {
-        #if DEBUG
-        if let debugTab = ProcessInfo.processInfo.environment["MISCKIT_DEBUG_SETTINGS_TAB"],
-           let tab = SettingsTab(rawValue: debugTab) {
-            SettingsRoute.shared.tab = tab
-        }
-        #endif
+        SettingsRoute.shared.applyDebugOverride()
     }
 
     var body: some View {
@@ -137,10 +146,9 @@ struct SettingsRootView: View {
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: SettingsChrome.tabGap) {
-            ForEach(SettingsTab.allCases) { tab in
+            ForEach(SettingsTab.primary) { tab in
                 tabRow(tab)
             }
-            Spacer(minLength: 0)
         }
         .frame(width: SettingsChrome.sidebarWidth, alignment: .leading)
         // 外层顶部不留白，所以这里自己让开红绿灯那一整行
@@ -154,19 +162,14 @@ struct SettingsRootView: View {
         return Button {
             // matchedGeometryEffect 的"飞行"只在 withAnimation 事务里触发；
             // 挂 .animation(value:) 只会让颜色渐变，描边不会跨行移动。
-            withAnimation(tabAnimation) { route.tab = tab }
+            withAnimation(tabAnimation) { route.select(tab) }
         } label: {
-            // 图标用 22pt 的色块，和系统设置一样；间距 8 让文字仍然落在原来那条竖线上
-            // （8 + 22 + 8 = 8 + 18 + 12）。
+            // 单色符号不加底色；保留 22pt 点击槽位，让文字基线和行高稳定。
             HStack(spacing: Layout.Spacing.s) {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(tab.tint)
+                Image(systemName: tab.symbol)
+                    .font(Type.label.weight(.semibold))
+                    .foregroundStyle(Theme.secondaryText)
                     .frame(width: 22, height: 22)
-                    .overlay {
-                        Image(systemName: tab.symbol)
-                            .font(Type.label.weight(.semibold))
-                            .foregroundStyle(Theme.onTint)
-                    }
                     .accessibilityHidden(true)
                 Text(tab.title)
                     .font(Type.body)
@@ -214,7 +217,7 @@ struct SettingsRootView: View {
     private var contentArea: some View {
         content
             // 换页签时新旧两页短暂共存，只做交叉淡入淡出——上浮位移放在设置页不好看
-            .id(route.tab)
+            .id("\(route.tab.rawValue):\(route.featureDetail?.rawValue ?? "list")")
             .transition(.opacity)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             // 上下同一个数：两端留白物理上不可能再不一致
@@ -222,6 +225,7 @@ struct SettingsRootView: View {
             // 抵掉 grouped Form 自带的分组框内缩：分组框左边缘与内容区左边缘齐平
             .padding(.horizontal, -SettingsChrome.formInset)
             .animation(tabAnimation, value: route.tab)
+            .animation(tabAnimation, value: route.featureDetail)
     }
 
     /// 页签节拍：走减少动态效果出口，归零时新旧页直接替换。
@@ -241,16 +245,14 @@ struct SettingsRootView: View {
         switch route.tab {
         case .general:
             GeneralPane(settings: settings)
-        case .shortcuts:
-            ShortcutsPane(settings: settings)
+        case .launcher:
+            LauncherPane(settings: settings)
         case .tools:
             FeaturesPane(settings: settings)
-        case .quicklinks:
-            QuickContentPane()
-        case .reminders:
-            ReminderSettingsPane(settings: settings)
-        case .permissions:
-            PermissionsPane()
+        case .shortcuts:
+            ShortcutsPane(settings: settings)
+        case .data:
+            DataSettingsPane(settings: settings)
         case .about:
             AboutPane()
         }
@@ -268,45 +270,10 @@ struct SettingsRootView: View {
 struct GeneralPane: View {
     @Bindable var settings: AppSettings
     @Environment(\.appLanguage) private var appLanguage
-    @State private var previewOn = false
-
-    private func labeled(_ title: String, _ value: Double) -> some View {
-        HStack {
-            Text(title)
-            Spacer()
-            Text(value, format: .number.precision(.fractionLength(2)))
-                .foregroundStyle(Theme.secondaryText)
-                .monospacedDigit()
-        }
-    }
-
-    private func togglePreview() {
-        guard let controller = PanelHost.controller else { return }
-        if previewOn {
-            controller.model.previewPinned = false
-            controller.hide()
-            previewOn = false
-        } else {
-            controller.model.previewPinned = true
-            controller.show()
-            previewOn = true
-        }
-    }
-
-    /// 钉住是预览的临时状态，必须跟着本页的生命周期退：切页签销毁本页时不退，
-    /// 面板会从此不再响应失焦隐藏，`stateIsStale` 也永远不算过期。
-    private func releasePreview() {
-        guard previewOn else { return }
-        previewOn = false
-        PanelHost.controller?.model.previewPinned = false
-        PanelHost.controller?.hide()
-    }
 
     var body: some View {
         let langKey = appLanguage.resolved.rawValue
         Form {
-            // macOS grouped Form 的 Picker / TextField 由 AppKit NSPopUpButton / NSTextField 承载，
-            // 只改环境语言不会重刷已有菜单项标题和输入框绑定，按当前解析语言刷新身份以即时重绘。
             Picker(L10n.Settings.languageLabel, selection: $settings.language) {
                 ForEach(AppLanguage.allCases, id: \.self) { Text($0.label).tag($0) }
             }
@@ -315,40 +282,14 @@ struct GeneralPane: View {
                 ForEach(AppearanceMode.allCases, id: \.self) { Text($0.label).tag($0) }
             }
             .id("picker-appearance-\(langKey)")
-            Picker(L10n.Settings.Position.label, selection: $settings.position) {
-                ForEach(PanelPosition.allCases, id: \.self) { Text($0.label).tag($0) }
-            }
-            .id("picker-position-\(langKey)")
-            TextField(L10n.Settings.placeholderLabel, text: $settings.placeholderText)
-                .id("field-placeholder-\(langKey)")
             Toggle(L10n.Settings.showMenuBar, isOn: $settings.showMenuBarItem)
-            Toggle(L10n.Settings.hideOnBlur, isOn: $settings.hideOnBlur)
-            Toggle(L10n.Settings.clipboardPrefill, isOn: $settings.prefillFromClipboard)
-                .onChange(of: settings.prefillFromClipboard) { _, on in
-                    // 关掉就真的停掉轮询：那条每秒唤醒是这个功能唯一的代价
-                    if on { ClipboardWatch.shared.start() } else { ClipboardWatch.shared.stop() }
-                }
             Toggle(L10n.Settings.launchAtLogin, isOn: $settings.launchAtLogin)
-
-            Section(L10n.Settings.Motion.section) {
-                Slider(value: $settings.motionScale, in: Layout.Motion.minScale...Layout.Motion.maxScale) {
-                    labeled(L10n.Settings.Motion.scale, settings.motionScale)
-                }
-                // 按钮靠右：左半边留给说明性文字会显得整页往下坠
-                HStack(spacing: Layout.Spacing.m) {
-                    Spacer(minLength: 0)
-                    Button(previewOn ? L10n.Settings.previewStop : L10n.Settings.previewStart) { togglePreview() }
-                    Button(L10n.Common.restoreDefault) { settings.resetAppearanceDefaults() }
-                }
-            }
             if let error = settings.loginItemError {
                 Text(error).font(Type.label).foregroundStyle(Theme.errorText)
             }
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
-        // 切到别的页签时本页被销毁，预览要跟着停
-        .onDisappear { releasePreview() }
     }
 }
 

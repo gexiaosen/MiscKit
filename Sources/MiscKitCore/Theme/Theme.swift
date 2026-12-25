@@ -150,9 +150,6 @@ public enum Theme {
     /// 玻璃外框与内容卡的投影色：浅色桌面上玻璃边几乎不存在，
     /// 只有描边 + 投影才能把"这是一块面、卡片浮在它上面"读出来。
     public static var chromeShadow: Color { Color(nsColor: .black).opacity(0.18) }
-    /// 关于页的应用标识：单色墨圆（规范禁止装饰性渐变）。
-    public static var avatarFill: Color { ink }
-    public static var avatarGlyph: Color { inkInverted }
 
     // MARK: 屏幕提醒（2026-10-26 取自验收 demo）
 

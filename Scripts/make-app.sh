@@ -92,6 +92,13 @@ if [ "$CONFIG" = "release" ]; then
 else
     BUNDLE_ID="app.misckit.MiscKit.dev"
     BUNDLE_NAME="MiscKit Dev"
+    # 本机 dev 包默认 1.3.0a 这类后缀，与 CI 正式版本区分；下轮可显式传 b/c。
+    DEV_SUFFIX="${MISCKIT_DEV_VERSION_SUFFIX:-a}"
+    if [[ ! "$DEV_SUFFIX" =~ ^[a-z]$ ]]; then
+        echo "MISCKIT_DEV_VERSION_SUFFIX 只能是单个小写字母（a/b/c…）"; exit 1
+    fi
+    BASE_VERSION="$(plutil -extract CFBundleShortVersionString raw -o - "$APP/Contents/Info.plist")"
+    plutil -replace CFBundleShortVersionString -string "${BASE_VERSION}${DEV_SUFFIX}" "$APP/Contents/Info.plist"
 fi
 plutil -replace CFBundleIdentifier -string "$BUNDLE_ID" "$APP/Contents/Info.plist"
 plutil -replace CFBundleName -string "$BUNDLE_NAME" "$APP/Contents/Info.plist"

@@ -54,7 +54,6 @@ public enum Layout {
         public static let rowHeight: CGFloat = 56
         public static let rowHeightCompact: CGFloat = 40
         public static let previewBreakpoint: CGFloat = 620
-        public static let avatarDiameter: CGFloat = 34
         public static let tile: CGFloat = 32
         /// 设置页两段切换：外轨 28 = 内胶囊 24 + 上下各 2；
         /// 外轨沿用 `tileCornerRadius`(9)，内胶囊按同心推导 = 9 − 2 = 7。

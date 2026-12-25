@@ -14,6 +14,7 @@ struct ShortcutsPane: View {
     @State private var dispatcher = HotkeyDispatcher.shared
     @State private var recordingKey: String?
     @State private var localError: String?
+    @State private var diagnosticsExpanded = false
     @State private var monitor: Any?
     @State private var pickedAppID = ""
 
@@ -39,8 +40,7 @@ struct ShortcutsPane: View {
                 }
             }
 
-            orphanSection
-            lastActionSection
+            diagnosticsSection
 
             if let localError {
                 Text(localError).font(Type.label).foregroundStyle(Theme.errorText)
@@ -170,37 +170,49 @@ struct ShortcutsPane: View {
         }
     }
 
+    private var hasDiagnostics: Bool {
+        !HotkeyTargets.orphans(settings: settings).isEmpty || dispatcher.lastOutcome?.message != nil
+    }
+
     @ViewBuilder
-    private var orphanSection: some View {
-        let orphans = HotkeyTargets.orphans(settings: settings)
-        if !orphans.isEmpty {
-            Section(L10n.Shortcuts.Section.orphans) {
-                ForEach(orphans, id: \.key) { orphan in
-                    LabeledContent(HotkeyTargets.title(of: orphan.key)) {
-                        HStack(spacing: Layout.Spacing.m) {
-                            Text(orphan.combo.displayString)
-                                .font(Type.rounded(.body).weight(.medium))
-                                .frame(minWidth: 96, alignment: .trailing)
-                            Button(L10n.Common.clear) { settings.hotkeys[orphan.key] = nil }
-                        }
-                    }
+    private var diagnosticsSection: some View {
+        if hasDiagnostics {
+            Section {
+                DisclosureGroup(L10n.Shortcuts.Section.diagnostics, isExpanded: $diagnosticsExpanded) {
+                    orphanContent
+                    lastActionContent
                 }
-                Text(L10n.Shortcuts.orphansHint)
-                    .font(Type.label)
-                    .foregroundStyle(Theme.secondaryText)
             }
         }
     }
 
     @ViewBuilder
-    private var lastActionSection: some View {
-        if let outcome = dispatcher.lastOutcome, let message = outcome.message {
-            Section(L10n.Shortcuts.Section.lastAction) {
-                LabeledContent(HotkeyTargets.title(of: outcome.key)) {
-                    Text(message)
-                        .font(Type.label)
-                        .foregroundStyle(outcome.isFailure ? Theme.errorText : Theme.secondaryText)
+    private var orphanContent: some View {
+        let orphans = HotkeyTargets.orphans(settings: settings)
+        if !orphans.isEmpty {
+            ForEach(orphans, id: \.key) { orphan in
+                LabeledContent(HotkeyTargets.title(of: orphan.key)) {
+                    HStack(spacing: Layout.Spacing.m) {
+                        Text(orphan.combo.displayString)
+                            .font(Type.rounded(.body).weight(.medium))
+                            .frame(minWidth: 96, alignment: .trailing)
+                        Button(L10n.Common.clear) { settings.hotkeys[orphan.key] = nil }
+                    }
                 }
+            }
+            Text(L10n.Shortcuts.orphansHint)
+                .font(Type.label)
+                .foregroundStyle(Theme.secondaryText)
+        }
+    }
+
+    @ViewBuilder
+    private var lastActionContent: some View {
+        if let outcome = dispatcher.lastOutcome, let message = outcome.message {
+            LabeledContent(HotkeyTargets.title(of: outcome.key)) {
+                Text(message)
+                    .font(Type.label)
+                    .foregroundStyle(outcome.isFailure ? Theme.errorText : Theme.secondaryText)
             }
         }
     }
@@ -338,13 +350,13 @@ struct ShortcutsPane: View {
     }
 }
 
-struct PermissionsPane: View {
+struct PermissionsSettingsContent: View {
     @Environment(\.appLanguage) private var appLanguage
     @State private var permissions = PermissionCenter.shared
 
     var body: some View {
         let _ = appLanguage
-        Form {
+        Group {
             row(title: L10n.Permissions.InputMonitoring.title,
                 state: permissions.inputMonitoring,
                 pane: .inputMonitoring,
@@ -355,8 +367,7 @@ struct PermissionsPane: View {
                 pane: .screenRecording,
                 detail: L10n.Permissions.ScreenRecording.detail,
                 prompt: permissions.promptScreenRecording)
-            // 文件索引要读桌面/文稿/下载，系统会在首次访问时自己弹授权，这里只给一个回入口。
-            // 它的授权状态没有公开 API 可查，所以不显示状态，别假装知道。
+            // 文件授权状态没有公开 API，不伪造状态，只给系统设置回入口。
             LabeledContent(L10n.Permissions.Files.title) {
                 HStack(spacing: Layout.Spacing.m) {
                     Text(L10n.Permissions.Files.detail)
@@ -366,12 +377,11 @@ struct PermissionsPane: View {
                 }
             }
             .help(L10n.Permissions.Files.help)
-            Section {
+            HStack {
+                Spacer(minLength: 0)
                 Button(L10n.Permissions.refresh) { permissions.refresh() }
             }
         }
-        .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
         .onAppear { permissions.refresh() }
     }
 
@@ -383,8 +393,14 @@ struct PermissionsPane: View {
                 Text(state.label)
                     .font(Type.label)
                     .foregroundStyle(state.isGranted ? Theme.ink : Theme.secondaryText)
-                Button(L10n.Permissions.request) { prompt() }
-                Button(L10n.Common.openSettings) { permissions.openSettings(pane) }
+                switch state {
+                case .notDetermined:
+                    Button(L10n.Permissions.request) { prompt() }
+                case .denied:
+                    Button(L10n.Common.openSettings) { permissions.openSettings(pane) }
+                case .granted, .unavailableOnThisOS:
+                    EmptyView()
+                }
             }
         }
         .help(detail)

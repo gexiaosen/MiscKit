@@ -48,39 +48,52 @@ public final class QuicklinkStore {
         return scored.map(\.link)
     }
 
-    public func add(_ link: Quicklink) throws {
+    static func normalized(_ link: Quicklink) -> Quicklink {
         var normalized = link
         normalized.keyword = link.keyword.trimmingCharacters(in: .whitespacesAndNewlines)
         normalized.title = link.title.trimmingCharacters(in: .whitespacesAndNewlines)
         normalized.template = link.template.trimmingCharacters(in: .whitespacesAndNewlines)
+        return normalized
+    }
+
+    public func add(_ link: Quicklink) throws {
+        let normalized = Self.normalized(link)
         try validate(normalized, editing: nil)
-        links.append(normalized)
-        persist()
+        var updated = links
+        updated.append(normalized)
+        try persist(updated)
+        links = updated
     }
 
     public func update(_ link: Quicklink) throws {
-        var normalized = link
-        normalized.keyword = link.keyword.trimmingCharacters(in: .whitespacesAndNewlines)
-        normalized.title = link.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        normalized.template = link.template.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalized = Self.normalized(link)
         try validate(normalized, editing: link.id)
         guard let index = links.firstIndex(where: { $0.id == link.id }) else { return }
-        links[index] = normalized
-        persist()
+        var updated = links
+        updated[index] = normalized
+        try persist(updated)
+        links = updated
     }
 
-    public func remove(id: UUID) {
-        links.removeAll { $0.id == id }
-        persist()
+    public func remove(id: UUID) throws {
+        let updated = links.filter { $0.id != id }
+        guard updated.count != links.count else { return }
+        try persist(updated)
+        links = updated
     }
 
     public func validate(_ link: Quicklink, editing: UUID?) throws {
+        try Self.validate(link, existing: links, editing: editing)
+    }
+
+    static func validate(_ link: Quicklink, existing: [Quicklink], editing: UUID?) throws {
         let keyword = link.keyword.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !keyword.isEmpty else { throw QuicklinkValidationError.emptyKeyword }
         guard !keyword.contains(where: \.isWhitespace) else {
             throw QuicklinkValidationError.keywordHasWhitespace
         }
-        if let other = self.link(keyword: keyword), other.id != editing {
+        if let other = existing.first(where: { $0.keyword.lowercased() == keyword.lowercased() }),
+           other.id != editing {
             throw QuicklinkValidationError.duplicateKeyword(other.keyword)
         }
         guard !link.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -100,15 +113,36 @@ public final class QuicklinkStore {
         }
     }
 
-    private func persist() {
-        do {
-            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(),
-                                                    withIntermediateDirectories: true)
-            let data = try JSONEncoder().encode(links)
-            try data.write(to: fileURL, options: .atomic)
-        } catch {
-            NSLog("MiscKit 网址别名保存失败: %@", error.localizedDescription)
+    /// 同 ID 或同关键词都保留本机；非法 URL 在任何写盘前抛出。
+    public func merge(_ incoming: [Quicklink]) throws -> UserContentMergeResult {
+        var updated = links
+        var added = 0
+        var skipped = 0
+        for raw in incoming {
+            guard !updated.contains(where: { $0.id == raw.id }) else {
+                skipped += 1
+                continue
+            }
+            let normalized = Self.normalized(raw)
+            do {
+                try Self.validate(normalized, existing: updated, editing: nil)
+            } catch QuicklinkValidationError.duplicateKeyword(_) {
+                skipped += 1
+                continue
+            }
+            updated.append(normalized)
+            added += 1
         }
+        if added > 0 { try persist(updated) }
+        links = updated
+        return UserContentMergeResult(added: added, skipped: skipped)
+    }
+
+    private func persist(_ updated: [Quicklink]) throws {
+        try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(),
+                                                withIntermediateDirectories: true)
+        let data = try JSONEncoder().encode(updated)
+        try data.write(to: fileURL, options: .atomic)
     }
 
     /// 解不开的 JSON 先留一份 .broken 再当空列表跑：下一次 add 会用新内容覆盖原文件，

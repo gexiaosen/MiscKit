@@ -1,8 +1,8 @@
 import Foundation
 import os
 
-/// 能力授予的唯一裁决点。工具**声明**能力，注册表在派发处统一校验，
-/// 工具实现拿不到未声明的宿主句柄。
+/// 内建工具的参评资格开关：撤销能力后注册表不再让该工具参与匹配。
+/// 这不是进程级权限沙箱，也不能替代 Keychain、Hosts 等 API 自身的授权与校验。
 @MainActor
 public final class CapabilityGrant {
     public static let shared = CapabilityGrant()
@@ -40,7 +40,8 @@ public final class ToolRegistry {
     /// 不往真实 UserDefaults 里写。闸口只有这一处：注册表问它，别的地方各自再问一遍就是第二张表。
     public var enabledCheck: (ToolID) -> Bool = { AppSettings.shared.isEnabled($0) }
 
-    private init() {}
+    /// 独立实例只供隔离测试；生产仍通过 shared 保持唯一注册顺序。
+    init() {}
 
     /// 唯一裁决点：关掉的功能不参评、不出入口行，`results` 也拿不到命中。
     public func isEnabled(_ tool: ToolID) -> Bool { enabledCheck(tool) }

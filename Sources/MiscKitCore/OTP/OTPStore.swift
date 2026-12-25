@@ -14,8 +14,6 @@ public final class OTPStore {
     public private(set) var accounts: [OTPAccount] = []
     /// 回收站：已删除但仍在 30 天保留期内。密钥仍在 Keychain，恢复不需要重新输入。
     public private(set) var trashed: [OTPAccount] = []
-    /// 换钥提醒阈值（天）。由界面从 AppSettings 同步进来；0 表示关闭提醒。
-    public var keyReminderDays: Int = OTPKeyReminder.defaultDays
     /// 用户手动校准的时间偏移（秒）。正数=本机时钟慢了，需要往前拨。
     public var driftOffset: TimeInterval {
         didSet {
@@ -346,11 +344,6 @@ public final class OTPStore {
                                      offset: driftOffset)
     }
 
-    /// 换钥提醒的到期账户。0 天表示关闭提醒。
-    public func keyReminderDue(now: Date = Date()) -> [OTPAccount] {
-        OTPKeyReminder.due(accounts: accounts, now: now, days: keyReminderDays)
-    }
-
     /// HOTP 用一次推进一次计数器并落盘，重启后不会重复出同一个码。
     public func advanceCounter(_ account: OTPAccount) {
         guard let index = accounts.firstIndex(where: { $0.id == account.id }),
@@ -586,17 +579,10 @@ public final class OTPStore {
     }
 
     /// 按 issuer 分组，组内保持手动顺序。⌘1..9 的位次就按这个扁平顺序数。
-    /// 到期账户先放进“待换钥”虚拟组，并从原 issuer 组里移走，避免同一个账户出现两次。
     public var grouped: [(issuer: String, accounts: [OTPAccount])] {
-        let due = keyReminderDue()
-        let dueIDs = Set(due.map(\.id))
         var order: [String] = []
         var buckets: [String: [OTPAccount]] = [:]
-        if !due.isEmpty {
-            order.append(L10n.OTP.keyReminderSection)
-            buckets[L10n.OTP.keyReminderSection] = due
-        }
-        for account in accounts where !dueIDs.contains(account.id) {
+        for account in accounts {
             let key = account.issuer.isEmpty ? L10n.OTP.unnamed : account.issuer
             if buckets[key] == nil { order.append(key) }
             buckets[key, default: []].append(account)

@@ -68,6 +68,24 @@ public final class AppIndex {
         }
     }
 
+    /// 功能页关闭「应用」时停止监听与后续扫描；内存快照和磁盘快照都保留。
+    public func setEnabled(_ enabled: Bool) {
+        if enabled { start() } else { stop() }
+    }
+
+    public func stop() {
+        guard started else { return }
+        started = false
+        watcher = nil
+        scanTask?.cancel()
+        startupRescanTask?.cancel()
+        debounceTask?.cancel()
+        scanTask = nil
+        startupRescanTask = nil
+        debounceTask = nil
+        isIndexing = false
+    }
+
     // MARK: 查询
 
     public func search(_ query: String, limit: Int = 8) -> [AppSearchHit] {
@@ -153,13 +171,14 @@ public final class AppIndex {
         startupRescanTask?.cancel()
         startupRescanTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(30))
-            guard !Task.isCancelled, let self else { return }
+            guard !Task.isCancelled, let self, self.started else { return }
             self.startupRescanTask = nil
             self.rescan()
         }
     }
 
     private func rescan() {
+        guard started else { return }
         startupRescanTask?.cancel()
         startupRescanTask = nil
         scanTask?.cancel()
@@ -169,7 +188,7 @@ public final class AppIndex {
             let scanned = await Task.detached(priority: .utility) {
                 autoreleasepool { AppScanner().scan() }
             }.value
-            guard let self, !Task.isCancelled else { return }
+            guard let self, self.started, !Task.isCancelled else { return }
             self.apps = scanned
             self.hasLoaded = true
             self.isIndexing = false
@@ -181,6 +200,7 @@ public final class AppIndex {
     }
 
     private func scheduleRescan() {
+        guard started else { return }
         debounceTask?.cancel()
         debounceTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1))

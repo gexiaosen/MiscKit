@@ -55,33 +55,45 @@ public final class SnippetStore {
         return scored.map(\.snippet)
     }
 
-    public func add(_ snippet: Snippet) throws {
+    static func normalized(_ snippet: Snippet) -> Snippet {
         var normalized = snippet
         normalized.keyword = snippet.keyword.trimmingCharacters(in: .whitespacesAndNewlines)
         normalized.title = snippet.title.trimmingCharacters(in: .whitespacesAndNewlines)
         normalized.content = snippet.content.trimmingCharacters(in: .whitespacesAndNewlines)
+        return normalized
+    }
+
+    public func add(_ snippet: Snippet) throws {
+        let normalized = Self.normalized(snippet)
         try validate(normalized, editing: nil)
-        snippets.append(normalized)
-        persist()
+        var updated = snippets
+        updated.append(normalized)
+        try persist(updated)
+        snippets = updated
     }
 
     public func update(_ snippet: Snippet) throws {
-        var normalized = snippet
-        normalized.keyword = snippet.keyword.trimmingCharacters(in: .whitespacesAndNewlines)
-        normalized.title = snippet.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        normalized.content = snippet.content.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalized = Self.normalized(snippet)
         try validate(normalized, editing: snippet.id)
         guard let index = snippets.firstIndex(where: { $0.id == snippet.id }) else { return }
-        snippets[index] = normalized
-        persist()
+        var updated = snippets
+        updated[index] = normalized
+        try persist(updated)
+        snippets = updated
     }
 
-    public func remove(id: UUID) {
-        snippets.removeAll { $0.id == id }
-        persist()
+    public func remove(id: UUID) throws {
+        let updated = snippets.filter { $0.id != id }
+        guard updated.count != snippets.count else { return }
+        try persist(updated)
+        snippets = updated
     }
 
     public func validate(_ snippet: Snippet, editing: UUID?) throws {
+        try Self.validate(snippet, existing: snippets, editing: editing)
+    }
+
+    static func validate(_ snippet: Snippet, existing: [Snippet], editing: UUID?) throws {
         let keyword = snippet.keyword.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !keyword.isEmpty else { throw SnippetValidationError.emptyKeyword }
         guard !keyword.contains(where: \.isWhitespace) else {
@@ -90,7 +102,8 @@ public final class SnippetStore {
         if Self.reservedKeywords.contains(keyword.lowercased()) {
             throw SnippetValidationError.reservedKeyword(keyword)
         }
-        if let other = self.snippet(keyword: keyword), other.id != editing {
+        if let other = existing.first(where: { $0.keyword.lowercased() == keyword.lowercased() }),
+           other.id != editing {
             throw SnippetValidationError.duplicateKeyword(other.keyword)
         }
         guard !snippet.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -101,15 +114,36 @@ public final class SnippetStore {
         }
     }
 
-    private func persist() {
-        do {
-            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(),
-                                                    withIntermediateDirectories: true)
-            let data = try JSONEncoder().encode(snippets)
-            try data.write(to: fileURL, options: .atomic)
-        } catch {
-            NSLog("MiscKit 文本片段保存失败: %@", error.localizedDescription)
+    /// 同 ID 或同关键词都保留本机；非法内容在任何写盘前抛出。
+    public func merge(_ incoming: [Snippet]) throws -> UserContentMergeResult {
+        var updated = snippets
+        var added = 0
+        var skipped = 0
+        for raw in incoming {
+            guard !updated.contains(where: { $0.id == raw.id }) else {
+                skipped += 1
+                continue
+            }
+            let normalized = Self.normalized(raw)
+            do {
+                try Self.validate(normalized, existing: updated, editing: nil)
+            } catch SnippetValidationError.duplicateKeyword(_) {
+                skipped += 1
+                continue
+            }
+            updated.append(normalized)
+            added += 1
         }
+        if added > 0 { try persist(updated) }
+        snippets = updated
+        return UserContentMergeResult(added: added, skipped: skipped)
+    }
+
+    private func persist(_ updated: [Snippet]) throws {
+        try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(),
+                                                withIntermediateDirectories: true)
+        let data = try JSONEncoder().encode(updated)
+        try data.write(to: fileURL, options: .atomic)
     }
 
     private static func load(from url: URL) -> [Snippet] {

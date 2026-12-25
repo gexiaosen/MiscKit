@@ -111,7 +111,7 @@ struct SnippetTests {
 
         let second = SnippetStore(fileURL: file)
         #expect(second.snippets == first.snippets)
-        second.remove(id: original.id)
+        try second.remove(id: original.id)
         #expect(SnippetStore(fileURL: file).snippets.isEmpty)
 
         let bad = tempFile()
@@ -121,6 +121,24 @@ struct SnippetTests {
         #expect(SnippetStore(fileURL: bad).snippets.isEmpty)
         let backup = bad.deletingPathExtension().appendingPathExtension("broken.json")
         #expect(try String(contentsOf: backup, encoding: .utf8) == "oops")
+    }
+
+    @Test("写盘失败会抛出，新增、编辑、删除都不改内存")
+    @MainActor
+    func writeFailureDoesNotMutateState() throws {
+        let file = tempFile()
+        let store = SnippetStore(fileURL: file)
+        let original = snippet()
+        try store.add(original)
+        try FileManager.default.removeItem(at: file)
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)
+
+        var renamed = original
+        renamed.title = "不应生效"
+        #expect(throws: (any Error).self) { try store.add(snippet(keyword: "new")) }
+        #expect(throws: (any Error).self) { try store.update(renamed) }
+        #expect(throws: (any Error).self) { try store.remove(id: original.id) }
+        #expect(store.snippets == [original])
     }
 
     @Test("搜索：关键词/名称前缀排在内容命中前")
@@ -152,16 +170,40 @@ struct SnippetTests {
         let hit = try #require(tool.triggers[1].match(MatchInput(text: "SIG")))
         let matched = tool.results(for: MatchInput(text: "SIG"), hit: hit)
         #expect(matched.count == 1)
-        if case .copyAndDismiss(let text) = matched[0].action {
+        if case .copySnippet(let template) = matched[0].action {
             #expect(matched[0].action.dismissesPanel)
-            #expect(text.hasPrefix("—— "))
-            #expect(!text.contains("{date}"))
+            #expect(template == "—— {date}", "结果行携带原始模板，执行时才展开")
         } else {
-            Issue.record("应复制展开后的文本")
+            Issue.record("应携带待执行的文本片段")
         }
 
         let miss = try #require(tool.triggers[1].match(MatchInput(text: "unknown")))
         #expect(tool.results(for: MatchInput(text: "unknown"), hit: miss).isEmpty)
+    }
+
+    @Test("搜索结果不展开剪贴板，真正复制时才读取一次")
+    @MainActor
+    func clipboardIsDeferredUntilExecution() throws {
+        let store = SnippetStore(fileURL: tempFile())
+        try store.add(snippet(content: "clip={clipboard} id={uuid}"))
+        let tool = SnippetTool(store: store)
+        let hit = try #require(tool.triggers[1].match(MatchInput(text: "sig")))
+        let row = try #require(tool.results(for: MatchInput(text: "sig"), hit: hit).first)
+
+        #expect(row.subtitle.contains(L10n.Snippet.clipboardDeferred))
+        #expect(!row.subtitle.contains("{clipboard}"))
+        guard case .copySnippet(let template) = row.action else {
+            Issue.record("文本片段应使用延迟展开动作")
+            return
+        }
+
+        var reads = 0
+        let expanded = SnippetExpander.expand(template, clipboard: {
+            reads += 1
+            return "私密内容"
+        }, uuid: { "UUID-1" })
+        #expect(reads == 1)
+        #expect(expanded == "clip=私密内容 id=UUID-1")
     }
 
     @Test("FeatureCatalog：每个内建工具都归入且只归入一个分组")

@@ -35,23 +35,23 @@ public struct SnippetTool: Tool {
 
         if Self.browseQueries.contains(raw.lowercased()) {
             return store.browse().enumerated().map { offset, snippet in
-                let expanded = SnippetExpander.expand(snippet.content)
-                return row(snippet, expanded: expanded, score: 95 - offset / 4, highlight: "")
+                row(snippet, score: 95 - offset / 4, highlight: "")
             }
         }
 
         guard let snippet = store.snippet(keyword: raw) else { return [] }
-        let expanded = SnippetExpander.expand(snippet.content)
-        return [row(snippet, expanded: expanded, score: 97, highlight: raw)]
+        return [row(snippet, score: 97, highlight: raw)]
     }
 
-    private func row(_ snippet: Snippet, expanded: String, score: Int, highlight: String) -> ToolResult {
-        ToolResult(toolID: id,
+    private func row(_ snippet: Snippet, score: Int, highlight: String) -> ToolResult {
+        let preview = SnippetExpander.preview(
+            snippet.content, clipboardPlaceholder: L10n.Snippet.clipboardDeferred)
+        return ToolResult(toolID: id,
                    title: snippet.title,
-                   subtitle: Self.preview(expanded),
+                   subtitle: Self.preview(preview),
                    symbol: symbol,
                    score: score,
-                   action: .copyAndDismiss(expanded),
+                   action: .copySnippet(snippet.content),
                    source: title,
                    highlight: snippet.title.localizedCaseInsensitiveContains(highlight) ? highlight : "",
                    sortPriority: 3,

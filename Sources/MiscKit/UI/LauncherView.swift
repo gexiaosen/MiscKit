@@ -29,12 +29,8 @@ struct LauncherView: View {
     @State private var a11y = AccessibilityPreferences.shared
     @Environment(\.colorScheme) private var colorScheme
 
-    private enum PinnedWorkspace: Equatable {
-        case file, hosts, reminder, otp, calc, color, json, memo
-    }
-
     /// 点了功能入口行后钉在对应工作区，Esc 返回命令列表。
-    @State private var pinnedWorkspace: PinnedWorkspace?
+    @State private var pinnedWorkspace: WorkspaceRoute?
     /// 点了稿纸动作行后钉在计算工作区。↑↓ 与 ⌘D/⌘R 都要经它转给稿纸。
     @State private var calcModel = CalcModel()
     /// JSON 工作区的输入 / 模式 / 输出，跨面板重绘保留。
@@ -102,7 +98,7 @@ struct LauncherView: View {
     private var isFileMode: Bool {
         let allowFiles = pinnedWorkspace == nil || pinnedWorkspace == .file
         return isExpanded && allowFiles
-            && on(Self.filesToolID)
+            && on(ToolID.files)
             && (pinnedWorkspace == .file || fileModel.isFileQuery(query))
     }
 
@@ -115,12 +111,14 @@ struct LauncherView: View {
     var body: some View {
         @Bindable var model = model
         let _ = settings.language
+        // 同一轮渲染只聚合一次，内容形态、列表、行高、日志共用同一份快照。
+        let currentResults = results
 
         ZStack(alignment: .top) {
             VStack(alignment: .leading, spacing: isExpanded ? Layout.Metric.panelGap : 0) {
                 searchField($model.query)
                 if isExpanded {
-                    contentArea
+                    contentArea(rows: currentResults)
                 }
             }
             // 固定顶边、只长下沿：窗口先一次到位，可见形状在窗口内缓动展开。
@@ -158,16 +156,8 @@ struct LauncherView: View {
         .task(id: settings.disabledTools) {
             // 关掉正钉着的工作区要当场退出那一页：否则面板停在一张不该继续存在的页上，
             // Esc 阶梯也照旧模式退，用户看到的是「关了还能用」。
-            switch pinnedWorkspace {
-            case .hosts where !on(Self.hostsToolID): exitWorkspace()
-            case .reminder where !on(Self.reminderToolID): exitWorkspace()
-            case .otp where !on(Self.otpToolID): exitWorkspace()
-            case .calc where !on(Self.calcToolID): exitWorkspace()
-            case .color where !on(Self.colorToolID): exitWorkspace()
-            case .json where !on(Self.jsonToolID): exitWorkspace()
-            case .memo where !on(Self.memoToolID): exitWorkspace()
-            case .file where !on(Self.filesToolID): exitWorkspace()
-            default: break
+            if let pinnedWorkspace, !on(pinnedWorkspace.toolID) {
+                exitWorkspace()
             }
         }
         .onExitCommand {
@@ -188,16 +178,7 @@ struct LauncherView: View {
                 fileModel.clearMultiSelection()
                 rung = "multi"
             } else if let pinnedWorkspace {
-                switch pinnedWorkspace {
-                case .hosts: rung = "hosts"
-                case .reminder: rung = "reminder"
-                case .otp: rung = "otp"
-                case .calc: rung = "calc"
-                case .color: rung = "color"
-                case .json: rung = "json"
-                case .memo: rung = "memo"
-                case .file: rung = "file"
-                }
+                rung = pinnedWorkspace.rawValue
                 exitWorkspace()
             } else if !model.query.isEmpty {
                 // 只剩输入框还带着字：Esc 先把字清掉回初始态，面板不关。
@@ -222,7 +203,7 @@ struct LauncherView: View {
             syncFileMode(model.query)
         }
         .onAppear {
-            panel?.setContentHeight(measuredHeight)
+            panel?.setContentHeight(measuredHeight(rows: currentResults))
             searchFocused = true
             commandHeld = NSEvent.modifierFlags.contains(.command)
             openDebugPaneIfNeeded()
@@ -232,10 +213,10 @@ struct LauncherView: View {
         .environment(\.appLanguage, settings.language)
         .environment(\.locale, settings.language.locale)
         // 同一轮输入会连着改几次高度；等 40ms 合并，窗口只拉伸一次。
-        .task(id: measuredHeight) {
+        .task(id: measuredHeight(rows: currentResults)) {
             try? await Task.sleep(for: .milliseconds(40))
             guard !Task.isCancelled else { return }
-            panel?.setContentHeight(measuredHeight)
+            panel?.setContentHeight(measuredHeight(rows: currentResults))
         }
         .background(arrowNavigation)
         .alert(L10n.Common.actionFailed, isPresented: Binding(
@@ -311,15 +292,19 @@ struct LauncherView: View {
     }
 
     /// 绑定为空不等于输入栏无内容：输入法组合拼音阶段仅存在于字段编辑器中，需结合 fieldEditor 判定以避免提示词与拼音重叠。
+    @ViewBuilder
     private var hintLayer: some View {
-        TimelineView(.periodic(from: .now, by: 0.1)) { _ in
-            if fieldEditor?.string.isEmpty ?? true {
-                Text(settings.placeholderText)
-                    .padding(.leading, Layout.Metric.barTextInset)
-                    .padding(.trailing, Layout.Metric.barTextInset)
-                    .foregroundStyle(Theme.searchHint)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+        // 组合输入法期间需要低频读取 field editor，但隐藏面板绝不能继续 10Hz 空转。
+        if model.isVisible {
+            TimelineView(.periodic(from: .now, by: 0.1)) { _ in
+                if fieldEditor?.string.isEmpty ?? true {
+                    Text(settings.placeholderText)
+                        .padding(.leading, Layout.Metric.barTextInset)
+                        .padding(.trailing, Layout.Metric.barTextInset)
+                        .foregroundStyle(Theme.searchHint)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
             }
         }
     }
@@ -331,7 +316,7 @@ struct LauncherView: View {
         case results, empty, hosts, reminder, otp, calc, color, json, memo, files
     }
 
-    private var contentMode: ContentMode {
+    private func contentMode(rows: [ToolResult]) -> ContentMode {
         if isHostsMode { return .hosts }
         if isReminderMode { return .reminder }
         if isOTPMode { return .otp }
@@ -340,7 +325,7 @@ struct LauncherView: View {
         if isJSONMode { return .json }
         if isMemoMode { return .memo }
         if isFileMode { return .files }
-        return results.isEmpty ? .empty : .results
+        return rows.isEmpty ? .empty : .results
     }
 
     private var workspaceAnimation: Animation? {
@@ -349,29 +334,30 @@ struct LauncherView: View {
     }
 
     @ViewBuilder
-    private var contentArea: some View {
-        contentBody
+    private func contentArea(rows: [ToolResult]) -> some View {
+        let mode = contentMode(rows: rows)
+        contentBody(rows: rows)
             // 面包屑：换内容形态时留一条状态快照（频率低，只在真正换页时触发）
-            .task(id: contentMode) {
+            .task(id: mode) {
                 Breadcrumbs.event("panel.mode", [
-                    "mode": String(describing: contentMode),
+                    "mode": String(describing: mode),
                     "queryLen": String(query.count),
-                    "results": String(results.count),
+                    "results": String(rows.count),
                     "selection": String(selection),
                     "visible": model.isVisible ? "1" : "0",
                     "reveal": String(format: "%.0f", model.revealHeight),
                 ])
             }
             // 换工作区时新旧内容短暂共存：新内容淡入并上移 4pt，旧内容淡出
-            .id(contentMode)
+            .id(mode)
             .transition(.asymmetric(
                 insertion: .opacity.combined(with: .offset(y: Layout.Spacing.xs)),
                 removal: .opacity))
-            .animation(workspaceAnimation, value: contentMode)
+            .animation(workspaceAnimation, value: mode)
     }
 
     @ViewBuilder
-    private var contentBody: some View {
+    private func contentBody(rows: [ToolResult]) -> some View {
         if isHostsMode {
             HostsPane(store: HostsStore.shared, model: hostsModel)
         } else if isReminderMode {
@@ -390,7 +376,7 @@ struct LauncherView: View {
             FileSearchPane(model: fileModel,
                            panelWidth: model.panelWidth,
                            onAction: { action in execute(action) })
-        } else if results.isEmpty {
+        } else if rows.isEmpty {
             Text(L10n.Launcher.noMatch)
                 .font(Type.label)
                 .foregroundStyle(Theme.textBody)
@@ -404,7 +390,7 @@ struct LauncherView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: Layout.Metric.rowSpacing) {
-                        ForEach(Array(results.enumerated()), id: \.element.key) { index, result in
+                        ForEach(Array(rows.enumerated()), id: \.element.key) { index, result in
                             ResultRow(result: result, isSelected: index == selection, index: index) {
                                 selection = index
                                 perform(result)
@@ -431,11 +417,11 @@ struct LauncherView: View {
                             }
                     })
                 }
-                .frame(height: rowAreaHeight, alignment: .top)
+                .frame(height: rowAreaHeight(rows: rows), alignment: .top)
                 .scrollIndicators(.hidden)
                 .onChange(of: selection) { _, target in
-                    guard results.indices.contains(target) else { return }
-                    proxy.scrollTo(results[target].key)
+                    guard rows.indices.contains(target) else { return }
+                    proxy.scrollTo(rows[target].key)
                 }
             }
         }
@@ -581,7 +567,7 @@ struct LauncherView: View {
         }
         // 「文件」关掉后连查询都不该再发：界面看不见它，索引却在每次击键后跑一遍，
         // 那既不是"关掉了"，也白占 130ms 防抖后的那次搜索。
-        guard on(Self.filesToolID) else {
+        guard on(ToolID.files) else {
             fileModel.deactivate()
             return
         }
@@ -598,7 +584,7 @@ struct LauncherView: View {
         }
     }
 
-    private func enterWorkspace(_ target: PinnedWorkspace) {
+    private func enterWorkspace(_ target: WorkspaceRoute) {
         debugTrace("enter \(target)")
         pinnedWorkspace = target
         selection = 0
@@ -685,8 +671,8 @@ struct LauncherView: View {
 
     // MARK: 高度与动作
 
-    private var rowAreaHeight: CGFloat {
-        guard !results.isEmpty else {
+    private func rowAreaHeight(rows: [ToolResult]) -> CGFloat {
+        guard !rows.isEmpty else {
             return Layout.Metric.rowHeightCompact + Layout.Metric.listBottomInset
         }
         // 一条规则管所有列表：最多 8 行高，内容短就贴着内容长，不按结果类型开特例。
@@ -697,7 +683,7 @@ struct LauncherView: View {
 
     /// 输入框恒为 barHeight；展开只是往下长，不改输入框本身。
     /// 列表内容自带 8pt 底边，面板不再额外加下半段间距，选中态才能和四角同心。
-    private var measuredHeight: CGFloat {
+    private func measuredHeight(rows: [ToolResult]) -> CGFloat {
         guard isExpanded else { return Layout.Metric.barHeight }
         if isHostsMode {
             return Layout.Metric.barHeight + Layout.Metric.panelGap + HostsPane.contentHeight
@@ -720,7 +706,7 @@ struct LauncherView: View {
         if isMemoMode {
             return Layout.Metric.barHeight + Layout.Metric.panelGap + MemoPane.contentHeight
         }
-        let content = isFileMode ? fileModel.contentHeight(panelWidth: model.panelWidth) : rowAreaHeight
+        let content = isFileMode ? fileModel.contentHeight(panelWidth: model.panelWidth) : rowAreaHeight(rows: rows)
         return Layout.Metric.barHeight + Layout.Metric.panelGap + content
     }
 
@@ -774,54 +760,20 @@ struct LauncherView: View {
         if case .openTool(let target) = result.action {
             // 面板有 120 秒的状态窗口：功能在设置里被关掉之后，旧的那一行还可能留在屏上。
             guard on(target) else { return }
-            if result.toolID == Self.filesToolID {
-                enterWorkspace(.file)
-                return
-            }
-            if result.toolID == Self.hostsToolID {
-                enterWorkspace(.hosts)
-                return
-            }
-            if result.toolID == Self.reminderToolID {
-                enterWorkspace(.reminder)
-                return
-            }
-            if result.toolID == Self.otpToolID {
-                enterWorkspace(.otp)
-                return
-            }
-            if result.toolID == Self.calcToolID {
-                enterWorkspace(.calc)
-                return
-            }
-            if result.toolID == Self.colorToolID {
-                enterWorkspace(.color)
-                return
-            }
-            if result.toolID == Self.jsonToolID {
-                enterWorkspace(.json)
-                return
-            }
-            if result.toolID == Self.memoToolID {
-                enterWorkspace(.memo)
+            if let route = WorkspaceRoute(toolID: target) {
+                enterWorkspace(route)
                 return
             }
         }
         execute(result.action)
     }
 
-    private static let filesToolID = ToolID.files
-    private static let hostsToolID = ToolID.hosts
-    private static let reminderToolID = ToolID.reminder
-    private static let otpToolID = ToolID.otp
-    private static let calcToolID = ToolID.calc
-    private static let colorToolID = ToolID.color
-    private static let jsonToolID = ToolID.json
-    private static let memoToolID = ToolID.memo
-
     private func execute(_ action: ToolAction) {
         let dismisses = action.dismissesPanel
-        let showsCopiedHUD = if case .copyAndDismiss = action { true } else { false }
+        let showsCopiedHUD = switch action {
+        case .copyAndDismiss, .copySnippet: true
+        default: false
+        }
         // 先收面板再执行：拉起/打开这类动作现在要盯 1 秒确认目标没秒退，让它挡在收起
         // 动画前面就变成"回车后窗口赖着不走、输入框先灰掉"。失败时再把面板叫回来说话。
         if dismisses { panel?.hide() }

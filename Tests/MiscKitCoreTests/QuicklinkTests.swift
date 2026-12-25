@@ -144,7 +144,7 @@ struct QuicklinkTests {
         let second = QuicklinkStore(fileURL: file)
         #expect(second.links == first.links)
 
-        second.remove(id: try #require(second.links.first?.id))
+        try second.remove(id: try #require(second.links.first?.id))
         let third = QuicklinkStore(fileURL: file)
         #expect(third.links.map(\.keyword) == ["mdn"])
     }
@@ -163,6 +163,24 @@ struct QuicklinkTests {
         let backup = file.deletingPathExtension().appendingPathExtension("broken.json")
         #expect(FileManager.default.fileExists(atPath: backup.path))
         #expect(try String(contentsOf: backup, encoding: .utf8) == "not json at all")
+    }
+
+    @Test("写盘失败会抛出，新增、编辑、删除都不改内存")
+    @MainActor
+    func writeFailureDoesNotMutateState() throws {
+        let file = tempFile()
+        let store = QuicklinkStore(fileURL: file)
+        let original = link()
+        try store.add(original)
+        try FileManager.default.removeItem(at: file)
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)
+
+        var renamed = original
+        renamed.title = "不应生效"
+        #expect(throws: (any Error).self) { try store.add(link(keyword: "new")) }
+        #expect(throws: (any Error).self) { try store.update(renamed) }
+        #expect(throws: (any Error).self) { try store.remove(id: original.id) }
+        #expect(store.links == [original])
     }
 
     // MARK: 查找

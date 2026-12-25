@@ -17,7 +17,7 @@ A native macOS launcher and all-in-one glass-panel utility suite built with Swif
 ### Compatibility
 
 - **Architecture**: **Apple Silicon (`arm64`) and Intel (`x86_64`)** — shipped as two separate builds, no universal binary.
-- **macOS Version**: Compatible with **macOS 14.0+**, developed and verified on **macOS 27.2+**. Liquid Glass is used on macOS 26+; macOS 14/15 fall back to system materials.
+- **macOS Version**: Compatible with **macOS 14.0+**, developed on **macOS 27**. Liquid Glass is used on macOS 26+; macOS 14/15 fall back to system materials. Current release coverage must be recorded in the [release acceptance checklist](docs/release-acceptance.md); compilation alone is not an Intel or older-macOS runtime pass.
 - **Intel Note**: Intel builds cover **macOS 14–26** (macOS 27 no longer supports Intel Macs).
 
 ### Download, First Launch & Auto-Update
@@ -43,10 +43,11 @@ All tools live inside a single translucent launcher panel (`⌥Space` / `⌥Z` o
 - **Meeting Codes**: Recognizes meeting codes and invite links from typed text or recent clipboard.
 - **OTP Authenticator**: TOTP/HOTP, Steam Guard and Battle.net codes with Keychain-backed secret storage, QR/screenshot/screen-selection/migration import, imports from Aegis, 2FAS (plain and encrypted), Bitwarden, Authenticator (plain and v3 encrypted) and password-manager CSV, optional local letter badges, authenticated setup-key/QR view, time-drift calibration, key-age reminders, a 30-day recently-deleted bin, clipboard auto-clear at the code's period end, plus encrypted local snapshots, a one-click last-good restore, and password-protected portable backups.
 - **Scratchpad Calculator (`Calc`)**: Multi-sheet live math, variables, constants, units, and percentage expressions (`calc` / `=`).
+- **Memos & Text Snippets**: Searchable plain-text notes and keyword snippets; `{clipboard}` is read only when that snippet is actually copied, never during search or preview.
 - **Health Reminders**: Configurable water & stand intervals, active hours, weekday/weekend rules, full-screen / gentle overlays, and menu bar countdowns.
 - **Hosts Manager**: Multi-section Base + Overlay `/etc/hosts` editing, drag-and-drop overlay ordering, line-level toggles, validation, diff preview, automatic backups, and atomic privileged apply.
 - **System Actions & Settings Panes**: Lock screen, sleep, display sleep, volume presets, media playback, trash, and deep-links into macOS System Settings panes.
-- **Quicklinks & Dictionary**: Custom URL templates (`%s` / `{query}`) and built-in macOS Dictionary lookup (`dict`).
+- **Quicklinks & Dictionary**: Custom URL templates (`{q}`) and built-in macOS Dictionary lookup (`dict`).
 
 ### Language Switching
 
@@ -77,8 +78,9 @@ swift test  --arch arm64 --scratch-path "$HOME/.cache/misckit-build"
 ### Data Storage
 
 - **Preferences, Scratchpad Sheets, Aliases, File Scopes & Recents**: `UserDefaults`.
-- **File Index, App Snapshot, Settings Pane Cache, Quicklinks, Hosts State & Backups**: `~/Library/Application Support/MiscKit/` for Release, `~/Library/Application Support/MiscKit-Dev/` for Debug. These are separate indexes; uninstalling the Dev app must never delete the Release directory.
+- **File Index, App Snapshot, Settings Pane Cache, Memos, Text Snippets, Quicklinks, Hosts State & Backups**: `~/Library/Application Support/MiscKit/` for Release, `~/Library/Application Support/MiscKit-Dev/` for Debug. These are separate indexes and content stores; uninstalling the Dev app must never delete the Release directory.
 - **OTP Secrets**: Stored strictly in the macOS Keychain; plaintext JSON metadata stores only account identifiers and display labels (no secrets).
+- **User Content Backups**: **Settings → General → Data Backup** exports memos, snippets, quicklinks and scratchpad sheets to a user-selected, versioned plaintext JSON file (64 MiB limit). Restore validates the whole file, previews additions, then merges only new IDs/keywords; conflicts keep local content and retries do not duplicate imported items. OTP secrets, Hosts, settings and indexes are excluded.
 - **OTP Backups**: Local snapshots are AES-256-GCM encrypted under a random 32-byte key kept in Keychain, written to `~/Library/Application Support/MiscKit/OTP/Backups/otp-snapshot.mkbak` atomically with `0600`/`0700` permissions and one `last-good` copy. Portable exports use Argon2id (`t=3`, `m=64 MiB`, `p=1`) plus AES-256-GCM, and require Touch ID / device password before export or restore. The payload contains OTP metadata, all secrets, notes, drift offset and trash; it does not contain hotkeys, Hosts, file indexes, or UI settings.
 
 ### Security Model & Privacy
@@ -106,11 +108,12 @@ swift test  --arch arm64 --scratch-path "$HOME/.cache/misckit-build"
 
 ### Releasing (maintainers)
 
-1. Bump `CFBundleShortVersionString` and `CFBundleVersion` (numeric, strictly increasing) in `Resources/Info.plist`.
-2. Add a `## [X.Y.Z]` section at the top of `CHANGELOG.md` describing what changed since the previous release. This section becomes the GitHub Release notes verbatim — the first release documents every feature, later ones only the delta.
-3. Commit, then `git tag vX.Y.Z && git push --tags`.
+1. Complete `make scan`, the full `make test`, a local dev build, and the applicable [release acceptance checklist](docs/release-acceptance.md). Do not tag from an unverified working tree.
+2. Bump `CFBundleShortVersionString` and `CFBundleVersion` (numeric, strictly increasing) in `Resources/Info.plist`.
+3. Add a `## [X.Y.Z]` section at the top of `CHANGELOG.md` describing what changed since the previous release. This section becomes the GitHub Release notes verbatim — the first release documents every feature, later ones only the delta.
+4. Commit, then `git tag vX.Y.Z && git push --tags`.
 
-CI then runs the secret scan, tests, packages the `.dmg` (ad-hoc signed), signs it with the EdDSA key stored in repo secrets, creates the GitHub Release and uploads `appcast.xml` — existing installs pick it up on their next daily check.
+CI runs the secret scan, tests, packages separate dual-architecture DMGs, verifies the Sparkle EdDSA key pair, creates the GitHub Release and uploads `appcast.xml`. When the Apple signing certificate secrets are configured, both architectures must carry that stable identity; otherwise CI explicitly falls back to ad-hoc signing and warns that folder/Keychain grants may be requested again. Neither path is Apple-notarized.
 
 ### License
 
@@ -125,7 +128,7 @@ Licensed under the **GNU General Public License v3.0 (GPL-3.0)**. See [LICENSE](
 ### 系统与硬件兼容性
 
 - **芯片架构**：**同时支持 Apple Silicon（`arm64`）与 Intel（`x86_64`）**，分两个安装包发布，不做 universal 单包。
-- **系统版本**：**兼容 macOS 14.0+**，在 **macOS 27.2+ 环境下开发并完整验证**。macOS 26 及以上使用 Liquid Glass；14/15 回退为系统材质面板。
+- **系统版本**：**兼容 macOS 14.0+**，在 **macOS 27** 环境开发。macOS 26 及以上使用 Liquid Glass；14/15 回退为系统材质面板。每次发布的实际覆盖以[发布验收清单](docs/release-acceptance.md)为准，编译通过不等于 Intel 或旧系统实跑通过。
 - **Intel 说明**：Intel 版适用于 **macOS 14–26**（macOS 27 起苹果不再支持 Intel 机型）。
 
 ### 下载、首次打开与自动更新
@@ -149,8 +152,9 @@ xattr -cr /Applications/MiscKit.app
 - **应用直达**：支持英文、中文、拼音与自定义别名搜索，支持退出、强制退出、重启、在访达显示、终端打开等行内动作。
 - **文件搜索**：结合 Spotlight 与本地索引快速检索文件与目录，支持范围过滤、预览与移至废纸篓。
 - **会议号识别**：自动识别文本或剪贴板中的会议号与入会链接。
-- **OTP 验证码**：基于系统钥匙串安全保存 TOTP/HOTP、Steam Guard 与 Battle.net 密钥，支持二维码截图、屏幕选码、迁移包，以及 Aegis、2FAS（明文/加密）、Bitwarden、Authenticator（明文/v3 加密）和密码管理器 CSV 的导入；可选本地彩色字母标，支持验证身份后查看设置密钥/二维码、时间校准、换钥提醒、30 天回收站，复制后按验证码周期自动清理剪贴板；另含本地加密快照、一键恢复上一份快照与口令加密的可拷走备份。
+- **OTP 验证码**：基于系统钥匙串安全保存 TOTP/HOTP、Steam Guard 与 Battle.net 密钥，支持二维码截图、屏幕选码、迁移包，以及 Aegis、2FAS（明文/加密）、Bitwarden、Authenticator（明文/v3 加密）和密码管理器 CSV 的导入；支持验证身份后查看设置密钥/二维码、时间校准、30 天回收站，复制后按验证码周期自动清理剪贴板；另含本地加密快照、一键恢复上一份快照与口令加密的可拷走备份。
 - **稿纸计算（Calc）**：多页实时表达式、变量、常量与单位换算。
+- **备忘与文本片段**：支持搜索的纯文本备忘与关键词片段；只有真正复制含 `{clipboard}` 的片段时才读取剪贴板，搜索和预览不读。
 - **健康提醒**：喝水与站立定时提醒、时段窗口与周末跳过、免打扰黑名单、全屏覆盖提醒与菜单栏倒计时。
 - **Hosts 分段管理**：基座 + 多叠加段启用与拖拽排序、逐行临时禁用、语法与跨段冲突校验、生效预览、Diff 对比、自动备份与原子化管理员写入。
 - **系统动作与系统设置面板直达**：锁屏、睡眠、关闭显示器、音量控制、媒体播放及 System Settings 子面板直达。
@@ -180,8 +184,9 @@ make install                    # 打包 Release → 干净退出旧实例 → �
 ### 数据存储
 
 - **偏好设置、稿纸内容、应用别名、文件范围与最近打开**：`UserDefaults`。
-- **文件索引、应用快照、设置面板缓存、网址别名与 Hosts 备份**：正式版在 `~/Library/Application Support/MiscKit/`，开发版在 `~/Library/Application Support/MiscKit-Dev/`。两边索引完全独立；卸载开发版时绝对不要删除正式版的 `MiscKit` 目录。
+- **文件索引、应用快照、设置面板缓存、备忘、文本片段、网址别名与 Hosts 备份**：正式版在 `~/Library/Application Support/MiscKit/`，开发版在 `~/Library/Application Support/MiscKit-Dev/`。两边索引与内容完全独立；卸载开发版时绝对不要删除正式版的 `MiscKit` 目录。
 - **OTP 密钥**：仅存于 macOS 系统钥匙串；本地明文 JSON 元数据只保存条目名、备注与顺序，不含密钥。
+- **普通用户内容备份**：在「设置 → 通用 → 数据备份」导出备忘、片段、网址别名和稿纸，使用用户自选路径的版本化明文 JSON（上限 64 MiB）。恢复先校验整个文件并预览新增数量，再按 ID／关键词合并；冲突保留本机，重复恢复不会重复导入。不包含 OTP 密钥、Hosts、设置或索引。
 - **OTP 备份**：本地快照使用 Keychain 里的随机 32 字节密钥做 AES-256-GCM 加密，写到 `~/Library/Application Support/MiscKit/OTP/Backups/otp-snapshot.mkbak`，同目录临时文件 + fsync + rename 原子写入，权限 `0600`/`0700`，并保留一份 `last-good`。可拷走的导出文件使用 Argon2id（`t=3`、`m=64 MiB`、`p=1`）加 AES-256-GCM，导出/恢复前要求 Touch ID 或设备密码。备份正文含 OTP 元数据、全部密钥、备注、时间偏移与回收站；不含热键、Hosts、文件索引或界面设置。
 
 ### 安全机制与隐私
@@ -209,11 +214,12 @@ make install                    # 打包 Release → 干净退出旧实例 → �
 
 ### 发布流程（维护者）
 
-1. 同步递增 `Resources/Info.plist` 中的 `CFBundleShortVersionString` 与 `CFBundleVersion`（纯数字，严格递增）。
-2. 在 `CHANGELOG.md` 顶部追加 `## [X.Y.Z]` 段落，写本次相对上一版的变化；该段落会原样成为 GitHub Release 的更新说明。首个版本写全功能，后续版本只写增量。
-3. 提交后 `git tag vX.Y.Z && git push --tags`。
+1. 先完成 `make scan`、全量 `make test`、本机 dev 构建和适用的[发布验收清单](docs/release-acceptance.md)；未经验证的工作树不得直接打 tag。
+2. 同步递增 `Resources/Info.plist` 中的 `CFBundleShortVersionString` 与 `CFBundleVersion`（纯数字，严格递增）。
+3. 在 `CHANGELOG.md` 顶部追加 `## [X.Y.Z]` 段落，写本次相对上一版的变化；该段落会原样成为 GitHub Release 的更新说明。首个版本写全功能，后续版本只写增量。
+4. 提交后 `git tag vX.Y.Z && git push --tags`。
 
-CI 会依次执行密钥扫描、测试、打 dmg（ad-hoc 签名）、用仓库 Secrets 里的 EdDSA 私钥签名、创建 GitHub Release 并上传 `appcast.xml`；存量用户在下一轮每日检查时自动发现新版本。
+CI 会依次执行密钥扫描、测试、分别构建并验证双架构 DMG、校验 Sparkle EdDSA 密钥对、创建 GitHub Release 并上传 `appcast.xml`。配置 Apple 签名证书 Secrets 时，两个架构都必须使用稳定证书身份；未配置时明确回退 ad-hoc 并警告文件夹／钥匙串授权可能重新询问。两种路径都未做 Apple 公证。
 
 ### 开源许可
 

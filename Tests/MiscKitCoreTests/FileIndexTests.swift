@@ -42,6 +42,37 @@ struct FileIndexTests {
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     }
 
+    @Test("功能开关：关闭不启动、不写新事件，恢复后同一索引可继续服务")
+    @MainActor
+    func featureLifecycle() async throws {
+        let fixture = try makeFixture()
+        defer { fixture.cleanup() }
+        let index = FileIndex(
+            databaseURL: fixture.state.appendingPathComponent("lifecycle.sqlite3"),
+            overrideRoots: [fixture.root])
+
+        index.setEnabled(false)
+        #expect(index.phase == .disabled)
+        index.prepareForSearch()
+        #expect(index.phase == .disabled)
+
+        index.setEnabled(true)
+        #expect(await index.waitForReady(timeout: .seconds(5)))
+        #expect(index.lastError == nil)
+        let count = index.indexedCount
+
+        index.setEnabled(false)
+        #expect(index.phase == .disabled)
+        try write("while disabled", to: fixture.root.appendingPathComponent("disabled.txt"))
+        try await Task.sleep(for: .milliseconds(120))
+        #expect(index.indexedCount == count)
+
+        index.setEnabled(true)
+        #expect(await index.waitForReady(timeout: .seconds(5)))
+        index.setEnabled(false)
+        #expect(index.phase == .disabled)
+    }
+
     // MARK: 语法
 
     @Test("语法：空格 AND、-排除、短语、类型过滤与通配")

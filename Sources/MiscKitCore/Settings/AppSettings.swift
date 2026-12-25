@@ -130,21 +130,12 @@ public final class AppSettings {
     public var reminderFocusWindows: [MinuteWindow] {
         didSet { persist(reminderFocusWindows, key: .reminderFocusWindows) }
     }
-    /// OTP 换钥提醒阈值（天）。到点后账户进列表顶部的“待换钥”虚拟组。
-    public var otpKeyReminderDays: Int {
-        didSet { defaults.set(otpKeyReminderDays, forKey: .otpKeyReminderDays) }
-    }
     /// 本地自动加密快照。默认开启：日常无感，只在本机防误删/导入事故。
     /// 换机与灾备仍走手动口令导出，不把这份快照当成可带走的备份。
     public var otpBackupEnabled: Bool {
         didSet { defaults.set(otpBackupEnabled, forKey: .otpBackupEnabled) }
     }
 
-    /// OTP 列表左侧是否显示按服务名生成的彩色字母标。
-    /// 完全本地计算，不抓 favicon、不发网络请求；默认关闭，保持原来的符号方块。
-    public var otpSiteBadgesEnabled: Bool {
-        didSet { defaults.set(otpSiteBadgesEnabled, forKey: .otpSiteBadgesEnabled) }
-    }
     public private(set) var loginItemError: String?
 
     public var launchAtLogin: Bool {
@@ -197,10 +188,9 @@ public final class AppSettings {
         self.reminderSuppressionBlacklist = store.decode([String].self, key: .reminderBlacklist)
             ?? Defaults.suppressionBlacklist
         self.reminderFocusWindows = store.decode([MinuteWindow].self, key: .reminderFocusWindows) ?? []
-        self.otpKeyReminderDays = store.object(forKey: .otpKeyReminderDays) as? Int
-            ?? OTPKeyReminder.defaultDays
+        store.removeObject(forKey: .otpKeyReminderDays)
         self.otpBackupEnabled = store.object(forKey: .otpBackupEnabled) as? Bool ?? true
-        self.otpSiteBadgesEnabled = store.object(forKey: .otpSiteBadgesEnabled) as? Bool ?? false
+        store.removeObject(forKey: .otpSiteBadgesEnabled)
         self.launchAtLogin = SMAppService.mainApp.status == .enabled
     }
 

@@ -26,32 +26,38 @@ public final class MemoStore {
         memos.first { $0.id == id }
     }
 
-    /// 空内容不建；返回新建的备忘。
+    /// 空内容不建；只有真实写盘成功才提交内存状态。
     @discardableResult
-    public func add(text: String, now: Date = Date()) -> Memo? {
+    public func add(text: String, now: Date = Date()) throws -> Memo? {
         let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleaned.isEmpty else { return nil }
         let memo = Memo(text: text, createdAt: now, updatedAt: now)
-        memos.insert(memo, at: 0)
-        persist()
+        var updated = memos
+        updated.insert(memo, at: 0)
+        try persist(updated)
+        memos = updated
         return memo
     }
 
     /// 内容为空或不存在返回 false（不删原内容，防手滑清空）；内容没变不写盘。
     @discardableResult
-    public func update(id: UUID, text: String, now: Date = Date()) -> Bool {
+    public func update(id: UUID, text: String, now: Date = Date()) throws -> Bool {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
         guard let index = memos.firstIndex(where: { $0.id == id }) else { return false }
         guard memos[index].text != text else { return true }
-        memos[index].text = text
-        memos[index].updatedAt = now
-        persist()
+        var updated = memos
+        updated[index].text = text
+        updated[index].updatedAt = now
+        try persist(updated)
+        memos = updated
         return true
     }
 
-    public func remove(id: UUID) {
-        memos.removeAll { $0.id == id }
-        persist()
+    public func remove(id: UUID) throws {
+        let updated = memos.filter { $0.id != id }
+        guard updated.count != memos.count else { return }
+        try persist(updated)
+        memos = updated
     }
 
     /// 标题/正文包含匹配；标题命中排在正文命中前，同分新更新的在前。
@@ -77,15 +83,33 @@ public final class MemoStore {
         return scored.map(\.memo)
     }
 
-    private func persist() {
-        do {
-            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(),
-                                                    withIntermediateDirectories: true)
-            let data = try JSONEncoder().encode(memos)
-            try data.write(to: fileURL, options: .atomic)
-        } catch {
-            NSLog("MiscKit 备忘保存失败: %@", error.localizedDescription)
+    /// 合并备份：相同 ID 保留本机；任何校验或写盘失败都不提交这次候选数组。
+    public func merge(_ incoming: [Memo]) throws -> UserContentMergeResult {
+        var updated = memos
+        var ids = Set(memos.map(\.id))
+        var added = 0
+        var skipped = 0
+        for memo in incoming {
+            guard !memo.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw UserContentBackupError.invalidContent("memos.text")
+            }
+            guard ids.insert(memo.id).inserted else {
+                skipped += 1
+                continue
+            }
+            updated.append(memo)
+            added += 1
         }
+        if added > 0 { try persist(updated) }
+        memos = updated
+        return UserContentMergeResult(added: added, skipped: skipped)
+    }
+
+    private func persist(_ updated: [Memo]) throws {
+        try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(),
+                                                withIntermediateDirectories: true)
+        let data = try JSONEncoder().encode(updated)
+        try data.write(to: fileURL, options: .atomic)
     }
 
     private static func load(from url: URL) -> [Memo] {

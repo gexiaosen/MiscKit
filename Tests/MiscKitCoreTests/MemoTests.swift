@@ -36,12 +36,12 @@ struct MemoTests {
     func crudAndPersistence() throws {
         let file = tempFile()
         let store = MemoStore(fileURL: file)
-        #expect(store.add(text: "   \n ") == nil)
-        let first = try #require(store.add(text: "第一条", now: date(10)))
-        let second = try #require(store.add(text: "第二条", now: date(20)))
+        #expect(try store.add(text: "   \n ") == nil)
+        let first = try #require(try store.add(text: "第一条", now: date(10)))
+        let second = try #require(try store.add(text: "第二条", now: date(20)))
         #expect(store.memos.map(\.id) == [second.id, first.id])
-        #expect(store.update(id: first.id, text: "第一条改", now: date(30)))
-        #expect(store.update(id: first.id, text: "   ") == false)
+        #expect(try store.update(id: first.id, text: "第一条改", now: date(30)))
+        #expect(try store.update(id: first.id, text: "   ") == false)
         #expect(store.memos.first(where: { $0.id == first.id })?.text == "第一条改")
         // 编辑不挪动列表位置
         #expect(store.memos.map(\.id) == [second.id, first.id])
@@ -49,7 +49,7 @@ struct MemoTests {
         let reopened = MemoStore(fileURL: file)
         #expect(reopened.memos.map(\.text) == ["第二条", "第一条改"])
 
-        reopened.remove(id: second.id)
+        try reopened.remove(id: second.id)
         #expect(MemoStore(fileURL: file).memos.map(\.id) == [first.id])
     }
 
@@ -57,8 +57,8 @@ struct MemoTests {
     @MainActor
     func unchangedUpdateIsNoop() throws {
         let store = MemoStore(fileURL: tempFile())
-        let memo = try #require(store.add(text: "abc", now: date(10)))
-        #expect(store.update(id: memo.id, text: "abc", now: date(99)))
+        let memo = try #require(try store.add(text: "abc", now: date(10)))
+        #expect(try store.update(id: memo.id, text: "abc", now: date(99)))
         #expect(store.memo(id: memo.id)?.updatedAt == date(10))
     }
 
@@ -75,12 +75,28 @@ struct MemoTests {
         #expect(try String(contentsOf: backup, encoding: .utf8) == "broken")
     }
 
+    @Test("写盘失败会抛出，新增、编辑、删除都不改内存")
+    @MainActor
+    func writeFailureDoesNotMutateState() throws {
+        let file = tempFile()
+        let store = MemoStore(fileURL: file)
+        let original = try #require(try store.add(text: "原文", now: date(1)))
+        try FileManager.default.removeItem(at: file)
+        // 目录占住目标文件路径：不依赖 chmod，在 root 或 CI 里也会稳定写失败。
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)
+
+        #expect(throws: (any Error).self) { try store.add(text: "新内容") }
+        #expect(throws: (any Error).self) { try store.update(id: original.id, text: "改坏") }
+        #expect(throws: (any Error).self) { try store.remove(id: original.id) }
+        #expect(store.memos.map(\.text) == ["原文"])
+    }
+
     @Test("搜索：标题命中优先，正文命中其次")
     @MainActor
     func searchRanking() throws {
         let store = MemoStore(fileURL: tempFile())
-        let bodyHit = try #require(store.add(text: "无关标题\n里面提到苹果", now: date(10)))
-        let titleHit = try #require(store.add(text: "苹果清单", now: date(20)))
+        let bodyHit = try #require(try store.add(text: "无关标题\n里面提到苹果", now: date(10)))
+        let titleHit = try #require(try store.add(text: "苹果清单", now: date(20)))
         #expect(store.search("苹果").map(\.id) == [titleHit.id, bodyHit.id])
         #expect(store.search("").count == 2)
     }
@@ -89,7 +105,7 @@ struct MemoTests {
     @MainActor
     func toolResults() throws {
         let store = MemoStore(fileURL: tempFile())
-        let memo = try #require(store.add(text: "买牛奶\n顺便买面包", now: date(10)))
+        let memo = try #require(try store.add(text: "买牛奶\n顺便买面包", now: date(10)))
         let tool = MemoTool(store: store)
 
         let bare = try #require(tool.triggers[0].match(MatchInput(text: "备忘")))

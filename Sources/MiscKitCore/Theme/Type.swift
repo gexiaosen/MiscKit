@@ -60,6 +60,11 @@ public enum Type {
         .system(size: pointSize(step), design: .monospaced)
     }
 
+    /// 文件占位图标随缩略图容器缩放；比例集中在这里，视图层不直接写字号公式。
+    public static func thumbnailIcon(canvasSize: CGFloat) -> Font {
+        .system(size: canvasSize * 0.44)
+    }
+
     public static var display: Font { semantic(.display) }
     public static var panel: Font { semantic(.panel) }
     public static var row: Font { semantic(.row) }

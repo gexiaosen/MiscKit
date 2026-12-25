@@ -8,9 +8,8 @@ import Testing
 @MainActor
 @Suite("字号令牌门禁")
 struct TypeGateTests {
-    /// 棘轮：上限就是现存的字面量数，只准变短 ——
-    /// 谁改到某个文件，就顺手把那个文件的剩余字面量换成 Type.*。
-    private let literalCeiling = 46
+    /// 视图层已经清零；唯一例外是 Type 自身的语义字阶、圆体、等宽和缩略图公式。
+    private let literalCeiling = 0
 
     private func sourcesRoot() -> URL {
         URL(fileURLWithPath: #filePath)          // Tests/MiscKitCoreTests/TypeGateTests.swift
@@ -24,8 +23,8 @@ struct TypeGateTests {
         return (e.compactMap { $0 as? URL }).filter { $0.pathExtension == "swift" }
     }
 
-    /// 2026-12-14：从 163 收到 46。剩下一律在 `HostsPane`（代码编辑器，等宽行高按 10.5 保留）。
-    @Test("视图层的 .system(size:) 字面量不得超过登记上限")
+    /// 视图层的 `.system(size:)` 已清零，新增也必须先进入 Type 令牌。
+    @Test("Type 之外不再出现 .system(size:) 字面量")
     func literalRatchet() {
         let offenders = swiftFiles().filter {
             $0.lastPathComponent != "Type.swift"
@@ -39,11 +38,10 @@ struct TypeGateTests {
                 "字号字面量从 \(literalCeiling) 涨到 \(total)：请用 Type.display/panel/row/body/label/meta/micro")
     }
 
-    /// 信息文字的下限：12pt。`HostsPane` 是等宽代码区，按编辑器尺寸例外；
-    /// 其余文件只允许 11（徽标）以上，9 / 10 / 10.5 一律不许再出现。
-    @Test("除 Hosts 代码区外，没有低于 11pt 的字面量")
-    func noSubElevenOutsideHosts() {
-        let allowedSmallFiles = ["HostsPane.swift", "Type.swift"]
+    /// 小字号也只能在 Type 的七档定义里出现，具体视图不得自行开口子。
+    @Test("Type 之外没有低于 11pt 的字面量")
+    func noSubElevenOutsideType() {
+        let allowedSmallFiles = ["Type.swift"]
         var offenders: [String] = []
         for url in swiftFiles() where !allowedSmallFiles.contains(url.lastPathComponent) {
             guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }

@@ -50,6 +50,11 @@ struct OTPPane: View {
     /// 所以搜索时禁止重排（与上移/下移同一道闸，只在这一个地方判）。
     private var canReorder: Bool { query.trimmingCharacters(in: .whitespaces).isEmpty }
 
+    private var manualEntryAnimation: Animation? {
+        let duration = a11y.motionDuration(Layout.Motion.resize, scale: settings.motionScale)
+        return duration > 0 ? .easeInOut(duration: duration) : nil
+    }
+
     var body: some View {
         let _ = appLanguage
         VStack(alignment: .leading, spacing: Layout.Spacing.s) {
@@ -76,9 +81,6 @@ struct OTPPane: View {
         }
         // 搜索词决定可见列表，也就决定 ↑↓ 该落在哪：同步给模型，界面是唯一来源
         .onChange(of: query) { _, value in model.query = value }
-        .onChange(of: settings.otpKeyReminderDays) { _, value in
-            store.keyReminderDays = value
-        }
         .onChange(of: model.copyRequest) { _, _ in
             if let account = model.selected(in: store) { copy(account) }
         }
@@ -89,7 +91,6 @@ struct OTPPane: View {
         // 过滤器用来把排在末尾的 seed 账户拉到可见区
         .onAppear {
             model.query = query
-            store.keyReminderDays = settings.otpKeyReminderDays
             // 30 天到期的回收站条目在这里真正删密钥；没有到期条目时不会碰钥匙串。
             store.purgeExpired()
             if hasAppeared { store.refreshSecrets() }
@@ -201,10 +202,7 @@ struct OTPPane: View {
     }
 
     private var subtitle: String {
-        let base = store.accounts.isEmpty ? L10n.OTP.emptyAccounts : L10n.OTP.Subtitle.count(store.accounts.count)
-        let due = store.keyReminderDue().count
-        var text = base
-        if due > 0 { text += " · " + L10n.OTP.KeyReminder.dueCount(due) }
+        let text = store.accounts.isEmpty ? L10n.OTP.emptyAccounts : L10n.OTP.Subtitle.count(store.accounts.count)
         guard store.driftOffset != 0 else { return text }
         let sign = store.driftOffset > 0 ? "+" : "−"
         return L10n.OTP.Subtitle.drift(text, sign, Int(abs(store.driftOffset)))
@@ -298,7 +296,7 @@ struct OTPPane: View {
     }
 
     private func flatIndex(of account: OTPAccount) -> Int? {
-        // 必须跟 ↑↓ 的可见顺序一致：有“待换钥”虚拟组时，分组顺序不再等于全量账户顺序。
+        // 必须跟 ↑↓ 的可见顺序一致：搜索态与分组态使用同一套展示顺序。
         guard let position = model.displayed(in: store).firstIndex(where: { $0.id == account.id }) else {
             return nil
         }
@@ -306,11 +304,10 @@ struct OTPPane: View {
     }
 
     private func groupHeader(_ issuer: String) -> some View {
-        let isDue = issuer == L10n.OTP.keyReminderSection
         return issuer.isEmpty ? AnyView(EmptyView()) : AnyView(
             Text(issuer)
                 .font(Type.label.weight(.semibold))
-                .foregroundStyle(isDue ? Theme.warningText : Theme.textBody)
+                .foregroundStyle(Theme.textBody)
                 .padding(.horizontal, Layout.SpacingValue.rowPadding)
                 .padding(.top, Layout.Spacing.m)
                 // TimelineView 会把子视图按自身默认对齐方式摆放；显式撑满再左对齐，
@@ -649,7 +646,7 @@ struct OTPPane: View {
         }
         .padding(Layout.Spacing.l)
         .frame(width: 460)
-        .animation(.easeInOut(duration: 0.2), value: showManualEntry)
+        .animation(manualEntryAnimation, value: showManualEntry)
         // 从聊天/文件夹直接把二维码图片拖进来，不用先落盘再点选图
         .dropDestination(for: URL.self) { urls, _ in
             guard !urls.isEmpty, !isImporting else { return false }
@@ -1050,14 +1047,10 @@ private struct OTPAccountRow: View {
         let remaining = store.secondsRemaining(for: account, date: now)
         Button(action: action) {
             HStack(spacing: Layout.Spacing.m) {
-                if settings.otpSiteBadgesEnabled {
-                    OTPSiteBadge(account: account)
-                } else {
-                    ResultTile(symbol: account.kind == .steam ? "gamecontroller"
-                               : account.algorithm.rawValue == "SHA1" ? "number.square"
-                               : "shield.lefthalf.filled",
-                               index: index ?? -1)
-                }
+                ResultTile(symbol: account.kind == .steam ? "gamecontroller"
+                           : account.algorithm.rawValue == "SHA1" ? "number.square"
+                           : "shield.lefthalf.filled",
+                           index: index ?? -1)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(account.displayName)
                         .font(Type.body)
@@ -1166,46 +1159,6 @@ private struct OTPAccountRow: View {
             }
             .frame(width: 18, height: 18)
         }
-    }
-}
-
-/// 本地字母标：取服务名首字母，按 UTF-8 的 FNV-1a 哈希配一个稳定色。
-/// 不走 Swift 的 `hashValue`（每次启动随机），也不抓 favicon；同一个服务名永远同一色。
-private struct OTPSiteBadge: View {
-    let account: OTPAccount
-
-    private var seed: String {
-        let issuer = account.issuer.trimmingCharacters(in: .whitespacesAndNewlines)
-        return issuer.isEmpty ? account.account : issuer
-    }
-
-    private var letter: String {
-        let first = seed.first.map(String.init) ?? "?"
-        return first.uppercased()
-    }
-
-    private var hue: Double {
-        var hash: UInt64 = 1_469_598_103_934_665_603
-        for byte in seed.utf8 {
-            hash ^= UInt64(byte)
-            hash = hash &* 1_099_511_628_211
-        }
-        return Double(hash % 360) / 360
-    }
-
-    var body: some View {
-        RoundedRectangle(cornerRadius: Layout.Metric.tileCornerRadius, style: .continuous)
-            .fill(LinearGradient(
-                colors: [Color(hue: hue, saturation: 0.58, brightness: 0.72),
-                         Color(hue: hue, saturation: 0.70, brightness: 0.52)],
-                startPoint: .topLeading, endPoint: .bottomTrailing))
-            .frame(width: Layout.Metric.tile, height: Layout.Metric.tile)
-            .overlay {
-                Text(letter)
-                    .font(Type.rounded(.body).weight(.semibold))
-                    .foregroundStyle(.white)
-            }
-            .accessibilityHidden(true)
     }
 }
 

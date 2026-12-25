@@ -48,14 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
         NSApp.setActivationPolicy(.accessory)
         prewarmMainExecutor()
-        #if DEBUG
-        if ProcessInfo.processInfo.environment["MISCKIT_DEBUG_NO_INDEX"] != "1" {
-            AppIndex.shared.start()
-        }
-        #else
-        AppIndex.shared.start()
-        #endif
-        FileIndex.shared.start()
+        applyFeatureLifecycle()
         FileSearchService.shared.prewarmSpotlightAvailability()
         BuiltinTools.registerAll()
         PermissionCenter.shared.refresh()
@@ -494,6 +487,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
     }
 
+    private func applyFeatureLifecycle() {
+        #if DEBUG
+        let debugAllowsApps = ProcessInfo.processInfo.environment["MISCKIT_DEBUG_NO_INDEX"] == nil
+        #else
+        let debugAllowsApps = true
+        #endif
+        AppIndex.shared.setEnabled(settings.isEnabled(.apps) && debugAllowsApps)
+        FileIndex.shared.setEnabled(settings.isEnabled(.files))
+    }
+
     /// 「功能」页的开关改动不落任何现有键的观察路径，所以这里自己盯：
     /// 菜单栏的条目要跟着增减，不能等到下次重启才对齐。
     private func observeFeatureChange() {
@@ -502,6 +505,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
+                self.applyFeatureLifecycle()
                 self.rebuildStatusItem()
                 self.observeFeatureChange()
             }

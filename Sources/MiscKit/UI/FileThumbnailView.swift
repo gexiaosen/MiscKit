@@ -81,7 +81,7 @@ struct FileThumbnailView: View {
                     .fill(Theme.tileFill)
                     .overlay {
                         Image(systemName: isDirectory ? "folder" : "doc")
-                            .font(.system(size: size * 0.44))
+                            .font(Type.thumbnailIcon(canvasSize: size))
                             .foregroundStyle(Theme.secondaryText)
                     }
             }

@@ -37,7 +37,7 @@ struct ReminderPane: View {
                     .foregroundStyle(Theme.textBody)
             }
             Spacer(minLength: Layout.Spacing.m)
-            Button(L10n.Common.openSettings) { SettingsRoute.shared.open(.reminders) }
+            Button(L10n.Common.openSettings) { SettingsRoute.shared.openFeature(.reminder) }
                 .buttonStyle(.borderless)
                 .font(Type.label.weight(.medium))
         }

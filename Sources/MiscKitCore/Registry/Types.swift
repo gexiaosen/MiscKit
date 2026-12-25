@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 public struct ToolID: RawRepresentable, Hashable, Sendable, Comparable, CustomStringConvertible {
     public let rawValue: String
@@ -28,7 +29,7 @@ public extension ToolID {
     static let dictionary = ToolID("dictionary")
 }
 
-/// 工具向注册表声明的宿主能力。未声明即拿不到（由 CapabilityGrant 执行）。
+/// 工具声明的敏感能力标签，用于设置展示与参评撤销；不是系统权限或安全沙箱。
 public enum Capability: String, CaseIterable, Sendable {
     case clipboardRead
     case clipboardWrite
@@ -85,6 +86,8 @@ public enum ToolAction: Sendable {
     case copy(String)
     /// 复制一段内容后收起面板，并在面板消失后给一个短暂的「已复制」轻提示。
     case copyAndDismiss(String)
+    /// 文本片段只在真正执行时展开动态占位符，尤其不能在生成搜索结果时读取剪贴板。
+    case copySnippet(String)
     case reveal(URL?)
     case launchApp(url: URL, appID: String)
     case openFile(URL)
@@ -165,6 +168,22 @@ public struct ToolResult: Identifiable, Sendable {
     }
 }
 
+/// 正则对象只随模式复用，不随语言或重复构造 TriggerDescriptor 而重新编译。
+/// OSAllocatedUnfairLock 支持 macOS 14，并让缓存在任意隔离域调用时都保持数据竞争安全。
+private enum TriggerRegexCache {
+    private static let storage = OSAllocatedUnfairLock(
+        initialState: [String: NSRegularExpression]())
+
+    static func expression(for pattern: String) -> NSRegularExpression? {
+        storage.withLock { cache in
+            if let cached = cache[pattern] { return cached }
+            guard let compiled = try? NSRegularExpression(pattern: pattern) else { return nil }
+            cache[pattern] = compiled
+            return compiled
+        }
+    }
+}
+
 public struct TriggerDescriptor: Equatable, Sendable {
     public let code: String
     public let title: String
@@ -202,7 +221,7 @@ public struct TriggerDescriptor: Equatable, Sendable {
 
         case .regex(pattern: let pattern, label: _):
             guard let text = input.text, !text.isEmpty,
-                  let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+                  let regex = TriggerRegexCache.expression(for: pattern) else { return nil }
             let range = NSRange(text.startIndex..., in: text)
             guard let found = regex.firstMatch(in: text, range: range),
                   let swift = Range(found.range, in: text) else { return nil }

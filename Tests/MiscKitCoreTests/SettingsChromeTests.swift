@@ -71,8 +71,7 @@ struct SettingsChromeTests {
         #expect(Layout.Metric.segmentedItemWidth > Layout.Metric.segmentedItemHeight)
     }
 
-    /// 选中只改字重和底；图标井是带底色的，不再随选中改色
-    /// （2026-12-14 起侧栏图标跟系统设置一样上色）。
+    /// 选中只改字重和底；分类图标统一墨色，颜色只表达状态。
     @Test("字重只跟选中走")
     func emphasis() {
         #expect(SettingsChrome.labelWeight(.selected) == .semibold)

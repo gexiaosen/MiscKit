@@ -20,6 +20,7 @@ struct MemoPane: View {
     @State private var selectedID: UUID?
     @State private var draft = ""
     @State private var notice: String?
+    @State private var saveError: String?
     @State private var noticeTask: Task<Void, Never>?
     @State private var confirmDelete = false
     @State private var didLoad = false
@@ -46,7 +47,7 @@ struct MemoPane: View {
         .frame(height: Self.contentHeight, alignment: .top)
         .onAppear(perform: loadInitialState)
         .onDisappear {
-            commitDraft()
+            _ = commitDraft()
             noticeTask?.cancel()
         }
         .task(id: draft) {
@@ -175,7 +176,12 @@ struct MemoPane: View {
 
     private var statusLabel: some View {
         Group {
-            if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if let saveError {
+                Text(saveError)
+                    .foregroundStyle(Theme.errorText)
+                    .lineLimit(1)
+                    .help(saveError)
+            } else if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 if selectedID != nil {
                     Text(L10n.Memo.emptyNotSaved)
                         .foregroundStyle(Theme.warningText)
@@ -197,9 +203,15 @@ struct MemoPane: View {
         didLoad = true
         let trimmedSeed = seed.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmedSeed.isEmpty {
-            if let memo = store.add(text: trimmedSeed) {
-                selectedID = memo.id
-                draft = memo.text
+            // 先留下草稿；即使落盘失败，也不能把带进来的文字清掉。
+            draft = trimmedSeed
+            do {
+                if let memo = try store.add(text: trimmedSeed) {
+                    selectedID = memo.id
+                    saveError = nil
+                }
+            } catch {
+                saveError = error.localizedDescription
             }
         } else if let first = store.memos.first {
             selectedID = first.id
@@ -213,24 +225,32 @@ struct MemoPane: View {
 
     private func select(_ memo: Memo) {
         guard memo.id != selectedID else { return }
-        commitDraft()
+        guard commitDraft() else { return }
         selectedID = memo.id
         draft = memo.text
         notice = nil
+        saveError = nil
         editorFocused = true
     }
 
     private func startNew() {
-        commitDraft()
+        guard commitDraft() else { return }
         selectedID = nil
         draft = ""
         notice = nil
+        saveError = nil
         editorFocused = true
     }
 
     private func deleteSelected() {
         guard let id = selectedID else { return }
-        store.remove(id: id)
+        do {
+            try store.remove(id: id)
+            saveError = nil
+        } catch {
+            saveError = error.localizedDescription
+            return
+        }
         notice = nil
         if let first = store.memos.first {
             selectedID = first.id
@@ -242,16 +262,24 @@ struct MemoPane: View {
         editorFocused = true
     }
 
-    /// 同步落盘当前草稿：切条目、新建、面板退出前都先过这一道，避免 350ms 防抖窗口里丢字。
-    private func commitDraft() {
+    /// 同步落盘当前草稿。失败时保留草稿和原选中项，并禁止继续切走造成二次丢失。
+    @discardableResult
+    private func commitDraft() -> Bool {
         let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let id = selectedID {
-            guard !trimmed.isEmpty else { return }
-            _ = store.update(id: id, text: draft)
-        } else if !trimmed.isEmpty {
-            if let memo = store.add(text: draft) {
-                selectedID = memo.id
+        do {
+            if let id = selectedID {
+                guard !trimmed.isEmpty else { return true }
+                _ = try store.update(id: id, text: draft)
+            } else if !trimmed.isEmpty {
+                if let memo = try store.add(text: draft) {
+                    selectedID = memo.id
+                }
             }
+            saveError = nil
+            return true
+        } catch {
+            saveError = error.localizedDescription
+            return false
         }
     }
 
@@ -265,7 +293,7 @@ struct MemoPane: View {
         }
         try? await Task.sleep(for: Gauge.saveDelay)
         guard !Task.isCancelled else { return }
-        commitDraft()
+        _ = commitDraft()
     }
 
     private func copyDraft() {

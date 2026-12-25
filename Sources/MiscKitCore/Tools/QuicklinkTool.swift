@@ -2,7 +2,11 @@ import Foundation
 
 @MainActor
 public struct QuicklinkTool: Tool {
-    public init() {}
+    private let store: QuicklinkStore
+
+    public init(store: QuicklinkStore = .shared) {
+        self.store = store
+    }
     public let id = ToolID.quicklink
     public var title: String { L10n.Tools.Quicklink.title }
     public let symbol = "link"
@@ -22,7 +26,6 @@ public struct QuicklinkTool: Tool {
     public func results(for input: MatchInput, hit: MatchHit) -> [ToolResult] {
         let raw = input.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !raw.isEmpty else { return [] }
-        let store = QuicklinkStore.shared
 
         if Self.browseQueries.contains(raw.lowercased()) {
             return store.browse().enumerated().map { offset, link in

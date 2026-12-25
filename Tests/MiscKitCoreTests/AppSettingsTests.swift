@@ -92,8 +92,12 @@ struct AppSettingsTests {
         let (defaults, suite) = makeSuite()
         defer { cleanup(defaults, suite) }
         defaults.set(0.45, forKey: "settings.glassDim")
+        defaults.set(30, forKey: "settings.otpKeyReminderDays")
+        defaults.set(true, forKey: "settings.otpSiteBadgesEnabled")
         _ = AppSettings(store: defaults)
         #expect(defaults.object(forKey: "settings.glassDim") == nil)
+        #expect(defaults.object(forKey: "settings.otpKeyReminderDays") == nil)
+        #expect(defaults.object(forKey: "settings.otpSiteBadgesEnabled") == nil)
     }
 
     @Test("功能开关落盘：关掉的重开还是关着，没关的照常开着")

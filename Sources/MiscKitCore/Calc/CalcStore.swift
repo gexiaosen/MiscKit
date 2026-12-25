@@ -223,6 +223,44 @@ public final class CalcStore {
         persist()
     }
 
+    /// 合并备份不触发 50 张自动裁剪：恢复不能再变成一次静默删除。
+    public func merge(_ incoming: [CalcSheet]) throws -> UserContentMergeResult {
+        var updated = sheets
+        var ids = Set(sheets.map(\.id))
+        var added = 0
+        var skipped = 0
+        for sheet in incoming {
+            guard !sheet.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  !sheet.rows.isEmpty,
+                  Set(sheet.rows.map(\.id)).count == sheet.rows.count else {
+                throw UserContentBackupError.invalidContent("calcSheets.rows")
+            }
+            guard ids.insert(sheet.id).inserted else {
+                skipped += 1
+                continue
+            }
+            updated.append(sheet)
+            added += 1
+        }
+        if added > 0 {
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            encoder.outputFormatting = [.sortedKeys]
+            do {
+                defaults.set(try encoder.encode(updated), forKey: sheetsKey)
+            } catch {
+                lastError = L10n.Calc.saveFailed
+                throw error
+            }
+        }
+        sheets = updated.sorted { $0.updatedAt > $1.updatedAt }
+        if selectedSheetID == nil || !sheets.contains(where: { $0.id == selectedSheetID }) {
+            selectedSheetID = sheets.first?.id
+        }
+        lastError = nil
+        return UserContentMergeResult(added: added, skipped: skipped)
+    }
+
     /// 整张导出成纯文本（"复制整张"）：`式子 = 结果` 每行一条。
     public func plainText(of sheet: CalcSheet) -> String {
         sheet.rows.compactMap { row -> String? in

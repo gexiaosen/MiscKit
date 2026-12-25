@@ -1820,6 +1820,27 @@
         }
       }
     },
+    "features.all": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "All Features" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "所有功能" } }
+      }
+    },
+    "features.manage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Manage" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "管理" } }
+      }
+    },
+    "features.manageFormat": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Manage %@" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "管理%@" } }
+      }
+    },
     "features.noKeywords": {
       "extractionState": "manual",
       "localizations": {
@@ -9418,6 +9439,139 @@
         }
       }
     },
+    "settings.userContent.section": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Data Backup" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "数据备份" } }
+      }
+    },
+    "settings.userContent.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Export memos, snippets, quicklinks and calc sheets. Restore merges new items and keeps local content on conflicts. OTP secrets are not included." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "导出备忘、文本片段、网址别名和稿纸；恢复时合并新增项，冲突保留本机内容。不包含 OTP 密钥。" } }
+      }
+    },
+    "settings.userContent.export": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Export User Content…" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "导出用户内容…" } }
+      }
+    },
+    "settings.userContent.restore": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Restore User Content…" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "恢复用户内容…" } }
+      }
+    },
+    "settings.userContent.chooseExport": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Export User Content" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "导出用户内容" } }
+      }
+    },
+    "settings.userContent.chooseRestore": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Choose a User Content Backup" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "选择用户内容备份" } }
+      }
+    },
+    "settings.userContent.confirmTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Merge This Backup?" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "合并这份备份？" } }
+      }
+    },
+    "settings.userContent.confirmRestore": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Merge" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "合并恢复" } }
+      }
+    },
+    "settings.userContent.exported": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Export complete." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "导出完成。" } }
+      }
+    },
+    "settings.userContent.noChanges": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "No new items; local content is unchanged." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "没有新增内容，本机内容保持不变。" } }
+      }
+    },
+    "settings.userContent.errorTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "User Content Backup Failed" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "用户内容备份失败" } }
+      }
+    },
+    "settings.userContent.invalidFile": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "This is not a valid MiscKit user content backup." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "这不是有效的 MiscKit 用户内容备份。" } }
+      }
+    },
+    "settings.userContent.fileTooLarge": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "The backup exceeds the 64 MB limit." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "备份超过 64 MB 上限。" } }
+      }
+    },
+    "settings.userContent.emptyBackup": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "The backup contains no restorable content." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "备份中没有可恢复的内容。" } }
+      }
+    },
+    "settings.userContent.confirmFormat": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Add %1$lld memos, %2$lld snippets, %3$lld quicklinks and %4$lld calc sheets. Conflicts keep local content." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "将新增 %1$lld 条备忘、%2$lld 条片段、%3$lld 条网址别名和 %4$lld 张稿纸；冲突项保留本机内容。" } }
+      }
+    },
+    "settings.userContent.restoredFormat": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Added %1$lld memos, %2$lld snippets, %3$lld quicklinks and %4$lld calc sheets." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "已新增 %1$lld 条备忘、%2$lld 条片段、%3$lld 条网址别名和 %4$lld 张稿纸。" } }
+      }
+    },
+    "settings.userContent.unsupportedVersion": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Backup format version %lld is not supported." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "不支持备份格式版本 %lld。" } }
+      }
+    },
+    "settings.userContent.invalidContent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Invalid backup field: %@." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "备份字段不合法：%@。" } }
+      }
+    },
+    "settings.userContent.restoreFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Restore did not finish. You can retry; existing items will not be duplicated. %@" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "恢复未完成，可重试；已存在条目不会重复。%@" } }
+      }
+    },
     "settings.placeholder.label": {
       "extractionState": "manual",
       "localizations": {
@@ -9603,6 +9757,20 @@
             "value": "关于"
           }
         }
+      }
+    },
+    "settings.tab.data": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Data & Permissions" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "数据与权限" } }
+      }
+    },
+    "settings.tab.launcher": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Launcher" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "启动器" } }
       }
     },
     "settings.tab.general": {
@@ -10045,6 +10213,13 @@
             "value": "重录"
           }
         }
+      }
+    },
+    "shortcuts.section.diagnostics": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Diagnostics" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "诊断" } }
       }
     },
     "shortcuts.section.lastAction": {
@@ -11713,91 +11888,6 @@
         }
       }
     },
-    "otp.keyReminder.section": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Key due"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "待换钥"
-          }
-        }
-      }
-    },
-    "otp.keyReminder.title": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "OTP key reminders"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "OTP 换钥提醒"
-          }
-        }
-      }
-    },
-    "otp.keyReminder.detail": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Show accounts older than the selected age at the top of the OTP list. This reminder is local to this Mac."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "账户使用超过所选天数后，在 OTP 列表顶部提示更换密钥；提醒只在本机显示。"
-          }
-        }
-      }
-    },
-    "otp.keyReminder.days": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld days"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld 天"
-          }
-        }
-      }
-    },
-    "otp.keyReminder.dueCount": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld due"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld 个待换钥"
-          }
-        }
-      }
-    },
     "otp.trash.button": {
       "extractionState": "manual",
       "localizations": {
@@ -13341,57 +13431,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "跳过 %lld 条不支持的条目。"
-          }
-        }
-      }
-    },
-    "otp.appearance.title": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "OTP Appearance"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "OTP 外观"
-          }
-        }
-      }
-    },
-    "otp.appearance.siteBadges": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Colored letter badges"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "彩色字母标"
-          }
-        }
-      }
-    },
-    "otp.appearance.siteBadgesDetail": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Use the service name’s first letter, colored locally. No favicon fetch, no network request."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "按服务名首字母生成彩色标，完全本地计算；不抓 favicon、不发网络请求。"
           }
         }
       }
@@ -15143,6 +15182,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "可用占位符：{date} {time} {datetime} {uuid} {clipboard}"
+          }
+        }
+      }
+    },
+    "snippet.clipboardDeferred": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[clipboard inserted on copy]"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "［复制时填入剪贴板］"
           }
         }
       }

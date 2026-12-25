@@ -1,6 +1,6 @@
 #!/bin/bash
 # 仓库个人信息自查：真名路径、邮箱、密钥样式、内网地址、会议号。
-# 用法: ./Scripts/scan-secrets.sh            扫全仓 tracked 文件，有命中就非零退出
+# 用法: ./Scripts/scan-secrets.sh            扫全仓 tracked + 未忽略的 untracked 文件，有命中就非零退出
 #       ./Scripts/scan-secrets.sh --selftest 正对照：每条规则都要对已知脏样本有反应
 #
 # ⚠ 三条设计约束，别在改的时候弄丢：
@@ -124,12 +124,8 @@ while IFS= read -r f; do
       done <<< "$out"
     done
   fi
-done < <(git -c core.quotePath=false ls-files)
-
-untracked_count=$(git -c core.quotePath=false ls-files --others --exclude-standard | wc -l | tr -d ' ')
-if [ "$untracked_count" -gt 0 ]; then
-  echo "注意：有 $untracked_count 个未跟踪且未被 .gitignore 忽略的文件未纳入扫描（git add 后会参与扫描）"
-fi
+done < <( { git -c core.quotePath=false ls-files; \
+            git -c core.quotePath=false ls-files --others --exclude-standard; } | sort -u )
 
 echo "--- 扫了 $scanned 个文件，命中 $hits_found 处 ---"
 if [ "$scanned" -lt 50 ]; then

@@ -120,7 +120,8 @@ struct QuickContentPane: View {
 
     @Environment(\.appLanguage) private var appLanguage
     @Environment(\.colorScheme) private var scheme
-    @State private var mode: Mode = .links
+    @State private var mode: Mode
+    private let showsModeSwitch: Bool
     @State private var activeField: QuickContentFormField?
     @FocusState private var editorFocused: Bool
 
@@ -140,7 +141,9 @@ struct QuickContentPane: View {
     @State private var snippetContent = ""
     @State private var snippetError: String?
 
-    init() {
+    init(initialMode: Mode = .links, showsModeSwitch: Bool = true) {
+        self.showsModeSwitch = showsModeSwitch
+        _mode = State(initialValue: initialMode)
         #if DEBUG
         let env = ProcessInfo.processInfo.environment
         if env["MISCKIT_DEBUG_QUICKCONTENT_MODE"] == "snippets" {
@@ -156,14 +159,16 @@ struct QuickContentPane: View {
         let _ = appLanguage
         VStack(alignment: .leading, spacing: 0) {
             // 切换控件直接落在页面底衬上：不再套一层分组卡片，少一层框和底色。
-            HStack(spacing: Layout.Spacing.s) {
-                QuickContentModeSwitch(mode: $mode)
-                Spacer(minLength: 0)
+            if showsModeSwitch {
+                HStack(spacing: Layout.Spacing.s) {
+                    QuickContentModeSwitch(mode: $mode)
+                    Spacer(minLength: 0)
+                }
+                .padding(.leading, QuickContentFormGauge.switchLeading)
+                .padding(.trailing, QuickContentFormGauge.switchLeading)
+                .padding(.top, QuickContentFormGauge.switchTopInset)
+                .padding(.bottom, Layout.Spacing.xs)
             }
-            .padding(.leading, QuickContentFormGauge.switchLeading)
-            .padding(.trailing, QuickContentFormGauge.switchLeading)
-            .padding(.top, QuickContentFormGauge.switchTopInset)
-            .padding(.bottom, Layout.Spacing.xs)
 
             Form {
                 switch mode {
@@ -229,8 +234,13 @@ struct QuickContentPane: View {
                     Button(L10n.Common.edit) { load(link) }
                         .buttonStyle(.link)
                     Button {
-                        linkStore.remove(id: link.id)
-                        if editingLinkID == link.id { resetLink() }
+                        do {
+                            try linkStore.remove(id: link.id)
+                            linkError = nil
+                            if editingLinkID == link.id { resetLink() }
+                        } catch {
+                            linkError = error.localizedDescription
+                        }
                     } label: {
                         Image(systemName: "trash")
                     }
@@ -323,8 +333,13 @@ struct QuickContentPane: View {
                     Button(L10n.Common.edit) { load(snippet) }
                         .buttonStyle(.link)
                     Button {
-                        snippetStore.remove(id: snippet.id)
-                        if editingSnippetID == snippet.id { resetSnippet() }
+                        do {
+                            try snippetStore.remove(id: snippet.id)
+                            snippetError = nil
+                            if editingSnippetID == snippet.id { resetSnippet() }
+                        } catch {
+                            snippetError = error.localizedDescription
+                        }
                     } label: {
                         Image(systemName: "trash")
                     }

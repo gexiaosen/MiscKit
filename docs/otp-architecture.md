@@ -12,7 +12,7 @@ MiscKitCore/OTP/
   OTPStore.swift          single source of truth: metadata + Keychain lifecycle
   OTPKeychain.swift       SecItem wrapper, local-only preference
   SecretBytes.swift       zeroing secret buffer
-  OTPLifecycle.swift      key reminders, 30-day trash rules
+  OTPLifecycle.swift      30-day trash rules
   OTPMigration.swift      Google Authenticator migration links
   Backup/                 envelope, Argon2id/AES-GCM, file store, manager, biometrics
   Import/                 external plaintext backup readers
@@ -34,7 +34,6 @@ MiscKit/App/OTPScreenQRPicker.swift
 
 ## Lifecycle
 
-- New accounts store `addedAt`. `OTPKeyReminder.due` compares that to 30/60/180/360 days, default 180. Due accounts appear in a virtual "Key rotation due" group; they are not persisted and do not enter exports.
 - Trash retains for 30 days. The list excludes trashed accounts from search, copy, export, dedup, and shortcut numbering. Restoration requires the secret to still exist.
 - HOTP advances its counter after a successful copy and persists it, so the same code is not reused after relaunch.
 - Drift offset is a user calibration in seconds, persisted and included in backups.

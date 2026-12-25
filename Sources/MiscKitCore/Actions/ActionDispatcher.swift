@@ -72,6 +72,13 @@ public enum ActionDispatcher {
                 throw ActionError.clipboardFailed
             }
 
+        case .copySnippet(let template):
+            // 这是唯一允许展开 {clipboard} 的执行点：列表预览不得触碰剪贴板内容。
+            let text = SnippetExpander.expand(template)
+            guard ClipboardGuard.shared.write(text) else {
+                throw ActionError.clipboardFailed
+            }
+
         case .copySecret(let text):
             guard ClipboardGuard.shared.copySecret(text) else {
                 throw ActionError.clipboardFailed

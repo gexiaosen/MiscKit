@@ -7,21 +7,6 @@ final class FullBleedHostingView<Content: View>: NSHostingView<Content> {
     override var safeAreaInsets: NSEdgeInsets { NSEdgeInsets() }
 }
 
-/// 关于页使用的圆形应用标识。
-/// 2026-12-14：去掉强调色渐变，改单色墨圆 —— 装饰性渐变与浅色描边都在规范的禁止项里。
-struct AvatarBadge: View {
-    var body: some View {
-        Circle()
-            .fill(Theme.avatarFill)
-            .frame(width: Layout.Metric.avatarDiameter, height: Layout.Metric.avatarDiameter)
-            .overlay(
-                Image(systemName: "bolt.fill")
-                    .font(Type.row.weight(.semibold))
-                    .foregroundStyle(Theme.avatarGlyph)
-            )
-    }
-}
-
 /// 行左侧方块：始终显示功能自己的 SF Symbol。
 /// 快捷键序号不再占用方块（`digit` 仍供 ⌘N 提示与无障碍文案使用）。
 struct ResultTile: View {

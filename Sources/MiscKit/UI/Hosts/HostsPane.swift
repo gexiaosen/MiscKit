@@ -243,9 +243,9 @@ struct HostsPane: View {
                 .frame(width: 7, height: 7)
             VStack(alignment: .leading, spacing: 1) {
                 Text(statusTitle)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(Type.label.weight(.semibold))
                 Text(statusDetail)
-                    .font(.system(size: 10).monospacedDigit())
+                    .font(Type.micro.monospacedDigit())
                     .foregroundStyle(Theme.textBody)
                     .lineLimit(1)
             }
@@ -257,7 +257,7 @@ struct HostsPane: View {
                 sectionEdit = .create
             } label: {
                 Label(L10n.Hosts.UI.newSection, systemImage: "plus")
-                    .font(.system(size: 11))
+                    .font(Type.meta)
             }
             .buttonStyle(.borderless)
             .foregroundStyle(Theme.secondaryText)
@@ -267,7 +267,7 @@ struct HostsPane: View {
                 pendingReimport = true
             } label: {
                 Label(L10n.Hosts.UI.reload, systemImage: "arrow.clockwise")
-                    .font(.system(size: 11))
+                    .font(Type.meta)
             }
             .buttonStyle(.borderless)
             .foregroundStyle(Theme.secondaryText)
@@ -306,19 +306,19 @@ struct HostsPane: View {
     private var externalBanner: some View {
         HStack(spacing: Layout.Spacing.s) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 10))
+                .font(Type.micro)
                 .foregroundStyle(Theme.warningText)
             Text(L10n.Hosts.UI.externalBanner(targetName))
-                .font(.system(size: 10))
+                .font(Type.micro)
                 .foregroundStyle(Theme.secondaryText)
                 .lineLimit(2)
             Spacer(minLength: Layout.Spacing.s)
             Button(L10n.Hosts.UI.reimportConfirm) { pendingReimport = true }
                 .buttonStyle(.borderless)
-                .font(.system(size: 10, weight: .medium))
+                .font(Type.micro.weight(.medium))
             Button(L10n.Hosts.UI.keepToolVersion) { store.keepToolVersion() }
                 .buttonStyle(.borderless)
-                .font(.system(size: 10, weight: .medium))
+                .font(Type.micro.weight(.medium))
                 .foregroundStyle(Theme.ink)
         }
         .padding(.horizontal, Layout.Spacing.m)
@@ -334,7 +334,7 @@ struct HostsPane: View {
         VStack(spacing: 0) {
             HStack {
                 Text(L10n.Hosts.UI.sectionsHeader)
-                    .font(.system(size: 10, weight: .medium))
+                    .font(Type.micro.weight(.medium))
                     .foregroundStyle(Theme.textBody)
                 Spacer()
                 Text(L10n.Hosts.UI.baseOverlayHeader)
@@ -389,12 +389,12 @@ struct HostsPane: View {
                     .frame(width: 14)
             } else if store.isApplying || store.externalChange {
                 Image(systemName: "line.3.horizontal")
-                    .font(.system(size: 10, weight: .medium))
+                    .font(Type.micro.weight(.medium))
                     .foregroundStyle(Theme.decorationOnly.opacity(0.4))
                     .frame(width: 14)
             } else {
                 Image(systemName: "line.3.horizontal")
-                    .font(.system(size: 10, weight: .medium))
+                    .font(Type.micro.weight(.medium))
                     .foregroundStyle(Theme.decorationOnly)
                     .frame(width: 14)
             }
@@ -423,7 +423,7 @@ struct HostsPane: View {
                 HStack(spacing: Layout.Spacing.xs) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(section.name)
-                            .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
+                            .font(Type.label.weight(isSelected ? .semibold : .regular))
                             .foregroundStyle(section.isEnabled ? Theme.tileText : Theme.decorationOnly)
                             .lineLimit(1)
                         Text(subtitle(for: section))
@@ -439,13 +439,13 @@ struct HostsPane: View {
 
             if conflicts > 0 {
                 Image(systemName: "arrow.triangle.branch")
-                    .font(.system(size: 10))
+                    .font(Type.micro)
                     .foregroundStyle(Theme.warningText)
                     .accessibilityLabel(L10n.Hosts.UI.conflictsA11y(conflicts))
             }
             if errors > 0 {
                 Image(systemName: "exclamationmark.circle.fill")
-                    .font(.system(size: 10))
+                    .font(Type.micro)
                     .foregroundStyle(Theme.errorText)
                     .accessibilityLabel(L10n.Hosts.UI.errorsA11y(errors))
             }
@@ -481,7 +481,7 @@ struct HostsPane: View {
                 Button(L10n.Hosts.UI.deleteSectionAction, role: .destructive) { pendingSectionDelete = section }
             } else {
                 Text(L10n.Hosts.UI.baseLockedNote)
-                    .font(.system(size: 11))
+                    .font(Type.meta)
             }
         }
         // 整行拖拽排序：被拖拽项跟随手势，其余行平滑让位，基座项锁定不动。
@@ -689,7 +689,7 @@ struct HostsPane: View {
             model.tab = item
         } label: {
             Text(item.label)
-                .font(.system(size: 11, weight: .medium))
+                .font(Type.meta.weight(.medium))
                 .foregroundStyle(model.tab == item ? Theme.chipSelectedText : Theme.secondaryText)
                 .padding(.horizontal, 9)
                 .frame(height: 24)
@@ -705,7 +705,7 @@ struct HostsPane: View {
                 .foregroundStyle(Theme.decorationOnly)
             TextField(L10n.Hosts.UI.searchPlaceholder, text: $search)
                 .textFieldStyle(.plain)
-                .font(.system(size: 10.5))
+                .font(Type.meta)
         }
         .padding(.horizontal, 8)
         .frame(width: 196, height: 24)
@@ -753,7 +753,7 @@ struct HostsPane: View {
         let isConflict = store.report.conflicts.contains { $0.domain == entry.domain }
         return HStack(spacing: Layout.Spacing.s) {
             highlightedDomain(entry.domain)
-                .font(.system(size: 12))
+                .font(Type.label)
                 .lineLimit(1)
             if isConflict {
                 Image(systemName: "arrow.triangle.branch")
@@ -769,7 +769,7 @@ struct HostsPane: View {
                 .background(Theme.chipFill, in: Capsule())
             Spacer(minLength: Layout.Spacing.s)
             Text(entry.ip)
-                .font(.system(size: 10.5, design: .monospaced))
+                .font(Type.mono(.meta))
                 .foregroundStyle(Theme.secondaryText)
         }
         .padding(.horizontal, Layout.Spacing.xs)
@@ -796,7 +796,7 @@ struct HostsPane: View {
             VStack(spacing: 0) {
                 HStack(spacing: Layout.Spacing.s) {
                     Text(section.name)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(Type.label.weight(.semibold))
                     Text(section.isBase ? L10n.Hosts.UI.baseTag : L10n.Hosts.UI.overlayTag)
                         .font(Type.micro)
                         .foregroundStyle(Theme.textBody)
@@ -835,7 +835,7 @@ struct HostsPane: View {
                     Label(L10n.Hosts.UI.addLine, systemImage: "plus")
                 }
                 .buttonStyle(.borderless)
-                .font(.system(size: 11))
+                .font(Type.meta)
                 .foregroundStyle(Theme.secondaryText)
                 .disabled(store.externalChange)
                 .padding(.horizontal, Layout.Spacing.xs)
@@ -877,7 +877,7 @@ struct HostsPane: View {
                     .foregroundStyle(Theme.decorationOnly.opacity(0.6))
                     .frame(width: 22, alignment: .trailing)
                 Text(line.trimmingCharacters(in: .whitespaces))
-                    .font(.system(size: 10.5, design: .monospaced))
+                    .font(Type.mono(.meta))
                     .foregroundStyle(Theme.textBody)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -896,7 +896,7 @@ struct HostsPane: View {
                         store.toggleLine(sectionID: section.id, lineIndex: index)
                     } label: {
                         Image(systemName: disabled ? "circle" : "checkmark.circle.fill")
-                            .font(.system(size: 10))
+                            .font(Type.micro)
                             .foregroundStyle(disabled ? Theme.decorationOnly : Theme.successText)
                     }
                     .buttonStyle(.plain)
@@ -906,7 +906,7 @@ struct HostsPane: View {
                 }
 
                 Text(line.trimmingCharacters(in: .whitespaces))
-                    .font(.system(size: 10.5, design: .monospaced))
+                    .font(Type.mono(.meta))
                     .foregroundStyle(disabled ? Theme.decorationOnly : Theme.secondaryText)
                     .strikethrough(disabled, color: Theme.decorationOnly)
                     .lineLimit(1)
@@ -974,10 +974,10 @@ struct HostsPane: View {
         VStack(alignment: .leading, spacing: Layout.Spacing.xs) {
             HStack(spacing: 4) {
                 Image(systemName: "arrow.triangle.branch")
-                    .font(.system(size: 10))
+                    .font(Type.micro)
                     .foregroundStyle(Theme.warningText)
                 Text(L10n.Hosts.UI.conflictsHeader(store.report.conflicts.count))
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(Type.meta.weight(.semibold))
                     .foregroundStyle(Theme.warningText)
                 Spacer()
             }
@@ -987,7 +987,7 @@ struct HostsPane: View {
             ForEach(store.report.conflicts) { conflict in
                 HStack(alignment: .top, spacing: Layout.Spacing.xs) {
                     Text(conflict.domain)
-                        .font(.system(size: 10.5, design: .monospaced))
+                        .font(Type.mono(.meta))
                         .lineLimit(1)
                     Text(conflict.summary)
                         .font(Type.micro)
@@ -1007,10 +1007,10 @@ struct HostsPane: View {
         VStack(alignment: .leading, spacing: Layout.Spacing.xs) {
             HStack(spacing: 4) {
                 Image(systemName: "exclamationmark.circle")
-                    .font(.system(size: 10))
+                    .font(Type.micro)
                     .foregroundStyle(Theme.errorText)
                 Text(L10n.Hosts.UI.issuesHeader(store.report.blockingIssues.count, store.report.warningCount))
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(Type.meta.weight(.semibold))
                 Spacer()
             }
             ForEach(store.report.issues.prefix(20)) { issue in
@@ -1042,7 +1042,7 @@ struct HostsPane: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 4) {
                     Text(title)
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(Type.micro.weight(.semibold))
                         .foregroundStyle(color)
                     Text("\(items.count)")
                         .font(Type.micro.monospacedDigit())
@@ -1052,11 +1052,11 @@ struct HostsPane: View {
                 ForEach(items) { item in
                     HStack(spacing: Layout.Spacing.xs) {
                         Text(prefix)
-                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                            .font(Type.mono(.micro).weight(.semibold))
                             .foregroundStyle(color)
                             .frame(width: 10)
                         Text(item.domain)
-                            .font(.system(size: 10.5, design: .monospaced))
+                            .font(Type.mono(.meta))
                             .lineLimit(1)
                         Spacer(minLength: Layout.Spacing.xs)
                         if let old = item.oldIP {
@@ -1084,7 +1084,7 @@ struct HostsPane: View {
 
     private func placeholder(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 11))
+            .font(Type.meta)
             .foregroundStyle(Theme.textBody)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -1094,22 +1094,22 @@ struct HostsPane: View {
     private var footer: some View {
         HStack(spacing: Layout.Spacing.s) {
             Text(L10n.Hosts.UI.mappingsCount(store.report.effective.count))
-                .font(.system(size: 10).monospacedDigit())
+                .font(Type.micro.monospacedDigit())
                 .foregroundStyle(Theme.textBody)
                 .contentTransition(.numericText())
                 .animation(rollAnimation, value: store.report.effective.count)
             if !store.report.blockingIssues.isEmpty {
                 Label(L10n.Hosts.UI.errorsA11y(store.report.blockingIssues.count), systemImage: "exclamationmark.circle.fill")
-                    .font(.system(size: 10))
+                    .font(Type.micro)
                     .foregroundStyle(Theme.errorText)
             } else if store.report.warningCount > 0 {
                 Label(L10n.Hosts.UI.warningsCount(store.report.warningCount), systemImage: "exclamationmark.triangle.fill")
-                    .font(.system(size: 10))
+                    .font(Type.micro)
                     .foregroundStyle(Theme.warningText)
             }
             if store.externalChange {
                 Text(L10n.Hosts.UI.waitingExternal)
-                    .font(.system(size: 10, weight: .medium))
+                    .font(Type.micro.weight(.medium))
                     .foregroundStyle(Theme.warningText)
             }
             Spacer(minLength: Layout.Spacing.s)
@@ -1121,7 +1121,7 @@ struct HostsPane: View {
                 requestApply()
             } label: {
                 Text(L10n.Common.apply)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(Type.meta.weight(.medium))
                     .foregroundStyle(canApply ? Theme.chipSelectedText : Theme.secondaryText)
                     .padding(.horizontal, 14)
                     .frame(height: 24)
@@ -1162,7 +1162,7 @@ struct HostsPane: View {
             }
         } label: {
             Label(L10n.Hosts.UI.backupsMenu, systemImage: "clock.arrow.circlepath")
-                .font(.system(size: 11))
+                .font(Type.meta)
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
@@ -1322,10 +1322,10 @@ struct HostsPane: View {
     private func errorState(_ message: String) -> some View {
         VStack(spacing: Layout.Spacing.s) {
             Image(systemName: "exclamationmark.triangle")
-                .font(.system(size: 20))
+                .font(Type.display)
                 .foregroundStyle(Theme.warningText)
             Text(message)
-                .font(.system(size: 11))
+                .font(Type.meta)
                 .foregroundStyle(Theme.secondaryText)
                 .multilineTextAlignment(.center)
             Button(L10n.Common.retry) { store.load() }

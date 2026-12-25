@@ -11,6 +11,7 @@ The OTP subsystem has a separate architecture note: [docs/otp-architecture.md](d
 - OTP secrets, account metadata, notes, local snapshots, and password-protected exports.
 - Clipboard handling of one-time codes.
 - Hosts file editing and its backups.
+- Memos, text snippets, quicklinks, scratchpad sheets, and their user-selected plaintext backups.
 - The update channel and build/release gates.
 - Permissions requested by the app.
 
@@ -30,10 +31,19 @@ The OTP subsystem has a separate architecture note: [docs/otp-architecture.md](d
 | OTP local snapshots | `~/Library/Application Support/MiscKit/OTP/Backups/otp-snapshot.mkbak` | AES-256-GCM under a random 32-byte key in Keychain; `0600` file, `0700` directory; `last-good` copy |
 | OTP portable exports | User-selected path | Argon2id (`t=3`, `m=64 MiB`, `p=1`) + AES-256-GCM; user password required |
 | Hosts backups | `~/Library/Application Support/MiscKit/` | Local files created before privileged writes |
-| File index, app snapshot, settings-pane cache, quicklinks | `~/Library/Application Support/MiscKit/` | Local app data; not part of OTP backups |
-| Preferences, scratchpad, aliases, recents | `UserDefaults` | Local app data |
+| File index, app snapshot, settings-pane cache, Hosts state | `~/Library/Application Support/MiscKit/` | Local app data; not part of OTP backups |
+| Memos, text snippets, quicklinks | `~/Library/Application Support/MiscKit/` | **Plaintext JSON**; failed writes do not commit in-memory changes |
+| Preferences, scratchpad, app aliases, recents | `UserDefaults` | Local app data |
+| Ordinary user-content exports | User-selected path | **Plaintext**, versioned JSON, 64 MiB limit; contains memos, snippets, quicklinks and scratchpad only |
 
 OTP backups contain account metadata, all secrets, notes, drift offset, and the trash. They do **not** contain hotkeys, Hosts, file indexes, or UI settings.
+
+### Ordinary user-content backups
+
+- **Settings → General → Data Backup** exports memos, text snippets, quicklinks and scratchpad sheets to a user-selected plaintext JSON file. OTP secrets/metadata, Hosts, UI settings, permissions and indexes are excluded.
+- The format has an explicit identifier and version. Unknown versions, malformed content, duplicate IDs/keywords, unsafe quicklink schemes and files over 64 MiB are rejected. Validation of the complete payload happens before any store is modified.
+- Restore is additive and idempotent: the user sees the number of additions first; duplicate IDs or keywords keep local content. If a later write fails, retrying is safe because already imported items are skipped. A failed restore is reported as incomplete rather than as success.
+- These files are intentionally portable and **not encrypted**. Do not store secrets in memos, snippets, quicklinks or scratchpad if the export may leave the Mac.
 
 ### Keys and passwords
 
@@ -49,7 +59,7 @@ OTP backups contain account metadata, all secrets, notes, drift offset, and the 
 The only background network request is Sparkle's update check: once a day against the GitHub Releases `appcast.xml`, with EdDSA signature verification. There is no analytics, telemetry, crash upload, or account service.
 
 - OTP backups never upload themselves.
-- Portable exports are written only to a path the user picks.
+- Portable OTP and ordinary user-content exports are written only to a path the user picks; neither is uploaded by MiscKit.
 - The OTP screen QR picker captures locally and recognizes in memory; it does not upload anything.
 - Local letter badges are computed from the service name; no favicon fetch is implemented.
 - Hosts editing and file search are local.
@@ -67,6 +77,10 @@ The only background network request is Sparkle's update check: once a day agains
 
 The app does **not** request Camera or Accessibility permission. Camera scanning, a menu-bar mini panel, Raycast/Alfred bridges, and a master-password vault are intentionally not implemented.
 
+## Feature and capability gates
+
+Settings feature switches remove disabled tools from matching and entry rows. Disabling Apps or Files also stops its watcher, scans and pending index work; re-enabling resumes the same local index. `CapabilityGrant` is an in-process **participation gate** for built-in tools, not a macOS sandbox or a permission boundary. Keychain, Hosts, Screen Recording and filesystem APIs must still perform their own authorization and validation.
+
 ## Clipboard
 
 When copying an OTP code, MiscKit writes both `org.nspasteboard.ConcealedType` and `org.nspasteboard.TransientType`, so clipboard managers that honor these markers can skip it. The code is cleared at `min(60 seconds, remaining time in the current period)`, with a minimum of one second, and only if the pasteboard still contains the content MiscKit wrote. A user's newer clipboard content is never erased.
@@ -78,7 +92,7 @@ When copying an OTP code, MiscKit writes both `org.nspasteboard.ConcealedType` a
 - Import files are capped at 16 MiB. Format is chosen from structure, not only the extension. Unsupported entries are skipped and counted without failing the whole file.
 - CSV reads only the OTP, name, username, and website columns; password and other columns are not read. Parsed fields are dropped after the row is consumed. Failure messages never contain the secret or the full `otpauth://` URI.
 - Imported secrets are held in `SecretBytes`, which zeroes its buffer when released, and are written through the same Keychain-first path as manual entries.
-- On macOS 15.4 and later, the system may gate programmatic clipboard reads under **System Settings → Privacy & Security → Paste from Other Apps**. MiscKit reads clipboard text only when the optional prefill setting is on and the panel is summoned shortly after a copy, or when the user presses **Paste Image**; explicit Command-V inside a text field is handled by AppKit and does not prompt. If access is set to Deny, the import sheet points back to that setting instead of silently reporting an empty clipboard.
+- On macOS 15.4 and later, the system may gate programmatic clipboard reads under **System Settings → Privacy & Security → Paste from Other Apps**. MiscKit reads clipboard text only when the optional prefill setting is on and the panel is summoned shortly after a copy, when the user presses **Paste Image**, or when a snippet containing `{clipboard}` is actually copied. Searching and previewing snippets never read the clipboard; they show a deferred-insertion label instead. Explicit Command-V inside a text field is handled by AppKit and does not prompt. If access is set to Deny, the import sheet points back to that setting instead of silently reporting an empty clipboard.
 
 ## Screen QR
 
@@ -87,9 +101,9 @@ When copying an OTP code, MiscKit writes both `org.nspasteboard.ConcealedType` a
 ## Update chain and release
 
 - CI builds separate `arm64` and `x86_64` DMGs. Local development builds use a separate bundle id and data directory.
-- Release DMGs are ad-hoc signed (no Apple notarization), so the first launch requires a one-time Gatekeeper override.
+- With the Apple signing-certificate secrets configured, CI requires both packages to use that stable identity. Without them, CI explicitly falls back to ad-hoc signing and warns that folder permissions and Keychain grants may be requested again after reinstall/update. Neither path is Apple-notarized, so first launch may require a one-time Gatekeeper override.
 - Sparkle updates are EdDSA-signed; the appcast and archive are produced by CI. The app does not install an update without signature verification.
-- CI runs the secret scan (`Scripts/scan-secrets.sh`) and the test suite; local release gates expect `make scan` and `swift test` before packaging.
+- CI runs the secret scan (`Scripts/scan-secrets.sh`) and the test suite; local release gates expect `make scan` and the full `swift test` before packaging. See the [release acceptance checklist](docs/release-acceptance.md) for signing, runtime, accessibility and performance gates.
 
 ## Known limits
 
@@ -98,6 +112,7 @@ When copying an OTP code, MiscKit writes both `org.nspasteboard.ConcealedType` a
 - **No master-password vault or auto-lock**: MiscKit is a launcher; adding a vault unlock would break the one-hotkey experience. OTP secrets are protected by the Keychain, not by an app-level vault.
 - **Screen Recording TCC state**: macOS has no public API to distinguish "never asked" from "denied". The Settings row may show "not determined" until the user requests it.
 - **Backups do not protect against malware running as the user**. They protect against accidental deletion, bad imports, disk corruption, and moving to another Mac via a portable export.
+- **Ordinary user-content exports are plaintext**. Their confidentiality depends on the destination chosen by the user; they are not a substitute for the encrypted OTP backup.
 - **No cloud sync, WebDAV, Dropbox, OneDrive, Google Drive, or multi-device merge engine**.
 
 ## Reporting

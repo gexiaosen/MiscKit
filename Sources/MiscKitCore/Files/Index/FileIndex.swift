@@ -48,9 +48,13 @@ public final class FileIndex {
     @ObservationIgnored private let databaseURL: URL
     @ObservationIgnored private let overrideRoots: [URL]
     @ObservationIgnored private let isDisabled: Bool
+    /// 与 DEBUG 的环境禁用分开：这是设置页「功能」开关控制的运行时生命周期。
+    @ObservationIgnored private var featureEnabled = true
     @ObservationIgnored private let log = Logger(subsystem: "app.misckit.launcher",
                                                   category: "fileindex")
     @ObservationIgnored private var startTask: Task<Void, Never>?
+    @ObservationIgnored private var fullScanTask: Task<Void, Never>?
+    @ObservationIgnored private var resumeTask: Task<Void, Never>?
     @ObservationIgnored private var rootWatchTask: Task<Void, Never>?
     @ObservationIgnored private var applyTask: Task<Void, Never>?
     @ObservationIgnored private var eventStream: FileIndexEventStream?
@@ -70,21 +74,24 @@ public final class FileIndex {
     @ObservationIgnored private var maintenanceTask: Task<Void, Never>?
     @ObservationIgnored private var lastQueryAt: ContinuousClock.Instant?
 
-    private init() {
+    private convenience init() {
         #if DEBUG
         let env = ProcessInfo.processInfo.environment
-        isDisabled = env["MISCKIT_DEBUG_NO_FILE_INDEX"] == "1"
-        overrideRoots = Self.parseRoots(env["MISCKIT_FILE_INDEX_ROOTS"])
-        if let raw = env["MISCKIT_FILE_INDEX_DB"], !raw.isEmpty {
-            databaseURL = URL(fileURLWithPath: raw)
-        } else {
-            databaseURL = AppStoragePaths.file("index.sqlite3")
-        }
+        let disabled = env["MISCKIT_DEBUG_NO_FILE_INDEX"] == "1"
+        let roots = Self.parseRoots(env["MISCKIT_FILE_INDEX_ROOTS"])
+        let url = env["MISCKIT_FILE_INDEX_DB"].flatMap { $0.isEmpty ? nil : $0 }
+            .map { URL(fileURLWithPath: $0) } ?? AppStoragePaths.file("index.sqlite3")
+        self.init(databaseURL: url, overrideRoots: roots, isDisabled: disabled)
         #else
-        isDisabled = false
-        overrideRoots = []
-        databaseURL = AppStoragePaths.file("index.sqlite3")
+        self.init(databaseURL: AppStoragePaths.file("index.sqlite3"), overrideRoots: [], isDisabled: false)
         #endif
+    }
+
+    /// 测试可注入独立目录；生产仍统一走上面的 shared 实例。
+    init(databaseURL: URL, overrideRoots: [URL], isDisabled: Bool = false) {
+        self.databaseURL = databaseURL
+        self.overrideRoots = overrideRoots
+        self.isDisabled = isDisabled
         database = FileIndexDatabase(url: databaseURL)
         reader = FileIndexDatabase(url: databaseURL, readOnly: true)
         bodyReader = FileIndexDatabase(url: databaseURL, readOnly: true, cacheSizeKB: 16 * 1024)
@@ -114,11 +121,11 @@ public final class FileIndex {
     // MARK: 启动
 
     public func start() {
-        guard !isDisabled else {
+        guard featureEnabled, !isDisabled else {
             phase = .disabled
             return
         }
-        guard startTask == nil, phase == .idle else { return }
+        guard resumeTask == nil, startTask == nil, phase == .idle else { return }
         observeRootsIfNeeded()
         startTask = Task { [weak self] in
             guard let self else { return }
@@ -127,8 +134,66 @@ public final class FileIndex {
         }
     }
 
+    /// 设置页的真正停用：撤销事件源和后台任务，但保留数据库供下次恢复。
+    public func setEnabled(_ enabled: Bool) {
+        if enabled {
+            if featureEnabled {
+                start()
+                return
+            }
+            featureEnabled = true
+            phase = .opening
+            resumeAfterSuspension()
+        } else if featureEnabled {
+            featureEnabled = false
+            suspend()
+        }
+    }
+
+    private func suspend() {
+        resumeTask?.cancel()
+        resumeTask = nil
+        startTask?.cancel()
+        fullScanTask?.cancel()
+        rootWatchTask?.cancel()
+        applyTask?.cancel()
+        ftsTask?.cancel()
+        maintenanceTask?.cancel()
+        stopEvents()
+        pendingEvents.removeAll()
+        pendingBuckets.removeAll()
+        forcedRescans.removeAll()
+        deferredDeletions.removeAll()
+        rebuildRequested = false
+        currentPath = nil
+        phase = .disabled
+    }
+
+    private func resumeAfterSuspension() {
+        guard resumeTask == nil else { return }
+        let oldTasks = [startTask, fullScanTask, rootWatchTask, applyTask, ftsTask, maintenanceTask]
+        resumeTask = Task { [weak self] in
+            // 取消是协作式的：旧扫描真正收尾前不恢复，避免两代任务同时写同一个库。
+            for task in oldTasks { await task?.value }
+            guard let self, self.featureEnabled, !Task.isCancelled else { return }
+            self.startTask = nil
+            self.fullScanTask = nil
+            self.rootWatchTask = nil
+            self.applyTask = nil
+            self.ftsTask = nil
+            self.maintenanceTask = nil
+            self.isApplying = false
+            self.isRebuilding = false
+            self.lastError = nil
+            self.phase = .idle
+            self.resumeTask = nil
+            self.start()
+        }
+    }
+
     /// 每次进入文件搜索时调用：首次启动索引；失败后允许重新打开一次。
     public func prepareForSearch() {
+        guard featureEnabled else { return }
         if case .failed = phase, startTask == nil {
             phase = .idle
         }
@@ -162,7 +227,13 @@ public final class FileIndex {
         }
     }
 
+    private func checkActive() throws {
+        guard featureEnabled else { throw CancellationError() }
+        try Task.checkCancellation()
+    }
+
     private func prepare() async {
+        guard featureEnabled else { phase = .disabled; return }
         #if DEBUG
         let force = ProcessInfo.processInfo.environment["MISCKIT_FILE_INDEX_FORCE_REBUILD"] == "1"
         #else
@@ -171,6 +242,7 @@ public final class FileIndex {
         phase = .opening
         do {
             try await database.open()
+            try checkActive()
             let roots = currentRoots()
             activeRoots = roots
             let signature = FileIndexRoots.signature(roots)
@@ -178,6 +250,7 @@ public final class FileIndex {
             let completed = try await database.meta(FileIndexMetaKey.completedAt)
             let savedSignature = try await database.meta(FileIndexMetaKey.rootsSignature)
             let savedPolicy = try await database.meta(FileIndexMetaKey.policyVersion)
+            try checkActive()
             let usable = !force && entries > 0 && completed != nil
                 && savedSignature == signature
                 && savedPolicy == String(FileIndexPolicy.version)
@@ -209,7 +282,7 @@ public final class FileIndex {
                 await runFullScan(roots: roots, keepServing: false)
             }
         } catch is CancellationError {
-            phase = .idle
+            phase = featureEnabled ? .idle : .disabled
         } catch {
             fail(error)
         }
@@ -219,12 +292,14 @@ public final class FileIndex {
 
     /// `keepServing` 为真时正式表继续对外服务，重扫只写暂存表，成功那一刻才交换。
     private func scheduleFullScan(roots: [URL], keepServing: Bool) {
-        Task { [weak self] in
+        guard featureEnabled else { return }
+        fullScanTask = Task { [weak self] in
             await self?.runFullScan(roots: roots, keepServing: keepServing)
         }
     }
 
     private func runFullScan(roots: [URL], keepServing: Bool) async {
+        guard featureEnabled, !Task.isCancelled else { return }
         guard !roots.isEmpty else {
             fail(FileIndexError.open(L10n.Files.Index.noDirectories))
             return
@@ -237,6 +312,7 @@ public final class FileIndex {
         if let ftsTask {
             await ftsTask.value
             self.ftsTask = nil
+            guard featureEnabled, !Task.isCancelled else { return }
         }
         isRebuilding = true
         defer { isRebuilding = false }
@@ -248,6 +324,7 @@ public final class FileIndex {
 
     /// 一趟暂存重扫；返回还需要再扫一遍的根（扫期间根目录变了），空数组表示收工。
     private func performFullScan(roots: [URL], keepServing: Bool) async -> [URL] {
+        guard featureEnabled, !Task.isCancelled else { return [] }
         if !keepServing {
             phase = .building
             scannedCount = 0
@@ -262,8 +339,10 @@ public final class FileIndex {
 
         do {
             try await database.beginStaging()
+            try checkActive()
             try await database.setMeta(FileIndexMetaKey.rebuilding,
                                        value: String(Date().timeIntervalSince1970))
+            try checkActive()
 
             let result = try await FileIndexScanner.scan(
                 roots: roots, into: database, policy: makePolicy(), staging: true,
@@ -275,8 +354,10 @@ public final class FileIndex {
             }
 
             let stagedRows = try await database.stagedCount()
+            try checkActive()
             // 索引先在暂存表上建好（这 0.6 秒正式表照常供查询），交换事务只剩改名
             try await database.buildStagingIndexes()
+            try checkActive()
             try await database.publishStaging(meta: [
                 (FileIndexMetaKey.rootsSignature, FileIndexRoots.signature(roots)),
                 (FileIndexMetaKey.policyVersion, String(FileIndexPolicy.version)),
@@ -285,7 +366,9 @@ public final class FileIndex {
                 (FileIndexMetaKey.rowCount, String(stagedRows)),
                 (FileIndexMetaKey.rebuilding, nil),
             ])
-            indexedCount = try await database.count()
+            let count = try await database.count()
+            try checkActive()
+            indexedCount = count
             scannedCount = result.inserted
             currentPath = nil
             // 整库交换已经把 FTS 清空，后台补建；补建期间包含段回退 instr。
@@ -306,10 +389,12 @@ public final class FileIndex {
             return []
         } catch is CancellationError {
             try? await database.discardStaging()
-            if !keepServing { phase = .idle }
+            if !featureEnabled { phase = .disabled }
+            else if !keepServing { phase = .idle }
             return []
         } catch {
             try? await database.discardStaging()
+            guard featureEnabled else { phase = .disabled; return [] }
             if keepServing {
                 lastError = error.localizedDescription
                 log.error("background rebuild failed: \(error.localizedDescription, privacy: .public)")
@@ -321,7 +406,7 @@ public final class FileIndex {
     }
 
     private func record(_ progress: FileIndexScanProgress) {
-        guard phase == .building else { return }
+        guard featureEnabled, phase == .building else { return }
         scannedCount = progress.inserted
         currentPath = progress.currentPath
     }
@@ -329,6 +414,7 @@ public final class FileIndex {
     // MARK: 增量更新
 
     private func startEvents(since eventID: FSEventStreamEventId) {
+        guard featureEnabled else { return }
         stopEvents()
         let paths = activeRoots.map(\.path)
         guard !paths.isEmpty else { return }
@@ -350,7 +436,7 @@ public final class FileIndex {
     }
 
     private func ingest(_ events: [FileIndexEvent], buckets: Set<String>) {
-        guard !isDisabled, !events.isEmpty else { return }
+        guard featureEnabled, !isDisabled, !events.isEmpty else { return }
         if case .failed = phase { return }
         pendingEvents.append(contentsOf: events)
         pendingBuckets.formUnion(buckets)
@@ -403,6 +489,7 @@ public final class FileIndex {
     }
 
     private func scheduleApply(delay: Duration = .milliseconds(700)) {
+        guard featureEnabled else { return }
         applyTask?.cancel()
         applyTask = Task { [weak self] in
             if delay > .zero { try? await Task.sleep(for: delay) }
@@ -412,7 +499,7 @@ public final class FileIndex {
     }
 
     private func applyPending() async {
-        guard phase == .ready, !isApplying, !isRebuilding else { return }
+        guard featureEnabled, phase == .ready, !isApplying, !isRebuilding else { return }
         // FTS 重建和增量写入共用写连接，且重建按 id 区间扫表；
         // 这时插进来的增量会被跳过，等重建收工再排空队列。
         guard ftsTask == nil else {
@@ -455,6 +542,7 @@ public final class FileIndex {
             FileIndexEventPlanner.prune(&plan)
             return plan
         }.value
+        guard featureEnabled, !Task.isCancelled else { return }
         if plan.needsFullRescan {
             debugLog("full rescan: 事件丢窗（根变更/丢弃标记） serving=\(serving)")
             await runFullScan(roots: currentRoots(), keepServing: serving)
@@ -479,6 +567,7 @@ public final class FileIndex {
             let refreshed = await Task.detached(priority: .utility) {
                 Self.readEntries(files: plan.fileRefreshes, dirs: plan.dirRefreshes)
             }.value
+            try checkActive()
             let entries = refreshed.entries
             let vanished = refreshed.vanished
             if !vanished.isEmpty {
@@ -492,6 +581,7 @@ public final class FileIndex {
             let policy = makePolicy()
             for path in plan.rescans
                 where !policy.shouldSkip(path: path) && FileManager.default.fileExists(atPath: path) {
+                try checkActive()
                 // 先灌暂存表、成功再一次性顶掉这棵子树：目录内被删/改名的旧路径不会出现在
                 // 新扫描结果里，而删除要是先提交、扫到一半被杀，就永久留下补不回来的洞。
                 try await database.beginStagingSubtree()
@@ -519,6 +609,7 @@ public final class FileIndex {
             try? await database.discardStaging()
         } catch {
             try? await database.discardStaging()
+            guard featureEnabled else { phase = .disabled; return }
             lastError = error.localizedDescription
             log.error("incremental update failed: \(error.localizedDescription, privacy: .public)")
             await runFullScan(roots: currentRoots(), keepServing: indexedCount > 0)
@@ -667,11 +758,15 @@ public final class FileIndex {
     /// 重建排队：整库交换、首次建库、迁移之后都要补一次。
     /// 这段时间 `isFTSReady` 为假，包含段走 `instr`，结果仍然对。
     private func scheduleFTSRebuild() {
-        guard !isFTSReady, ftsTask == nil, phase == .ready else { return }
+        guard featureEnabled, !isFTSReady, ftsTask == nil, phase == .ready else { return }
         ftsTask = Task { [weak self] in
             guard let self else { return }
             do {
                 try await self.database.rebuildFTS()
+                guard self.featureEnabled, !Task.isCancelled else {
+                    self.ftsTask = nil
+                    return
+                }
                 self.isFTSReady = true
                 self.lastError = nil
                 self.debugLog("fts rebuilt rows=\(self.indexedCount)")
@@ -680,6 +775,7 @@ public final class FileIndex {
                 self.log.error("fts rebuild failed: \(error.localizedDescription, privacy: .public)")
             }
             self.ftsTask = nil
+            guard self.featureEnabled, !Task.isCancelled else { return }
             // 重建期间积压的增量现在才能落库。
             self.scheduleApply(delay: .milliseconds(200))
             self.scheduleMaintenance()
@@ -689,13 +785,14 @@ public final class FileIndex {
     /// 空间回收只能在真正空闲的窗口做：VACUUM 期间写连接被独占，
     /// 刚重建完就立刻跑会把正在看结果的人卡住。等 20 秒没有查询再动手。
     private func scheduleMaintenance() {
+        guard featureEnabled else { return }
         maintenanceTask?.cancel()
         maintenanceTask = Task { [weak self] in
             guard let self else { return }
             for _ in 0..<120 {
                 try? await Task.sleep(for: .seconds(5))
                 if Task.isCancelled { return }
-                guard self.phase == .ready, !self.isApplying, !self.isRebuilding,
+                guard self.featureEnabled, self.phase == .ready, !self.isApplying, !self.isRebuilding,
                       self.ftsTask == nil else { continue }
                 if let last = self.lastQueryAt,
                    ContinuousClock.now - last < .seconds(20) {
@@ -797,6 +894,7 @@ public final class FileIndex {
     }
 
     private func rootsChanged() {
+        guard featureEnabled else { return }
         guard phase == .ready || phase == .building || phase == .opening else { return }
         rootWatchTask?.cancel()
         rootWatchTask = Task { [weak self] in
@@ -832,6 +930,7 @@ public final class FileIndex {
     }
 
     private func fail(_ error: Error) {
+        guard featureEnabled else { phase = .disabled; return }
         let message = error.localizedDescription
         lastError = message
         phase = .failed(message)
