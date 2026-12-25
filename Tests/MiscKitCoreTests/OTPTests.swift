@@ -716,48 +716,46 @@ struct OTPNoteAndReorderTests {
     }
 }
 
-/// 剪贴板是系统级共享状态，三个用例必须排队跑，否则互相把对方的内容清掉。
+/// 剪贴板是系统级共享状态，同一块命名板的用例必须排队跑，否则互相把对方的内容清掉。
 /// 而且**不碰 general**：那既会把用户真剪贴板抹掉，也会被别的 App 中途复制打断
 /// （实测偶发红过一次）。命名板是这块逻辑唯一的注入点，走 `ClipboardGuard.init(pasteboard:)`。
 @MainActor
-@Suite("OTP：剪贴板 60 秒自清", .serialized)
+@Suite("OTP：剪贴板 60 秒自清", .serialized, .timeLimit(.minutes(1)))
 struct ClipboardGuardTests {
     private let board = NSPasteboard(name: .init("app.misckit.clipboardtest"))
 
     private func pasteboardString() -> String? { board.string(forType: .string) }
 
     @Test("到期后仍是我们写的那一份就清掉")
-    func clearsOurOwnCopy() async throws {
+    func clearsOurOwnCopy() async {
         board.clearContents()
         let guard1 = ClipboardGuard(pasteboard: board)
         guard1.lifetime = 0.3
         #expect(guard1.copySecret("123456"))
         #expect(pasteboardString() == "123456")
-        // 余量给足：@MainActor 的定时器要等主队列被排空才送达，卡着 0.6 秒会偶发来不及
-        try await Task.sleep(for: .seconds(1.2))
+        await guard1.waitForScheduledClear()
         #expect(pasteboardString() != "123456", "到期后验证码不该还在剪贴板")
     }
 
     @Test("用户中途复制了别的东西就不该被我们抹掉")
-    func leavesUserContentAlone() async throws {
+    func leavesUserContentAlone() async {
         board.clearContents()
         let guard1 = ClipboardGuard(pasteboard: board)
         guard1.lifetime = 0.4
         #expect(guard1.copySecret("654321"))
         board.clearContents()
         board.setString("用户自己复制的文本", forType: .string)
-        try await Task.sleep(for: .seconds(1.4))
+        await guard1.waitForScheduledClear()
         #expect(pasteboardString() == "用户自己复制的文本")
     }
 
     @Test("取消待清理后不再动剪贴板")
-    func cancelStopsClear() async throws {
+    func cancelStopsClear() async {
         board.clearContents()
         let guard1 = ClipboardGuard(pasteboard: board)
         guard1.lifetime = 0.3
         guard1.copySecret("111222")
-        guard1.cancelPendingClear()
-        try await Task.sleep(for: .seconds(1.2))
+        await guard1.cancelPendingClearAndWait()
         #expect(pasteboardString() == "111222")
     }
 
@@ -773,12 +771,12 @@ struct ClipboardGuardTests {
     }
 
     @Test("验证码剩余时间比默认停留短时，按剩余时间清")
-    func clearsAtPeriodEnd() async throws {
+    func clearsAtPeriodEnd() async {
         board.clearContents()
         let guard1 = ClipboardGuard(pasteboard: board)
         guard1.lifetime = 10
         #expect(guard1.copySecret("123456", validFor: 1.2))
-        try await Task.sleep(for: .seconds(2.2))
+        await guard1.waitForScheduledClear()
         #expect(pasteboardString() != "123456")
     }
 

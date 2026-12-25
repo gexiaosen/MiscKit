@@ -98,6 +98,20 @@ public final class ClipboardGuard {
         lastOwnChangeCount = pasteboard.changeCount
     }
 
+#if DEBUG
+    /// 测试等待真正的清理任务收尾，避免主 actor 繁忙时固定睡眠先于定时器恢复。
+    func waitForScheduledClear() async {
+        await task?.value
+    }
+
+    /// 先取回已排期任务，再调用正式取消入口；测试可据此验证取消后的最终状态。
+    func cancelPendingClearAndWait() async {
+        let pending = task
+        cancelPendingClear()
+        await pending?.value
+    }
+#endif
+
     /// 面板关掉/切走时不取消：60 秒到了还是该清。只有显式撤销才停。
     public func cancelPendingClear() {
         task?.cancel()
