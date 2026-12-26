@@ -173,14 +173,32 @@ public struct CalcTool: Tool {
     public let symbol = "plus.forwardslash.minus"
     public let capabilities: Set<Capability> = []
     public static var openQuery: String { L10n.effectiveLanguage == .en ? "calc" : "稿纸" }
-    public let triggers = keywords("calc", "js", "算", "稿纸", "gaozhi")
+    public let triggers = keywords("calc", "js", "算", "稿纸", "gaozhi") + [
+        TriggerDescriptor(code: "calc.expression", title: L10n.Tools.Calc.inlineTrigger,
+                          kind: .text(label: L10n.Tools.Calc.inlineTrigger, minLength: 1)),
+    ]
     public func results(for input: MatchInput, hit: MatchHit) -> [ToolResult] {
         let store = CalcStore.shared
+        var rows: [ToolResult] = []
+        if let inline = CalcInline.result(for: input.text ?? "", scale: store.scale,
+                                          grouping: store.groupingEnabled) {
+            rows.append(ToolResult(toolID: id, title: inline.expression,
+                                   subtitle: L10n.Calc.inlineHint, symbol: symbol,
+                                   score: hit.score, action: .copy(inline.formatted),
+                                   source: L10n.Tools.Calc.inlineSource, highlight: "",
+                                   key: "calc:inline", trailingText: "= \(inline.formatted)"))
+        }
+        let keywordHit = triggers.contains { trigger in
+            guard case .keyword = trigger.kind else { return false }
+            return trigger.match(input) != nil
+        }
+        guard keywordHit else { return rows }
         let sheets = store.activeSheets.count
         let subtitle = sheets == 0 ? "" : L10n.Tools.Calc.sheetsCount(sheets)
-        return [ToolResult(toolID: id, title: L10n.Tools.Calc.titleRow, subtitle: subtitle,
-                           symbol: symbol, score: hit.score, action: .openTool(id),
-                           source: title, highlight: "", key: "calc:open")]
+        rows.append(ToolResult(toolID: id, title: L10n.Tools.Calc.titleRow, subtitle: subtitle,
+                               symbol: symbol, score: hit.score, action: .openTool(id),
+                               source: title, highlight: "", key: "calc:open"))
+        return rows
     }
 }
 
@@ -223,7 +241,7 @@ public enum BuiltinTools {
         AppsTool(), FilesTool(), MeetingTool(), OTPTool(), CalcTool(), ColorTool(),
         JSONTool(), MemoTool(), SnippetTool(),
         ReminderTool(), HostsTool(), SystemTool(), SettingsTool(),
-        QuicklinkTool(), DictionaryTool(),
+        QuicklinkTool(), DictionaryTool(), GitHubStarsTool(),
     ]
 
     public static func registerAll(into registry: ToolRegistry = .shared) {

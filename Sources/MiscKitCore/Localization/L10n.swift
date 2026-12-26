@@ -274,11 +274,12 @@ public enum L10n {
             public static var emptyBackup: String { L10n.tr("settings.userContent.emptyBackup") }
             public static func confirm(_ p: UserContentRestorePreview) -> String {
                 L10n.format("settings.userContent.confirmFormat", Int64(p.memos), Int64(p.snippets),
-                            Int64(p.quicklinks), Int64(p.calcSheets))
+                            Int64(p.quicklinks), Int64(p.calcSheets), Int64(p.githubStars))
             }
             public static func restored(_ r: UserContentRestoreReport) -> String {
                 L10n.format("settings.userContent.restoredFormat", Int64(r.memos.added),
-                            Int64(r.snippets.added), Int64(r.quicklinks.added), Int64(r.calcSheets.added))
+                            Int64(r.snippets.added), Int64(r.quicklinks.added), Int64(r.calcSheets.added),
+                            Int64(r.githubStars.added))
             }
             public static func unsupportedVersion(_ version: Int) -> String {
                 L10n.format("settings.userContent.unsupportedVersion", Int64(version))
@@ -412,6 +413,8 @@ public enum L10n {
             public static var title: String { L10n.tr("tools.calc.title") }
             public static var titleRow: String { L10n.tr("tools.calc.titleRow") }
             public static func sheetsCount(_ count: Int) -> String { L10n.format("tools.calc.sheetsCount", Int64(count)) }
+            public static var inlineTrigger: String { L10n.tr("tools.calc.inlineTrigger") }
+            public static var inlineSource: String { L10n.tr("tools.calc.inlineSource") }
         }
 
         public enum Color {
@@ -609,6 +612,9 @@ public enum L10n {
         public static var searchPlaceholder: String { L10n.tr("calc.searchPlaceholder") }
         public static var unarchive: String { L10n.tr("calc.unarchive") }
         public static var undoDelete: String { L10n.tr("calc.undoDelete") }
+        public static var inlineHint: String { L10n.tr("calc.inlineHint") }
+        public static var inlineCopy: String { L10n.tr("calc.inlineCopy") }
+        public static var inlineAppend: String { L10n.tr("calc.inlineAppend") }
 
         public enum Error {
             public static var empty: String { L10n.tr("calc.error.empty") }
@@ -1556,5 +1562,137 @@ public enum L10n {
             public static var windowEnd: String { L10n.tr("reminder.settings.windowEnd") }
             public static var windowStart: String { L10n.tr("reminder.settings.windowStart") }
         }
+    }
+}
+
+// MARK: - GitHub Stars
+
+public extension L10n.Tools {
+    enum GitHubStars {
+        public static var title: String { L10n.tr("tools.githubStars.title") }
+        public static var titleRow: String { L10n.tr("tools.githubStars.titleRow") }
+        public static var subtitle: String { L10n.tr("tools.githubStars.subtitle") }
+    }
+}
+
+public extension L10n {
+    enum GitHubStars {
+        // 核心错误
+        public static var corruptUserData: String { L10n.tr("github.error.corruptUserData") }
+
+        public static func error(_ error: GitHubStarsError) -> String {
+            switch error {
+            case .missingToken:
+                return L10n.tr("github.error.missingToken")
+            case .invalidToken:
+                return L10n.tr("github.error.invalidToken")
+            case .forbidden(let detail):
+                return detail.isEmpty ? L10n.tr("github.error.forbidden")
+                    : L10n.format("github.error.forbiddenFormat", detail)
+            case .rateLimited:
+                return L10n.tr("github.error.rateLimited")
+            case .network(let detail):
+                return L10n.format("github.error.networkFormat", detail)
+            case .server(let code):
+                return L10n.format("github.error.serverFormat", Int64(code))
+            case .invalidResponse:
+                return L10n.tr("github.error.invalidResponse")
+            case .cancelled:
+                return L10n.tr("github.error.cancelled")
+            case .storage(let detail):
+                return L10n.format("github.error.storageFormat", detail)
+            case .keychain:
+                return L10n.tr("github.error.keychain")
+            }
+        }
+
+        public static func userDataError(_ error: GitHubStarsUserDataError) -> String {
+            switch error {
+            case .emptyTagName:
+                return L10n.tr("github.error.emptyTagName")
+            case .duplicateTagName(let name):
+                return L10n.format("github.error.duplicateTagNameFormat", name)
+            default:
+                return L10n.tr("github.error.invalidUserData")
+            }
+        }
+
+        public static func errorMessage(_ error: Error) -> String {
+            if let error = error as? GitHubStarsError { return Self.error(error) }
+            if let error = error as? GitHubStarsUserDataError { return userDataError(error) }
+            return error.localizedDescription
+        }
+
+        // 连接页
+        public static var connectTitle: String { L10n.tr("github.connect.title") }
+        public static var connectDetail: String { L10n.tr("github.connect.detail") }
+        public static var tokenPlaceholder: String { L10n.tr("github.connect.tokenPlaceholder") }
+        public static var connectAction: String { L10n.tr("github.connect.action") }
+        public static var connecting: String { L10n.tr("github.connect.connecting") }
+        public static var tokenHelp: String { L10n.tr("github.connect.tokenHelp") }
+        public static var tokenPage: String { L10n.tr("github.connect.tokenPage") }
+
+        // 顶部状态与菜单
+        public static func connected(_ login: String) -> String { L10n.format("github.header.connected", login) }
+        public static func syncing(_ count: Int) -> String { L10n.format("github.header.syncing", Int64(count)) }
+        public static func lastSync(_ date: String) -> String { L10n.format("github.header.lastSync", date) }
+        public static var neverSynced: String { L10n.tr("github.header.neverSynced") }
+        public static var sync: String { L10n.tr("github.header.sync") }
+        public static var cancel: String { L10n.tr("github.header.cancel") }
+        public static var more: String { L10n.tr("github.header.more") }
+        public static var menuDisconnect: String { L10n.tr("github.menu.disconnect") }
+        public static var menuClearCache: String { L10n.tr("github.menu.clearCache") }
+        public static var menuClearUserData: String { L10n.tr("github.menu.clearUserData") }
+        public static var confirmDisconnectTitle: String { L10n.tr("github.confirm.disconnectTitle") }
+        public static var confirmDisconnectMessage: String { L10n.tr("github.confirm.disconnectMessage") }
+        public static var confirmClearCacheTitle: String { L10n.tr("github.confirm.clearCacheTitle") }
+        public static var confirmClearCacheMessage: String { L10n.tr("github.confirm.clearCacheMessage") }
+        public static var confirmClearUserDataTitle: String { L10n.tr("github.confirm.clearUserDataTitle") }
+        public static var confirmClearUserDataMessage: String { L10n.tr("github.confirm.clearUserDataMessage") }
+
+        // 搜索、筛选、排序
+        public static var searchPlaceholder: String { L10n.tr("github.search.placeholder") }
+        public static var filterAll: String { L10n.tr("github.filter.all") }
+        public static var filterUntagged: String { L10n.tr("github.filter.untagged") }
+        public static var filterNoted: String { L10n.tr("github.filter.noted") }
+        public static var allTags: String { L10n.tr("github.filter.allTags") }
+        public static func tagFilter(_ name: String) -> String { L10n.format("github.filter.tagFormat", name) }
+        public static var sortLabel: String { L10n.tr("github.sort.label") }
+        public static var sortStarred: String { L10n.tr("github.sort.starredAt") }
+        public static var sortStars: String { L10n.tr("github.sort.stars") }
+        public static var sortPushed: String { L10n.tr("github.sort.pushed") }
+        public static var sortName: String { L10n.tr("github.sort.name") }
+
+        // 空态
+        public static var emptyNoStars: String { L10n.tr("github.empty.noStars") }
+        public static var emptyNoStarsHint: String { L10n.tr("github.empty.noStarsHint") }
+        public static var emptyNoMatch: String { L10n.tr("github.empty.noMatch") }
+        public static var emptySelect: String { L10n.tr("github.empty.select") }
+
+        // 仓库详情
+        public static var aliasPlaceholder: String { L10n.tr("github.detail.aliasPlaceholder") }
+        public static var notePlaceholder: String { L10n.tr("github.detail.notePlaceholder") }
+        public static var tagsTitle: String { L10n.tr("github.detail.tagsTitle") }
+        public static var noTags: String { L10n.tr("github.detail.noTags") }
+        public static var newTagPlaceholder: String { L10n.tr("github.detail.newTagPlaceholder") }
+        public static var addTag: String { L10n.tr("github.detail.addTag") }
+        public static var openRepo: String { L10n.tr("github.detail.openRepo") }
+        public static var openReleases: String { L10n.tr("github.detail.openReleases") }
+        public static var copyCloneURL: String { L10n.tr("github.detail.copyCloneURL") }
+        public static var archived: String { L10n.tr("github.detail.archived") }
+        public static func starredOn(_ date: String) -> String { L10n.format("github.detail.starredOn", date) }
+        public static func pushedOn(_ date: String) -> String { L10n.format("github.detail.pushedOn", date) }
+        public static var saved: String { L10n.tr("github.detail.saved") }
+        public static var copiedCloneURL: String { L10n.tr("github.notice.copiedClone") }
+        public static func synced(_ count: Int) -> String { L10n.format("github.notice.synced", Int64(count)) }
+        public static var clearedCache: String { L10n.tr("github.notice.clearedCache") }
+        public static var clearedUserData: String { L10n.tr("github.notice.clearedUserData") }
+
+        // 标签管理
+        public static var tagRenameTitle: String { L10n.tr("github.tag.renameTitle") }
+        public static var tagRenamePlaceholder: String { L10n.tr("github.tag.renamePlaceholder") }
+        public static func tagDeleteTitle(_ name: String) -> String { L10n.format("github.tag.deleteTitle", name) }
+        public static var tagDeleteMessage: String { L10n.tr("github.tag.deleteMessage") }
+        public static var deleteTag: String { L10n.tr("github.tag.delete") }
     }
 }

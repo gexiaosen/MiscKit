@@ -48,6 +48,8 @@ struct ResultRow: View {
     let result: ToolResult
     let isSelected: Bool
     let index: Int
+    /// 列表层共享的 OTP 时钟；非 OTP 结果不读它。
+    var otpDate: Date? = nil
     @Environment(\.showsShortcutHints) private var showsShortcutHints
     @Environment(\.appLanguage) private var appLanguage
     @State private var settings = AppSettings.shared
@@ -145,6 +147,7 @@ struct ResultRow: View {
         if !result.subtitle.isEmpty { parts.append(result.subtitle) }
         if result.isRunning { parts.append(L10n.Launcher.A11y.running) }
         if let detail = result.detail, !detail.isEmpty { parts.append(detail) }
+        if let trailingText = result.trailingText, !trailingText.isEmpty { parts.append(trailingText) }
         if case .copyOTP = result.action {
             parts.append(L10n.Launcher.A11y.copyOTP)
         } else if !result.source.isEmpty {
@@ -159,9 +162,14 @@ struct ResultRow: View {
     /// 按住 ⌘ 才亮起（由启动器注入环境值）。OTP 账户行优先显示实时验证码。
     @ViewBuilder
     private var trailingAccessory: some View {
-        if case .copyOTP(let accountID) = result.action,
+        if let trailingText = result.trailingText, !trailingText.isEmpty {
+            Text(trailingText)
+                .font(Type.row.weight(.semibold).monospacedDigit())
+                .foregroundStyle(Theme.ink)
+                .lineLimit(1)
+        } else if case .copyOTP(let accountID) = result.action,
            let account = OTPStore.shared.accounts.first(where: { $0.id == accountID }) {
-            OTPCodeBadge(account: account)
+            OTPCodeBadge(account: account, date: otpDate)
         } else if result.iconURL != nil {
             if showsShortcutHints {
                 keycap.transition(.scale(scale: 0.9).combined(with: .opacity))
@@ -207,26 +215,27 @@ struct ResultRow: View {
 }
 
 /// 启动器结果里的实时 OTP 码；执行时才真正出码，这里只负责显示。
+/// 时间由结果列表统一传入，不能在这里另起 `TimelineView`：那会让每行按出现时刻错开刷新相位。
 private struct OTPCodeBadge: View {
     let account: OTPAccount
+    let date: Date?
     @Environment(\.appLanguage) private var appLanguage
 
     var body: some View {
         let _ = appLanguage
-        TimelineView(.periodic(from: .now, by: 1)) { timeline in
-            let code = OTPStore.shared.code(for: account, date: timeline.date)
-            HStack(spacing: 5) {
-                Text(code ?? "—")
-                    .font(Type.row.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(code == nil ? Theme.decorationOnly : Theme.rowText)
-                if let remaining = OTPStore.shared.secondsRemaining(for: account, date: timeline.date) {
-                    Text("\(remaining)s")
-                        .font(Type.label.monospacedDigit())
-                        .foregroundStyle(Theme.textBody)
-                }
+        let code = date.flatMap { OTPStore.shared.code(for: account, date: $0) }
+        HStack(spacing: 5) {
+            Text(code ?? "—")
+                .font(Type.row.weight(.semibold).monospacedDigit())
+                .foregroundStyle(code == nil ? Theme.decorationOnly : Theme.rowText)
+            if let date,
+               let remaining = OTPStore.shared.secondsRemaining(for: account, date: date) {
+                Text("\(remaining)s")
+                    .font(Type.label.monospacedDigit())
+                    .foregroundStyle(Theme.textBody)
             }
-            .accessibilityLabel(L10n.Launcher.A11y.currentOTP)
         }
+        .accessibilityLabel(L10n.Launcher.A11y.currentOTP)
     }
 }
 

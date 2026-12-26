@@ -28,7 +28,7 @@ public enum FeatureCatalog {
         switch id {
         case .apps, .files, .dictionary, .settings:
             return .launch
-        case .calc, .color, .json, .memo, .snippet, .quicklink:
+        case .calc, .color, .json, .memo, .snippet, .quicklink, .githubStars:
             return .tools
         case .meeting, .hosts, .system:
             return .system
@@ -56,6 +56,7 @@ public enum FeatureCatalog {
         case .settings: return L10n.tr("features.summary.settings")
         case .quicklink: return L10n.tr("features.summary.quicklink")
         case .dictionary: return L10n.tr("features.summary.dictionary")
+        case .githubStars: return L10n.tr("features.summary.githubStars")
         default: return ""
         }
     }

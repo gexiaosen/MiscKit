@@ -52,6 +52,10 @@ struct CalcPane: View {
         .onChange(of: focusedRow) { _, new in
             if let new { model.focus(new) }
         }
+        .onAppear {
+            // 从启动器「记入稿纸并继续」进来时模型已经选好下一空行；首帧接管焦点不用再点一下。
+            if let id = model.focusedRowID { focusedRow = id }
+        }
         .alert(L10n.Calc.renameTitle, isPresented: Binding(
             get: { renameTarget != nil },
             set: { if !$0 { renameTarget = nil } }

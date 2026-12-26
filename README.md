@@ -42,7 +42,8 @@ All tools live inside a single translucent launcher panel (`⌥Space` / `⌥Z` o
 - **File Search**: Spotlight & filesystem search with quick scopes (`file`), previews, Finder/Terminal actions, and trash support.
 - **Meeting Codes**: Recognizes meeting codes and invite links from typed text or recent clipboard.
 - **OTP Authenticator**: TOTP/HOTP, Steam Guard and Battle.net codes with Keychain-backed secret storage, QR/screenshot/screen-selection/migration import, imports from Aegis, 2FAS (plain and encrypted), Bitwarden, Authenticator (plain and v3 encrypted) and password-manager CSV, optional local letter badges, authenticated setup-key/QR view, time-drift calibration, key-age reminders, a 30-day recently-deleted bin, clipboard auto-clear at the code's period end, plus encrypted local snapshots, a one-click last-good restore, and password-protected portable backups.
-- **Scratchpad Calculator (`Calc`)**: Multi-sheet live math, variables, constants, units, and percentage expressions (`calc` / `=`).
+- **Scratchpad Calculator (`Calc`)**: Multi-sheet live math, variables, constants, units, and percentage expressions (`calc` / `=`). Typing a complete expression in the launcher shows the result inline — Enter copies it, and the row menu can append it to the scratchpad and continue (`=` forces calculation for date-like input).
+- **GitHub Stars**: Manual sync of your starred repositories with a personal access token stored only in the macOS Keychain; cached locally for search, filter, sort, tags, aliases and notes; open a repository or copy its clone URL. Sync contacts `api.github.com` only when you connect or press Sync.
 - **Memos & Text Snippets**: Searchable plain-text notes and keyword snippets; `{clipboard}` is read only when that snippet is actually copied, never during search or preview.
 - **Health Reminders**: Configurable water & stand intervals, active hours, weekday/weekend rules, full-screen / gentle overlays, and menu bar countdowns.
 - **Hosts Manager**: Multi-section Base + Overlay `/etc/hosts` editing, drag-and-drop overlay ordering, line-level toggles, validation, diff preview, automatic backups, and atomic privileged apply.
@@ -78,16 +79,16 @@ swift test  --arch arm64 --scratch-path "$HOME/.cache/misckit-build"
 ### Data Storage
 
 - **Preferences, Scratchpad Sheets, Aliases, File Scopes & Recents**: `UserDefaults`.
-- **File Index, App Snapshot, Settings Pane Cache, Memos, Text Snippets, Quicklinks, Hosts State & Backups**: `~/Library/Application Support/MiscKit/` for Release, `~/Library/Application Support/MiscKit-Dev/` for Debug. These are separate indexes and content stores; uninstalling the Dev app must never delete the Release directory.
-- **OTP Secrets**: Stored strictly in the macOS Keychain; plaintext JSON metadata stores only account identifiers and display labels (no secrets).
-- **User Content Backups**: **Settings → General → Data Backup** exports memos, snippets, quicklinks and scratchpad sheets to a user-selected, versioned plaintext JSON file (64 MiB limit). Restore validates the whole file, previews additions, then merges only new IDs/keywords; conflicts keep local content and retries do not duplicate imported items. OTP secrets, Hosts, settings and indexes are excluded.
+- **File Index, App Snapshot, Settings Pane Cache, Memos, Text Snippets, Quicklinks, Hosts State & Backups, GitHub Stars Cache & User Metadata**: `~/Library/Application Support/MiscKit/` for Release, `~/Library/Application Support/MiscKit-Dev/` for Debug. These are separate indexes and content stores; uninstalling the Dev app must never delete the Release directory.
+- **OTP Secrets & GitHub Token**: Stored strictly in the macOS Keychain; plaintext JSON metadata stores only account identifiers and display labels (no secrets). The GitHub token uses its own Keychain service and never enters cache, backups, logs or error messages.
+- **User Content Backups**: **Settings → General → Data Backup** exports memos, snippets, quicklinks, scratchpad sheets and GitHub star tags/aliases/notes to a user-selected, versioned plaintext JSON file (64 MiB limit, format v2; v1 files remain readable). Restore validates the whole file, previews additions, then merges only new IDs/keywords; conflicts keep local content and retries do not duplicate imported items. OTP secrets, Hosts, settings, indexes and the GitHub token/repository cache are excluded.
 - **OTP Backups**: Local snapshots are AES-256-GCM encrypted under a random 32-byte key kept in Keychain, written to `~/Library/Application Support/MiscKit/OTP/Backups/otp-snapshot.mkbak` atomically with `0600`/`0700` permissions and one `last-good` copy. Portable exports use Argon2id (`t=3`, `m=64 MiB`, `p=1`) plus AES-256-GCM, and require Touch ID / device password before export or restore. The payload contains OTP metadata, all secrets, notes, drift offset and trash; it does not contain hotkeys, Hosts, file indexes, or UI settings.
 
 ### Security Model & Privacy
 
 - **OTP Secrets**: Stored strictly in the macOS Keychain via `SecItem*` APIs; account metadata JSON stores only non-secret identifiers and labels. Copied OTP codes are marked concealed/transient and cleared at the code's period end (capped at 60 seconds) by `ClipboardGuard`.
 - **Privileged Writes (`Hosts`)**: Writing `/etc/hosts` always creates a timestamped local backup first and performs atomic writes via system administrator authorization (`osascript`), never storing or caching credentials.
-- **Minimal Network**: The only background request is the Sparkle update check — once a day against the GitHub Releases feed, EdDSA-verified. No analytics, no telemetry, no other network activity. OTP backups never upload themselves; screen QR capture and local letter badges never leave the machine.
+- **Minimal Network**: The only background request is the Sparkle update check — once a day against the GitHub Releases feed, EdDSA-verified. GitHub Stars contacts `api.github.com` only when the user connects or presses Sync, sends the token only to `api.github.com` over HTTPS, and never follows redirects off that host. No analytics, no telemetry, no other network activity. OTP backups never upload themselves; screen QR capture and local letter badges never leave the machine.
 - **Permissions**: Input Monitoring only for optional double-tap summon; Screen Recording only when the user chooses a QR code from the screen (one capture, memory only). Camera and Accessibility are not requested. See [SECURITY.md](SECURITY.md).
 - **Backup Threat Model**: A local snapshot cannot move to another Mac; it protects against accidental deletion, bad imports, and local rollback. A password-protected export is the disaster-recovery path. Neither protects against malware already running as the user.
 - **Release Verification**: Automated secret scan (`Scripts/scan-secrets.sh`) is enforced in CI and build packaging.
@@ -153,7 +154,8 @@ xattr -cr /Applications/MiscKit.app
 - **文件搜索**：结合 Spotlight 与本地索引快速检索文件与目录，支持范围过滤、预览与移至废纸篓。
 - **会议号识别**：自动识别文本或剪贴板中的会议号与入会链接。
 - **OTP 验证码**：基于系统钥匙串安全保存 TOTP/HOTP、Steam Guard 与 Battle.net 密钥，支持二维码截图、屏幕选码、迁移包，以及 Aegis、2FAS（明文/加密）、Bitwarden、Authenticator（明文/v3 加密）和密码管理器 CSV 的导入；支持验证身份后查看设置密钥/二维码、时间校准、30 天回收站，复制后按验证码周期自动清理剪贴板；另含本地加密快照、一键恢复上一份快照与口令加密的可拷走备份。
-- **稿纸计算（Calc）**：多页实时表达式、变量、常量与单位换算。
+- **稿纸计算（Calc）**：多页实时表达式、变量、常量与单位换算；在启动器直接输入完整算式会即时显示结果，回车复制，行菜单可「记入稿纸并继续」（日期样式输入可用 `=` 前缀强制计算）。
+- **GitHub 星标**：用仅存于系统钥匙串的 Personal Access Token 手动同步星标仓库，本地缓存支持搜索、筛选、排序、标签、别名与笔记，可打开仓库或复制克隆地址；仅连接或点击同步时访问 `api.github.com`。
 - **备忘与文本片段**：支持搜索的纯文本备忘与关键词片段；只有真正复制含 `{clipboard}` 的片段时才读取剪贴板，搜索和预览不读。
 - **健康提醒**：喝水与站立定时提醒、时段窗口与周末跳过、免打扰黑名单、全屏覆盖提醒与菜单栏倒计时。
 - **Hosts 分段管理**：基座 + 多叠加段启用与拖拽排序、逐行临时禁用、语法与跨段冲突校验、生效预览、Diff 对比、自动备份与原子化管理员写入。
@@ -184,16 +186,16 @@ make install                    # 打包 Release → 干净退出旧实例 → �
 ### 数据存储
 
 - **偏好设置、稿纸内容、应用别名、文件范围与最近打开**：`UserDefaults`。
-- **文件索引、应用快照、设置面板缓存、备忘、文本片段、网址别名与 Hosts 备份**：正式版在 `~/Library/Application Support/MiscKit/`，开发版在 `~/Library/Application Support/MiscKit-Dev/`。两边索引与内容完全独立；卸载开发版时绝对不要删除正式版的 `MiscKit` 目录。
-- **OTP 密钥**：仅存于 macOS 系统钥匙串；本地明文 JSON 元数据只保存条目名、备注与顺序，不含密钥。
-- **普通用户内容备份**：在「设置 → 通用 → 数据备份」导出备忘、片段、网址别名和稿纸，使用用户自选路径的版本化明文 JSON（上限 64 MiB）。恢复先校验整个文件并预览新增数量，再按 ID／关键词合并；冲突保留本机，重复恢复不会重复导入。不包含 OTP 密钥、Hosts、设置或索引。
+- **文件索引、应用快照、设置面板缓存、备忘、文本片段、网址别名、Hosts 备份以及 GitHub 星标缓存与用户元数据**：正式版在 `~/Library/Application Support/MiscKit/`，开发版在 `~/Library/Application Support/MiscKit-Dev/`。两边索引与内容完全独立；卸载开发版时绝对不要删除正式版的 `MiscKit` 目录。
+- **OTP 密钥与 GitHub Token**：仅存于 macOS 系统钥匙串；本地明文 JSON 元数据只保存条目名、备注与顺序，不含密钥。GitHub Token 使用独立钥匙串服务，不进入缓存、备份、日志或错误文案。
+- **普通用户内容备份**：在「设置 → 通用 → 数据备份」导出备忘、片段、网址别名、稿纸以及 GitHub 星标标签／别名／笔记，使用用户自选路径的版本化明文 JSON（上限 64 MiB，格式 v2，仍可读取 v1 文件）。恢复先校验整个文件并预览新增数量，再按 ID／关键词合并；冲突保留本机，重复恢复不会重复导入。不包含 OTP 密钥、Hosts、设置、索引以及 GitHub Token 与仓库缓存。
 - **OTP 备份**：本地快照使用 Keychain 里的随机 32 字节密钥做 AES-256-GCM 加密，写到 `~/Library/Application Support/MiscKit/OTP/Backups/otp-snapshot.mkbak`，同目录临时文件 + fsync + rename 原子写入，权限 `0600`/`0700`，并保留一份 `last-good`。可拷走的导出文件使用 Argon2id（`t=3`、`m=64 MiB`、`p=1`）加 AES-256-GCM，导出/恢复前要求 Touch ID 或设备密码。备份正文含 OTP 元数据、全部密钥、备注、时间偏移与回收站；不含热键、Hosts、文件索引或界面设置。
 
 ### 安全机制与隐私
 
 - **OTP 密钥**：通过 `SecItem*` API 严格保存在系统钥匙串中；本地 JSON 仅保存非敏感标识符与展示标签。复制的 OTP 验证码会标记为敏感/临时内容，并在验证码周期结束时自动清除（最长 60 秒，`ClipboardGuard`）。
 - **Hosts 写入**：写入 `/etc/hosts` 前强制生成带时间戳的本地备份，通过系统管理员授权（`osascript`）原子写入，绝不缓存管理员凭据。
-- **最小网络面**：后台仅有 Sparkle 每日一次的更新检查（访问 GitHub Releases feed，EdDSA 签名校验），不含任何分析、遥测或其他网络行为。OTP 备份不会自动上传；屏幕选码与本地字母标不离开本机。
+- **最小网络面**：后台仅有 Sparkle 每日一次的更新检查（访问 GitHub Releases feed，EdDSA 签名校验）；GitHub 星标仅在用户连接或点击同步时通过 HTTPS 访问 `api.github.com`，Token 只发往该主机且不跟随跨主机重定向。不含任何分析、遥测或其他网络行为。OTP 备份不会自动上传；屏幕选码与本地字母标不离开本机。
 - **权限面**：输入监控只给可选的双击修饰键唤起；屏幕录制只给「从屏幕选二维码」的一次性截屏（仅在内存识别）。不申请相机与辅助功能。完整威胁模型见 [SECURITY.md](SECURITY.md)。
 - **备份威胁模型**：本地快照不能换机带走，只防误删、导入事故和本机回滚；口令加密的导出文件才是灾备路径。两者都不防已经以用户身份运行的恶意代码。
 - **发布审计门禁**：打包脚本强制运行敏感信息扫描（`Scripts/scan-secrets.sh`），CI 同样覆盖。

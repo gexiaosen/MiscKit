@@ -48,6 +48,9 @@ struct LauncherView: View {
     @State private var rowStaggerArmed = true
     /// 列表内容的真实高度。行高不固定（词典释义会换行），面板高度只能量出来，不能按行数猜。
     @State private var listContentHeight: CGFloat = 0
+    /// 即时计算复制成功后的短暂轻提示（面板不收起，所以不走 CopyHUD）。
+    @State private var inlineCalcNotice: String?
+    @State private var inlineCalcNoticeTask: Task<Void, Never>?
 
     init(panel: any PanelControlling, settings: AppSettings = .shared) {
         self.panelHandle = PanelHandle(panel)
@@ -89,6 +92,10 @@ struct LauncherView: View {
         isExpanded && pinnedWorkspace == .memo
     }
 
+    private var isGitHubStarsMode: Bool {
+        isExpanded && pinnedWorkspace == .githubStars
+    }
+
     /// 功能开关的唯一取数点。闸在 `ToolRegistry`，视图不许自己读 `disabledTools` 数组 ——
     /// 那样「关没关」就有了两处判，改一处另一处还当它开着。
     private func on(_ tool: ToolID) -> Bool { ToolRegistry.shared.isEnabled(tool) }
@@ -104,7 +111,7 @@ struct LauncherView: View {
 
     private var results: [ToolResult] {
         guard isExpanded, !isFileMode, !isHostsMode, !isReminderMode, !isOTPMode,
-              !isCalcMode, !isColorMode, !isJSONMode, !isMemoMode else { return [] }
+              !isCalcMode, !isColorMode, !isJSONMode, !isMemoMode, !isGitHubStarsMode else { return [] }
         return ToolRegistry.shared.rankedResults(for: MatchInput(text: query))
     }
 
@@ -140,6 +147,19 @@ struct LauncherView: View {
             .animation(model.isVisible ? revealAnimation : nil, value: model.revealHeight)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .overlay(alignment: .bottom) {
+            if let inlineCalcNotice {
+                Text(inlineCalcNotice)
+                    .font(Type.label.weight(.medium))
+                    .foregroundStyle(Theme.inkInverted)
+                    .padding(.horizontal, 12)
+                    .frame(height: 26)
+                    .background(Theme.ink, in: Capsule())
+                    .padding(.bottom, 10)
+                    .allowsHitTesting(false)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
+        }
         .task(id: model.isVisible) {
             if model.isVisible {
                 prefillFromClipboardIfNeeded()
@@ -313,7 +333,7 @@ struct LauncherView: View {
 
     /// 内容区形态：只用来给"换工作区"一个共同节拍，不参与路由判断。
     private enum ContentMode: Equatable {
-        case results, empty, hosts, reminder, otp, calc, color, json, memo, files
+        case results, empty, hosts, reminder, otp, calc, color, json, memo, githubStars, files
     }
 
     private func contentMode(rows: [ToolResult]) -> ContentMode {
@@ -324,6 +344,7 @@ struct LauncherView: View {
         if isColorMode { return .color }
         if isJSONMode { return .json }
         if isMemoMode { return .memo }
+        if isGitHubStarsMode { return .githubStars }
         if isFileMode { return .files }
         return rows.isEmpty ? .empty : .results
     }
@@ -372,6 +393,8 @@ struct LauncherView: View {
             JsonPane(seed: JSONTool.payload(from: query))
         } else if isMemoMode {
             MemoPane(seed: MemoTool.seed(from: query))
+        } else if isGitHubStarsMode {
+            GitHubStarsPane()
         } else if isFileMode {
             FileSearchPane(model: fileModel,
                            panelWidth: model.panelWidth,
@@ -384,45 +407,67 @@ struct LauncherView: View {
                 .padding(.horizontal, Layout.Spacing.xl)
                 .frame(height: Layout.Metric.rowHeightCompact)
         } else {
-            // 可视区只有 8 行，结果上限是 30 行：方向键必须把选中项滚进视口，
-            // 否则第 9 行起"选中的是看不见的东西"。anchor 不传（默认 nil），
-            // 交给 SwiftUI 滚到刚好露出；传 .center 会让每一下都重新居中，画面乱跳。
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: Layout.Metric.rowSpacing) {
-                        ForEach(Array(rows.enumerated()), id: \.element.key) { index, result in
-                            ResultRow(result: result, isSelected: index == selection, index: index) {
-                                selection = index
-                                perform(result)
-                            }
-                            .id(result.key)
-                            .modifier(RowReveal(
-                                delay: {
-                                    guard rowStaggerArmed else { return nil }
-                                    return Double(min(index, 8)) * staggerStepSeconds
-                                },
-                                duration: rowRevealDuration,
-                                offset: Layout.Spacing.xs))
-                            .contextMenu { rowContextMenu(for: result) }
+            resultList(rows: rows)
+        }
+    }
+
+    /// OTP 结果行共用同一个时钟。每行各自起 `TimelineView` 会因为开始观察的时刻不同
+    /// 而错开一秒（同一屏出现 6s / 7s）；放在列表外层只保留一个刷新相位。
+    @ViewBuilder
+    private func resultList(rows: [ToolResult]) -> some View {
+        let hasOTP = rows.contains { result in
+            if case .copyOTP = result.action { return true }
+            return false
+        }
+        if hasOTP {
+            TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                resultListContent(rows: rows, otpDate: timeline.date)
+            }
+        } else {
+            resultListContent(rows: rows, otpDate: nil)
+        }
+    }
+
+    private func resultListContent(rows: [ToolResult], otpDate: Date?) -> some View {
+        // 可视区只有 8 行，结果上限是 30 行：方向键必须把选中项滚进视口，
+        // 否则第 9 行起"选中的是看不见的东西"。anchor 不传（默认 nil），
+        // 交给 SwiftUI 滚到刚好露出；传 .center 会让每一下都重新居中，画面乱跳。
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: Layout.Metric.rowSpacing) {
+                    ForEach(Array(rows.enumerated()), id: \.element.key) { index, result in
+                        ResultRow(result: result, isSelected: index == selection, index: index,
+                                  otpDate: otpDate) {
+                            selection = index
+                            perform(result)
                         }
+                        .id(result.key)
+                        .modifier(RowReveal(
+                            delay: {
+                                guard rowStaggerArmed else { return nil }
+                                return Double(min(index, 8)) * staggerStepSeconds
+                            },
+                            duration: rowRevealDuration,
+                            offset: Layout.Spacing.xs))
+                        .contextMenu { rowContextMenu(for: result) }
                     }
-                    .padding(.horizontal, Layout.Metric.listInset)
-                    .padding(.bottom, Layout.Metric.listBottomInset)
-                    // 词典等多行结果行高不固定，测量真实内容高度自适应，超出上限后再允许滚动。
-                    .background(GeometryReader { proxy in
-                        Color.clear
-                            .onAppear { listContentHeight = proxy.size.height }
-                            .onChange(of: proxy.size.height) { _, height in
-                                listContentHeight = height
-                            }
-                    })
                 }
-                .frame(height: rowAreaHeight(rows: rows), alignment: .top)
-                .scrollIndicators(.hidden)
-                .onChange(of: selection) { _, target in
-                    guard rows.indices.contains(target) else { return }
-                    proxy.scrollTo(rows[target].key)
-                }
+                .padding(.horizontal, Layout.Metric.listInset)
+                .padding(.bottom, Layout.Metric.listBottomInset)
+                // 词典等多行结果行高不固定，测量真实内容高度自适应，超出上限后再允许滚动。
+                .background(GeometryReader { proxy in
+                    Color.clear
+                        .onAppear { listContentHeight = proxy.size.height }
+                        .onChange(of: proxy.size.height) { _, height in
+                            listContentHeight = height
+                        }
+                })
+            }
+            .frame(height: rowAreaHeight(rows: rows), alignment: .top)
+            .scrollIndicators(.hidden)
+            .onChange(of: selection) { _, target in
+                guard rows.indices.contains(target) else { return }
+                proxy.scrollTo(rows[target].key)
             }
         }
     }
@@ -479,6 +524,7 @@ struct LauncherView: View {
             return
         }
         if isMemoMode { return }
+        if isGitHubStarsMode { return }
         if isHostsMode {
             // ⌘↵ = 勾选/取消该段，或临时禁用/恢复该行。关基座仍走视图里的二次确认。
             // 关基座要二次确认：模型挂 requestBaseOff，HostsPane 复用它已有的确认框
@@ -542,7 +588,7 @@ struct LauncherView: View {
             return
         }
         if isColorMode { return }
-        if isJSONMode || isMemoMode { return }
+        if isJSONMode || isMemoMode || isGitHubStarsMode { return }
         if isHostsMode {
             // 段列表走行选段、段内容页走行选行；跳过空行，否则 ↑↓ 会停在没信息的位置
             hostsModel.move(by: delta, store: HostsStore.shared)
@@ -594,8 +640,8 @@ struct LauncherView: View {
             fileModel.deactivate()
         }
         // 点击按钮后把焦点还给输入框，用户不用再点一次才能继续输入；
-        // JSON / 备忘工作区自带编辑框，焦点由各自的 Pane 接管。
-        if target != .json && target != .memo {
+        // JSON / 备忘工作区自带编辑框，稿纸要直接落到计算行，焦点交给内容区。
+        if target != .json && target != .memo && target != .calc && target != .githubStars {
             searchFocused = true
         }
     }
@@ -706,6 +752,9 @@ struct LauncherView: View {
         if isMemoMode {
             return Layout.Metric.barHeight + Layout.Metric.panelGap + MemoPane.contentHeight
         }
+        if isGitHubStarsMode {
+            return Layout.Metric.barHeight + Layout.Metric.panelGap + GitHubStarsPane.contentHeight
+        }
         let content = isFileMode ? fileModel.contentHeight(panelWidth: model.panelWidth) : rowAreaHeight(rows: rows)
         return Layout.Metric.barHeight + Layout.Metric.panelGap + content
     }
@@ -734,6 +783,7 @@ struct LauncherView: View {
             return
         }
         if isMemoMode { return }
+        if isGitHubStarsMode { return }
         if isFileMode {
             guard let item = fileModel.selectedItem else { return }
             execute(fileModel.primaryAction(for: item))
@@ -744,6 +794,15 @@ struct LauncherView: View {
     }
 
     private func perform(_ result: ToolResult) {
+        // 即时计算结果：回车复制、面板不收起，给一条短暂反馈。
+        if result.key == "calc:inline", case .copy(let text) = result.action {
+            if ClipboardGuard.shared.write(text) {
+                showInlineCalcNotice(L10n.Common.copied)
+            } else {
+                actionError = L10n.Actions.clipboardFailed
+            }
+            return
+        }
         // 别名编辑要开面板内的编辑框，不是外部动作（与 openTool 同一条路）。
         if case .editAppAlias(let appID) = result.action {
             beginAliasEdit(appID: appID,
@@ -808,30 +867,61 @@ struct LauncherView: View {
 
     @ViewBuilder
     private func rowContextMenu(for result: ToolResult) -> some View {
-        // 会议号行右键给「拷贝会议号」，再挂通用动作。
-        if case .joinMeeting(let code) = result.action {
-            Button(L10n.Launcher.Context.copyMeeting) { execute(.copy(code)) }
-            Divider()
-        }
-        // 词典行点一下就进词典.app；要文字就右键拷释义，否则 Enter 被跳转占掉后没地方拿全文。
-        if case .openDictionary = result.action, let detail = result.detail, !detail.isEmpty {
-            Button(L10n.Launcher.Context.copyDefinition) { execute(.copy(detail)) }
-            Divider()
-        }
-        // 动作清单与输入框「对象 动作词」共用 RowActionCatalog：这里再手写一遍，
-        // 新加的动作就会只在其中一个入口出现。
-        if let app = appTarget(of: result) {
-            let running = RowActionCatalog.RunningSnapshot()
-            let actions = RowActionCatalog.available(isRunning: running.contains(app))
-            ForEach(actions, id: \.code) { action in
-                if action.code == "alias" { Divider() }
-                Button(action.title, role: action.isDestructive ? .destructive : nil) {
-                    performRowAction(action, on: app)
-                }
-            }
+        // 即时计算行：主回车复制，次级动作记入稿纸并继续，不再重复一个含糊的“执行”。
+        if result.key == "calc:inline" {
+            Button(L10n.Calc.inlineCopy) { perform(result) }
+            Button(L10n.Calc.inlineAppend) { appendInlineCalcToSheet(result.title) }
         } else {
-            Button(L10n.Launcher.Context.execute) { perform(result) }
+            // 会议号行右键给「拷贝会议号」，再挂通用动作。
+            if case .joinMeeting(let code) = result.action {
+                Button(L10n.Launcher.Context.copyMeeting) { execute(.copy(code)) }
+                Divider()
+            }
+            // 词典行点一下就进词典.app；要文字就右键拷释义，否则 Enter 被跳转占掉后没地方拿全文。
+            if case .openDictionary = result.action, let detail = result.detail, !detail.isEmpty {
+                Button(L10n.Launcher.Context.copyDefinition) { execute(.copy(detail)) }
+                Divider()
+            }
+            // 动作清单与输入框「对象 动作词」共用 RowActionCatalog：这里再手写一遍，
+            // 新加的动作就会只在其中一个入口出现。
+            if let app = appTarget(of: result) {
+                let running = RowActionCatalog.RunningSnapshot()
+                let actions = RowActionCatalog.available(isRunning: running.contains(app))
+                ForEach(actions, id: \.code) { action in
+                    if action.code == "alias" { Divider() }
+                    Button(action.title, role: action.isDestructive ? .destructive : nil) {
+                        performRowAction(action, on: app)
+                    }
+                }
+            } else {
+                Button(L10n.Launcher.Context.execute) { perform(result) }
+            }
         }
+    }
+
+    private var inlineNoticeAnimation: Animation? {
+        let duration = a11y.motionDuration(Layout.Motion.toast, scale: settings.motionScale)
+        return duration > 0 ? .easeOut(duration: duration) : nil
+    }
+
+    private func showInlineCalcNotice(_ text: String) {
+        withAnimation(inlineNoticeAnimation) { inlineCalcNotice = text }
+        inlineCalcNoticeTask?.cancel()
+        inlineCalcNoticeTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.2))
+            guard !Task.isCancelled else { return }
+            withAnimation(inlineNoticeAnimation) { inlineCalcNotice = nil }
+        }
+    }
+
+    private func appendInlineCalcToSheet(_ expression: String) {
+        guard let next = CalcStore.shared.appendFromLauncher(expression) else {
+            actionError = CalcStore.shared.lastError ?? L10n.Calc.saveFailed
+            return
+        }
+        calcModel.focus(next.id)
+        model.query = CalcTool.openQuery
+        enterWorkspace(.calc)
     }
 
     /// 应用行与它派生的动作行都指向同一个 App。

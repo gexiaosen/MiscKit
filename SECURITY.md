@@ -27,22 +27,24 @@ The OTP subsystem has a separate architecture note: [docs/otp-architecture.md](d
 | Data | Location | Protection |
 |---|---|---|
 | OTP secrets | macOS Keychain (`SecItem*`) | Keychain ACL; no secret in UserDefaults or logs |
+| GitHub personal access token | macOS Keychain, independent service `app.misckit.github-stars` (`.dev` / `.cli` variants for non-release bundles) | Keychain ACL; never written to cache, backups, logs or error messages |
 | OTP account metadata (issuer, account name, note, order, drift, trash timestamp) | `UserDefaults` key `otp.accounts.v1` | **Plaintext JSON**. It does not contain secrets, but it does reveal service/account names. Moving this to an encrypted file is a planned hardening item. |
 | OTP local snapshots | `~/Library/Application Support/MiscKit/OTP/Backups/otp-snapshot.mkbak` | AES-256-GCM under a random 32-byte key in Keychain; `0600` file, `0700` directory; `last-good` copy |
 | OTP portable exports | User-selected path | Argon2id (`t=3`, `m=64 MiB`, `p=1`) + AES-256-GCM; user password required |
 | Hosts backups | `~/Library/Application Support/MiscKit/` | Local files created before privileged writes |
 | File index, app snapshot, settings-pane cache, Hosts state | `~/Library/Application Support/MiscKit/` | Local app data; not part of OTP backups |
 | Memos, text snippets, quicklinks | `~/Library/Application Support/MiscKit/` | **Plaintext JSON**; failed writes do not commit in-memory changes |
+| GitHub stars cache (`cache.json`) and user metadata (`user.json`: tags, aliases, notes) | `~/Library/Application Support/MiscKit/GitHubStars/` | **Plaintext JSON**; cache and user metadata are separate files; the token is never included |
 | Preferences, scratchpad, app aliases, recents | `UserDefaults` | Local app data |
-| Ordinary user-content exports | User-selected path | **Plaintext**, versioned JSON, 64 MiB limit; contains memos, snippets, quicklinks and scratchpad only |
+| Ordinary user-content exports | User-selected path | **Plaintext**, versioned JSON (format v2, v1 readable), 64 MiB limit; contains memos, snippets, quicklinks, scratchpad, and GitHub star tags/aliases/notes only (no token, no repository cache) |
 
 OTP backups contain account metadata, all secrets, notes, drift offset, and the trash. They do **not** contain hotkeys, Hosts, file indexes, or UI settings.
 
 ### Ordinary user-content backups
 
-- **Settings → General → Data Backup** exports memos, text snippets, quicklinks and scratchpad sheets to a user-selected plaintext JSON file. OTP secrets/metadata, Hosts, UI settings, permissions and indexes are excluded.
-- The format has an explicit identifier and version. Unknown versions, malformed content, duplicate IDs/keywords, unsafe quicklink schemes and files over 64 MiB are rejected. Validation of the complete payload happens before any store is modified.
-- Restore is additive and idempotent: the user sees the number of additions first; duplicate IDs or keywords keep local content. If a later write fails, retrying is safe because already imported items are skipped. A failed restore is reported as incomplete rather than as success.
+- **Settings → General → Data Backup** exports memos, text snippets, quicklinks, scratchpad sheets and GitHub star tags/aliases/notes to a user-selected plaintext JSON file. OTP secrets/metadata, Hosts, UI settings, permissions, indexes, the GitHub token and the GitHub repository cache are excluded.
+- The format has an explicit identifier and version (currently 2; version 1 backups remain readable and restorable). Unknown versions, malformed content, duplicate IDs/keywords, unsafe quicklink schemes and files over 64 MiB are rejected. Validation of the complete payload happens before any store is modified.
+- Restore is additive and idempotent: the user sees the number of additions first; duplicate IDs or keywords keep local content, and GitHub star tags/aliases/notes merge additively without overwriting local values. If a later write fails, retrying is safe because already imported items are skipped. A failed restore is reported as incomplete rather than as success.
 - These files are intentionally portable and **not encrypted**. Do not store secrets in memos, snippets, quicklinks or scratchpad if the export may leave the Mac.
 
 ### Keys and passwords
@@ -53,11 +55,13 @@ OTP backups contain account metadata, all secrets, notes, drift offset, and the 
 - A portable export is protected by a user password. Argon2id parameters read from a file are bounded (`t≤10`, `m≤256 MiB`, `p≤4`) before any work is done. A wrong password is reported as an authentication failure; a correctly decrypted but malformed payload is reported as corruption.
 - Writes use a same-directory temporary file, `fsync`, and atomic rename. An unreadable existing snapshot is copied to a conflict file before a new snapshot replaces it.
 - Restore is two-phase: allocate new Keychain accounts and write all secrets first; only after every write succeeds replace metadata. On failure, newly written keys are removed and old data is left untouched.
+- The GitHub token is validated against `GET https://api.github.com/user` before being saved, then stored in its own Keychain service (cloud sync disabled). It is sent only to `api.github.com` over HTTPS; redirects that leave that host are rejected. Disconnecting deletes the token but keeps the local cache and user metadata; clearing the cache keeps the token and user metadata.
 
 ## Network
 
-The only background network request is Sparkle's update check: once a day against the GitHub Releases `appcast.xml`, with EdDSA signature verification. There is no analytics, telemetry, crash upload, or account service.
+The only background network request is Sparkle's update check: once a day against the GitHub Releases `appcast.xml`, with EdDSA signature verification. GitHub Stars is strictly user-initiated: it contacts `https://api.github.com` only when the user connects (validating the token) or presses Sync; there is no periodic polling, no background refresh, and no request on launch. A complete sync replaces the local cache atomically; a failed or cancelled sync keeps the previous cache. There is no analytics, telemetry, crash upload, or account service.
 
+- The GitHub token is stored only in the Keychain and is never written to `cache.json`, `user.json`, ordinary user-content backups, logs or user-facing error messages.
 - OTP backups never upload themselves.
 - Portable OTP and ordinary user-content exports are written only to a path the user picks; neither is uploaded by MiscKit.
 - The OTP screen QR picker captures locally and recognizes in memory; it does not upload anything.
@@ -71,7 +75,7 @@ The only background network request is Sparkle's update check: once a day agains
 | Input Monitoring | Optional: double-tap modifier to summon | Uses `NSEvent` global monitoring, not Accessibility |
 | Screen Recording | Only when the user clicks **Choose QR on Screen…** | One capture, held in memory; no file is written. TCC may require an app restart after granting. |
 | Files & Folders | When file search/index first reads Desktop, Documents, or Downloads | macOS prompts on first access; MiscKit does not claim to know the TCC state |
-| Keychain | OTP secret reads/writes | Standard macOS Keychain access |
+| Keychain | OTP secret reads/writes; GitHub token save/read/delete | Standard macOS Keychain access |
 | LocalAuthentication | Before portable export, restore, or showing a setup key | `.deviceOwnerAuthentication`: Touch ID or device password. Daily code copying deliberately does **not** prompt. |
 | Administrator authorization | Applying `/etc/hosts` | Uses `osascript`; credentials are never stored or cached |
 

@@ -210,7 +210,7 @@ struct SnippetTests {
     @MainActor
     func everyToolIsGrouped() {
         let tools = BuiltinTools.ordered
-        #expect(tools.count == 15)
+        #expect(tools.count == 16)
         for tool in tools {
             #expect(!FeatureCatalog.summary(for: tool.id).isEmpty, "\(tool.id) 缺少功能说明")
         }

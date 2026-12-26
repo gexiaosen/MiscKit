@@ -27,6 +27,7 @@ public extension ToolID {
     static let settings = ToolID("settings")
     static let quicklink = ToolID("quicklink")
     static let dictionary = ToolID("dictionary")
+    static let githubStars = ToolID("githubStars")
 }
 
 /// 工具声明的敏感能力标签，用于设置展示与参评撤销；不是系统权限或安全沙箱。
@@ -145,12 +146,14 @@ public struct ToolResult: Identifiable, Sendable {
     public var isRunning: Bool = false
     /// 多行正文（词典释义）。有值时这一行拉高，正文排在标题下面。
     public var detail: String?
+    /// 行尾右对齐的强调文本（启动器即时计算的结果）。
+    public var trailingText: String?
 
     public init(toolID: ToolID, title: String, subtitle: String = "", symbol: String = "app",
                 score: Int = 0, action: ToolAction = .none, id: UUID = UUID(),
                 source: String = "", highlight: String? = nil,
                 iconURL: URL? = nil, sortPriority: Int = 0, key: String? = nil,
-                isRunning: Bool = false, detail: String? = nil) {
+                isRunning: Bool = false, detail: String? = nil, trailingText: String? = nil) {
         self.id = id
         self.toolID = toolID
         self.title = title
@@ -165,6 +168,7 @@ public struct ToolResult: Identifiable, Sendable {
         self.key = key ?? id.uuidString
         self.isRunning = isRunning
         self.detail = detail
+        self.trailingText = trailingText
     }
 }
 

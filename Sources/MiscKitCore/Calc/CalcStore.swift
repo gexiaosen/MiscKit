@@ -182,6 +182,43 @@ public final class CalcStore {
         return row
     }
 
+    /// 从启动器把一条算式落到当前在用稿纸，并返回下一行空行供继续输入。
+    /// 末尾已有同式时不重复追加；归档稿纸不会承接，没有在用稿纸就新建一张。
+    @discardableResult
+    public func appendFromLauncher(_ expression: String) -> CalcRow? {
+        let trimmed = expression.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        let sheetIndex: Int
+        if let selected = selectedSheetID,
+           let index = sheets.firstIndex(where: { $0.id == selected }),
+           !sheets[index].archived {
+            sheetIndex = index
+        } else if let index = sheets.firstIndex(where: { !$0.archived }) {
+            sheetIndex = index
+            selectedSheetID = sheets[index].id
+        } else {
+            let sheet = CalcSheet(name: CalcSheet.defaultName(), rows: [])
+            sheets.insert(sheet, at: 0)
+            selectedSheetID = sheet.id
+            sheetIndex = 0
+        }
+
+        // 末尾空行是给下一次输入留的；先收掉，保证追加后仍只留一条空行。
+        while let last = sheets[sheetIndex].rows.last,
+              last.expression.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            sheets[sheetIndex].rows.removeLast()
+        }
+        if sheets[sheetIndex].rows.last?.expression.trimmingCharacters(in: .whitespacesAndNewlines) != trimmed {
+            sheets[sheetIndex].rows.append(CalcRow(expression: trimmed))
+        }
+        let next = CalcRow()
+        sheets[sheetIndex].rows.append(next)
+        touch(sheets[sheetIndex])
+        persist()
+        return lastError == nil ? next : nil
+    }
+
     /// 删行：入栈以便撤销。空行不占撤销名额，免得按几次 ⌘R 之后撤销栈全是空气。
     public func deleteRow(_ rowID: UUID) {
         guard let sheetIndex = sheets.firstIndex(where: { $0.id == selectedSheetID }),
@@ -294,6 +331,7 @@ public final class CalcStore {
     }
 
     private func persist() {
+        lastError = nil
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.sortedKeys]

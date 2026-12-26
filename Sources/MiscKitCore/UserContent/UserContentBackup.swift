@@ -3,7 +3,7 @@ import Foundation
 /// 普通用户内容的明文备份。OTP 密钥、Hosts、系统设置和索引永远不属于这个文件。
 public struct UserContentBackup: Codable, Equatable, Sendable {
     public static let formatIdentifier = "misckit.user-content.backup"
-    public static let currentVersion = 1
+    public static let currentVersion = 2
 
     public var format: String
     public var version: Int
@@ -13,9 +13,12 @@ public struct UserContentBackup: Codable, Equatable, Sendable {
     public var snippets: [Snippet]
     public var quicklinks: [Quicklink]
     public var calcSheets: [CalcSheet]
+    /// 仅标签、别名、笔记；GitHub Token 与仓库缓存永不进入备份。
+    public var githubStars: GitHubStarsUserData
 
     public init(createdAt: Date = Date(), appVersion: String? = nil,
-                memos: [Memo], snippets: [Snippet], quicklinks: [Quicklink], calcSheets: [CalcSheet]) {
+                memos: [Memo], snippets: [Snippet], quicklinks: [Quicklink], calcSheets: [CalcSheet],
+                githubStars: GitHubStarsUserData = .empty) {
         self.format = Self.formatIdentifier
         self.version = Self.currentVersion
         self.createdAt = createdAt
@@ -24,10 +27,30 @@ public struct UserContentBackup: Codable, Equatable, Sendable {
         self.snippets = snippets
         self.quicklinks = quicklinks
         self.calcSheets = calcSheets
+        self.githubStars = githubStars
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case format, version, createdAt, appVersion
+        case memos, snippets, quicklinks, calcSheets, githubStars
+    }
+
+    /// v1 备份没有 githubStars 字段，读取时按空内容补齐，保持向后兼容。
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        format = try container.decode(String.self, forKey: .format)
+        version = try container.decode(Int.self, forKey: .version)
+        createdAt = try container.decode(Date.self, forKey: .createdAt)
+        appVersion = try container.decodeIfPresent(String.self, forKey: .appVersion)
+        memos = try container.decode([Memo].self, forKey: .memos)
+        snippets = try container.decode([Snippet].self, forKey: .snippets)
+        quicklinks = try container.decode([Quicklink].self, forKey: .quicklinks)
+        calcSheets = try container.decode([CalcSheet].self, forKey: .calcSheets)
+        githubStars = try container.decodeIfPresent(GitHubStarsUserData.self, forKey: .githubStars) ?? .empty
     }
 
     public var isEmpty: Bool {
-        memos.isEmpty && snippets.isEmpty && quicklinks.isEmpty && calcSheets.isEmpty
+        memos.isEmpty && snippets.isEmpty && quicklinks.isEmpty && calcSheets.isEmpty && githubStars.isEmpty
     }
 }
 
@@ -47,8 +70,19 @@ public struct UserContentRestorePreview: Equatable, Sendable {
     public let snippets: Int
     public let quicklinks: Int
     public let calcSheets: Int
+    public let githubStars: Int
 
-    public var total: Int { memos + snippets + quicklinks + calcSheets }
+    public init(createdAt: Date, memos: Int, snippets: Int, quicklinks: Int,
+                calcSheets: Int, githubStars: Int = 0) {
+        self.createdAt = createdAt
+        self.memos = memos
+        self.snippets = snippets
+        self.quicklinks = quicklinks
+        self.calcSheets = calcSheets
+        self.githubStars = githubStars
+    }
+
+    public var total: Int { memos + snippets + quicklinks + calcSheets + githubStars }
 }
 
 public struct UserContentRestoreReport: Equatable, Sendable {
@@ -56,9 +90,20 @@ public struct UserContentRestoreReport: Equatable, Sendable {
     public let snippets: UserContentMergeResult
     public let quicklinks: UserContentMergeResult
     public let calcSheets: UserContentMergeResult
+    public let githubStars: UserContentMergeResult
+
+    public init(memos: UserContentMergeResult, snippets: UserContentMergeResult,
+                quicklinks: UserContentMergeResult, calcSheets: UserContentMergeResult,
+                githubStars: UserContentMergeResult = UserContentMergeResult(added: 0, skipped: 0)) {
+        self.memos = memos
+        self.snippets = snippets
+        self.quicklinks = quicklinks
+        self.calcSheets = calcSheets
+        self.githubStars = githubStars
+    }
 
     public var totalAdded: Int {
-        memos.added + snippets.added + quicklinks.added + calcSheets.added
+        memos.added + snippets.added + quicklinks.added + calcSheets.added + githubStars.added
     }
 }
 
@@ -90,19 +135,23 @@ public struct UserContentBackupManager {
     private let snippetStore: SnippetStore
     private let quicklinkStore: QuicklinkStore
     private let calcStore: CalcStore
+    private let githubStarsStore: GitHubStarsStore
 
     public init(memoStore: MemoStore = .shared, snippetStore: SnippetStore = .shared,
-                quicklinkStore: QuicklinkStore = .shared, calcStore: CalcStore = .shared) {
+                quicklinkStore: QuicklinkStore = .shared, calcStore: CalcStore = .shared,
+                githubStarsStore: GitHubStarsStore = .shared) {
         self.memoStore = memoStore
         self.snippetStore = snippetStore
         self.quicklinkStore = quicklinkStore
         self.calcStore = calcStore
+        self.githubStarsStore = githubStarsStore
     }
 
     public func exportData(appVersion: String? = nil, now: Date = Date()) throws -> Data {
         let backup = UserContentBackup(createdAt: now, appVersion: appVersion,
                                        memos: memoStore.memos, snippets: snippetStore.snippets,
-                                       quicklinks: quicklinkStore.links, calcSheets: calcStore.sheets)
+                                       quicklinks: quicklinkStore.links, calcSheets: calcStore.sheets,
+                                       githubStars: githubStarsStore.userData)
         return try Self.encode(backup)
     }
 
@@ -145,6 +194,7 @@ public struct UserContentBackupManager {
         let linkIDs = Set(quicklinkStore.links.map(\.id))
         let linkKeywords = Set(quicklinkStore.links.map { $0.keyword.lowercased() })
         let sheetIDs = Set(calcStore.sheets.map(\.id))
+        let githubCount = (try? githubStarsStore.previewMerge(backup.githubStars))?.totalAdded ?? 0
         return UserContentRestorePreview(
             createdAt: backup.createdAt,
             memos: backup.memos.count { !memoIDs.contains($0.id) },
@@ -154,7 +204,8 @@ public struct UserContentBackupManager {
             quicklinks: backup.quicklinks.count {
                 !linkIDs.contains($0.id) && !linkKeywords.contains($0.keyword.lowercased())
             },
-            calcSheets: backup.calcSheets.count { !sheetIDs.contains($0.id) }
+            calcSheets: backup.calcSheets.count { !sheetIDs.contains($0.id) },
+            githubStars: githubCount
         )
     }
 
@@ -166,8 +217,13 @@ public struct UserContentBackupManager {
         let snippets = try snippetStore.merge(backup.snippets)
         let quicklinks = try quicklinkStore.merge(backup.quicklinks)
         let calcSheets = try calcStore.merge(backup.calcSheets)
+        let github = try githubStarsStore.merge(backup.githubStars)
+        let incomingGitHubCount = backup.githubStars.tags.count + backup.githubStars.metadata.count
+        let githubResult = UserContentMergeResult(added: github.totalAdded,
+                                                  skipped: max(0, incomingGitHubCount - github.totalAdded))
         return UserContentRestoreReport(memos: memos, snippets: snippets,
-                                        quicklinks: quicklinks, calcSheets: calcSheets)
+                                        quicklinks: quicklinks, calcSheets: calcSheets,
+                                        githubStars: githubResult)
     }
 
     public static func exportFileName(now: Date = Date()) -> String {
@@ -181,8 +237,11 @@ public struct UserContentBackupManager {
         guard backup.format == UserContentBackup.formatIdentifier else {
             throw UserContentBackupError.invalidFormat
         }
-        guard backup.version == UserContentBackup.currentVersion else {
+        guard backup.version == UserContentBackup.currentVersion || backup.version == 1 else {
             throw UserContentBackupError.unsupportedVersion(backup.version)
+        }
+        if backup.version == 1, !backup.githubStars.isEmpty {
+            throw UserContentBackupError.invalidContent("githubStars")
         }
         guard Set(backup.memos.map(\.id)).count == backup.memos.count else {
             throw UserContentBackupError.invalidContent("memos.id")
@@ -220,6 +279,12 @@ public struct UserContentBackupManager {
                   Set(sheet.rows.map(\.id)).count == sheet.rows.count else {
                 throw UserContentBackupError.invalidContent("calcSheets.rows")
             }
+        }
+
+        do {
+            _ = try backup.githubStars.validated()
+        } catch {
+            throw UserContentBackupError.invalidContent("githubStars")
         }
     }
 }

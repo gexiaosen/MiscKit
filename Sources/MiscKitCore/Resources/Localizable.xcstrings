@@ -9449,8 +9449,8 @@
     "settings.userContent.detail": {
       "extractionState": "manual",
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Export memos, snippets, quicklinks and calc sheets. Restore merges new items and keeps local content on conflicts. OTP secrets are not included." } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "导出备忘、文本片段、网址别名和稿纸；恢复时合并新增项，冲突保留本机内容。不包含 OTP 密钥。" } }
+        "en": { "stringUnit": { "state": "translated", "value": "Export memos, snippets, quicklinks, calc sheets and GitHub tags/notes. Restore merges new items and keeps local content on conflicts. OTP secrets and GitHub tokens are not included." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "导出备忘、文本片段、网址别名、稿纸以及 GitHub 标签/笔记；恢复时合并新增项，冲突保留本机内容。不包含 OTP 密钥和 GitHub Token。" } }
       }
     },
     "settings.userContent.export": {
@@ -9540,15 +9540,15 @@
     "settings.userContent.confirmFormat": {
       "extractionState": "manual",
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Add %1$lld memos, %2$lld snippets, %3$lld quicklinks and %4$lld calc sheets. Conflicts keep local content." } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "将新增 %1$lld 条备忘、%2$lld 条片段、%3$lld 条网址别名和 %4$lld 张稿纸；冲突项保留本机内容。" } }
+        "en": { "stringUnit": { "state": "translated", "value": "Add %1$lld memos, %2$lld snippets, %3$lld quicklinks, %4$lld calc sheets and %5$lld GitHub tag/note items. Conflicts keep local content." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "将新增 %1$lld 条备忘、%2$lld 条片段、%3$lld 条网址别名、%4$lld 张稿纸和 %5$lld 项 GitHub 标签/笔记；冲突项保留本机内容。" } }
       }
     },
     "settings.userContent.restoredFormat": {
       "extractionState": "manual",
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Added %1$lld memos, %2$lld snippets, %3$lld quicklinks and %4$lld calc sheets." } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "已新增 %1$lld 条备忘、%2$lld 条片段、%3$lld 条网址别名和 %4$lld 张稿纸。" } }
+        "en": { "stringUnit": { "state": "translated", "value": "Added %1$lld memos, %2$lld snippets, %3$lld quicklinks, %4$lld calc sheets and %5$lld GitHub tag/note items." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "已新增 %1$lld 条备忘、%2$lld 条片段、%3$lld 条网址别名、%4$lld 张稿纸和 %5$lld 项 GitHub 标签/笔记。" } }
       }
     },
     "settings.userContent.unsupportedVersion": {
@@ -15508,7 +15508,171 @@
           }
         }
       }
-    }
+    },
+    "tools.calc.inlineTrigger": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "expression"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "算式"
+          }
+        }
+      }
+    },
+    "tools.calc.inlineSource": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calc"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "计算"
+          }
+        }
+      }
+    },
+    "calc.inlineHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter to copy · Right-click to add to scratchpad"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回车复制 · 右键可记入稿纸"
+          }
+        }
+      }
+    },
+    "calc.inlineCopy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Result"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制结果"
+          }
+        }
+      }
+    },
+    "calc.inlineAppend": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to Scratchpad & Continue"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "记入稿纸并继续"
+          }
+        }
+      }
+    },
+    "features.summary.githubStars": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Manage starred repos with tags, notes and search. Network access only on manual sync."}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "管理 GitHub 星标仓库，支持标签、笔记和搜索；仅手动同步时联网。"}}}},
+    "tools.githubStars.title": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "GitHub Stars"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "GitHub 星标"}}}},
+    "tools.githubStars.titleRow": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Open GitHub Stars"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "打开 GitHub 星标"}}}},
+    "tools.githubStars.subtitle": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Sync, tag and note your starred repositories"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "同步、整理并备注你的星标仓库"}}}},
+    "github.error.missingToken": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Connect a GitHub token first."}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "请先连接 GitHub Token。"}}}},
+    "github.error.invalidToken": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "The GitHub token is invalid or expired."}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "GitHub Token 无效或已过期。"}}}},
+    "github.error.forbidden": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "GitHub refused this request."}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "GitHub 拒绝了这次请求。"}}}},
+    "github.error.forbiddenFormat": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "GitHub refused this request: %@"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "GitHub 拒绝了这次请求：%@"}}}},
+    "github.error.rateLimited": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "GitHub API rate limit reached. Try again later."}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "GitHub API 请求已达上限，请稍后再试。"}}}},
+    "github.error.networkFormat": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Network request failed: %@"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "网络请求失败：%@"}}}},
+    "github.error.serverFormat": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "GitHub returned an error (%lld)."}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "GitHub 返回错误（%lld）。"}}}},
+    "github.error.invalidResponse": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "GitHub returned an unreadable response."}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "GitHub 返回了无法识别的数据。"}}}},
+    "github.error.cancelled": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Sync cancelled. Cached repositories are unchanged."}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "同步已取消，旧缓存保持不变。"}}}},
+    "github.error.storageFormat": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Could not save local data: %@"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "本地数据保存失败：%@"}}}},
+    "github.error.keychain": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Could not access the Keychain."}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "无法访问钥匙串。"}}}},
+    "github.error.corruptUserData": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "GitHub tag/note data could not be read and was moved to a backup. Delete tags and notes before saving again."}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "GitHub 标签/笔记文件无法读取，已另存为备份。请先删除标签与笔记再重新保存。"}}}},
+    "github.error.emptyTagName": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Tag name cannot be empty."}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "标签名称不能为空。"}}}},
+    "github.error.duplicateTagNameFormat": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Tag “%@” already exists."}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "标签“%@”已存在。"}}}},
+    "github.error.invalidUserData": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "GitHub tag/note data is invalid."}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "GitHub 标签/笔记数据无效。"}}}},
+    "github.connect.title": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Connect GitHub Stars"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "连接 GitHub 星标"}}}},
+    "github.connect.detail": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Use a GitHub Personal Access Token to read repositories you have starred. The token is stored only in the local Keychain and sent only to api.github.com; network access happens only when you click Sync."}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "使用 GitHub Personal Access Token 读取你 Star 的仓库。Token 只保存在本机钥匙串，只发送给 api.github.com；只有你手动点击同步时才会联网。"}}}},
+    "github.connect.tokenPlaceholder": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Paste a GitHub Personal Access Token"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "粘贴 GitHub Personal Access Token"}}}},
+    "github.connect.action": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Connect & Sync"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "连接并同步"}}}},
+    "github.connect.connecting": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Validating…"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "正在验证…"}}}},
+    "github.connect.tokenHelp": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Create a minimally scoped token that can read your stars; do not grant repository write access."}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "请创建仅用于读取星标仓库的最小权限 Token，不要勾选仓库写入权限。"}}}},
+    "github.connect.tokenPage": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Open GitHub token settings"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "打开 GitHub Token 页面"}}}},
+    "github.header.connected": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Connected as %@"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "已连接 %@"}}}},
+    "github.header.syncing": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Syncing… %lld fetched"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "正在同步… 已获取 %lld 个"}}}},
+    "github.header.lastSync": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Last synced %@"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "上次同步：%@"}}}},
+    "github.header.neverSynced": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Not synced yet"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "尚未同步"}}}},
+    "github.header.sync": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Sync"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "同步"}}}},
+    "github.header.cancel": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Cancel"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "取消"}}}},
+    "github.header.more": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "More"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "更多"}}}},
+    "github.menu.disconnect": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Disconnect GitHub"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "断开 GitHub"}}}},
+    "github.menu.clearCache": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Clear Local Cache"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "清除本地缓存"}}}},
+    "github.menu.clearUserData": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Delete Tags & Notes"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "删除标签与笔记"}}}},
+    "github.confirm.disconnectTitle": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Disconnect GitHub?"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "断开 GitHub？"}}}},
+    "github.confirm.disconnectMessage": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Only the token in Keychain is removed. Cached repositories, tags and notes stay on this Mac."}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "只删除钥匙串里的 Token，本地缓存、标签和笔记都会保留。"}}}},
+    "github.confirm.clearCacheTitle": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Clear local cache?"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "清除本地缓存？"}}}},
+    "github.confirm.clearCacheMessage": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Cached repositories will be removed and fetched again on the next sync. Tags and notes are kept."}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "缓存里的仓库列表会被删除，下次同步重新获取；标签和笔记保留。"}}}},
+    "github.confirm.clearUserDataTitle": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Delete all tags and notes?"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "删除所有标签与笔记？"}}}},
+    "github.confirm.clearUserDataMessage": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "This cannot be undone. The token and repository cache are not affected."}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "此操作不可撤销；Token 和仓库缓存不受影响。"}}}},
+    "github.search.placeholder": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Search repos, tags, aliases or notes"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "搜索仓库、标签、别名或笔记"}}}},
+    "github.filter.all": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "All"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "全部"}}}},
+    "github.filter.untagged": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Untagged"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "未分组"}}}},
+    "github.filter.noted": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "With Notes"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "有笔记"}}}},
+    "github.filter.allTags": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "All Tags"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "全部标签"}}}},
+    "github.filter.tagFormat": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Tag: %@"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "标签：%@"}}}},
+    "github.sort.label": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Sort"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "排序"}}}},
+    "github.sort.starredAt": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Starred"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "收藏时间"}}}},
+    "github.sort.stars": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Stars"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "Star 数"}}}},
+    "github.sort.pushed": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Recently Pushed"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "最近推送"}}}},
+    "github.sort.name": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Name"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "名称"}}}},
+    "github.empty.noStars": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "No starred repositories yet"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "还没有同步到星标仓库"}}}},
+    "github.empty.noStarsHint": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Click Sync to fetch the repositories you starred on GitHub."}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "点击同步，从 GitHub 获取你 Star 的仓库。"}}}},
+    "github.empty.noMatch": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "No matching repositories"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "没有匹配的仓库"}}}},
+    "github.empty.select": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Select a repository to view details"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "选择一个仓库查看详情"}}}},
+    "github.detail.aliasPlaceholder": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Alias (optional)"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "别名（可选）"}}}},
+    "github.detail.notePlaceholder": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Add notes…"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "写点笔记…"}}}},
+    "github.detail.tagsTitle": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Tags"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "标签"}}}},
+    "github.detail.newTagPlaceholder": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "New tag name"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "新标签名称"}}}},
+    "github.detail.addTag": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Add"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "添加"}}}},
+    "github.detail.openRepo": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Open Repo"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "打开仓库"}}}},
+    "github.detail.openReleases": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Releases"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "Releases"}}}},
+    "github.detail.copyCloneURL": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Copy Clone URL"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "复制克隆地址"}}}},
+    "github.detail.archived": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Archived"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "已归档"}}}},
+    "github.detail.starredOn": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Starred %@"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "收藏于 %@"}}}},
+    "github.detail.pushedOn": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Pushed %@"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "推送于 %@"}}}},
+    "github.detail.saved": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Saved"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "已保存"}}}},
+    "github.notice.copiedClone": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Clone URL copied"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "已复制克隆地址"}}}},
+    "github.notice.synced": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Synced %lld starred repositories"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "已同步 %lld 个星标仓库"}}}},
+    "github.notice.clearedCache": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Local cache cleared"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "已清除本地缓存"}}}},
+    "github.notice.clearedUserData": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "All tags and notes deleted"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "已删除所有标签与笔记"}}}},
+    "github.tag.renameTitle": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Rename Tag"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "重命名标签"}}}},
+    "github.tag.renamePlaceholder": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Tag name"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "标签名称"}}}},
+    "github.tag.deleteTitle": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Delete tag “%@”?"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "删除标签“%@”？"}}}},
+    "github.tag.deleteMessage": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "It will be removed from all repositories. Notes and cached repositories are not affected."}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "该标签会从相关仓库上移除；笔记和仓库缓存不受影响。"}}}},
+    "github.tag.delete": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Delete Tag"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "删除标签"}}}},
+    "github.detail.noTags": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "No tags yet"}}, "zh-Hans": {"stringUnit": {"state": "translated", "value": "还没有标签"}}}}
   },
   "version": "1.0"
 }

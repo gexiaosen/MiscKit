@@ -12,6 +12,8 @@ private struct UserContentFixture {
     let snippetStore: SnippetStore
     let quicklinkStore: QuicklinkStore
     let calcStore: CalcStore
+    let githubStore: GitHubStarsStore
+    let githubTokenStore: GitHubTokenStore
 
     init() throws {
         root = FileManager.default.temporaryDirectory
@@ -23,11 +25,47 @@ private struct UserContentFixture {
         snippetStore = SnippetStore(fileURL: root.appendingPathComponent("snippets.json"))
         quicklinkStore = QuicklinkStore(fileURL: root.appendingPathComponent("quicklinks.json"))
         calcStore = CalcStore(defaults: defaults)
+        let secrets = InMemorySecretStore(synchronizesToCloud: false)
+        githubTokenStore = GitHubTokenStore(secrets: secrets)
+        _ = githubTokenStore.save("ghp_backup_secret_token")
+
+        let cacheURL = root.appendingPathComponent("github-cache.json")
+        let userURL = root.appendingPathComponent("github-user.json")
+        let cachedStar = GitHubStar(id: 99, fullName: "octocat/cached-only-repo",
+                                    name: "cached-only-repo", owner: "octocat",
+                                    summary: "cache should never enter backup",
+                                    htmlURL: "https://github.com/octocat/cached-only-repo",
+                                    cloneURL: "https://github.com/octocat/cached-only-repo.git",
+                                    language: "Swift", topics: [], stargazersCount: 1,
+                                    forksCount: 0, archived: false, fork: false,
+                                    pushedAt: nil, starredAt: nil,
+                                    defaultBranch: "main", license: nil)
+        let cache = GitHubStarsCache(accountLogin: "octocat",
+                                     lastSyncedAt: Date(timeIntervalSince1970: 1_760_000_000),
+                                     stars: [cachedStar])
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try encoder.encode(cache).write(to: cacheURL, options: .atomic)
+
+        githubStore = GitHubStarsStore(cacheURL: cacheURL, userURL: userURL,
+                                       tokenStore: githubTokenStore)
+    }
+
+    func sampleGitHubUserData() -> GitHubStarsUserData {
+        let tagID = UUID(uuidString: "20000000-0000-0000-0000-000000000001")!
+        let date = Date(timeIntervalSince1970: 1_760_000_000)
+        return GitHubStarsUserData(
+            tags: [GitHubStarTag(id: tagID, name: "AI", createdAt: date)],
+            metadata: [GitHubStarMetadata(repoID: 42, alias: "Swift 编译器",
+                                          note: "关注并发与宏", tagIDs: [tagID],
+                                          updatedAt: date)]
+        )
     }
 
     var manager: UserContentBackupManager {
         UserContentBackupManager(memoStore: memoStore, snippetStore: snippetStore,
-                                 quicklinkStore: quicklinkStore, calcStore: calcStore)
+                                 quicklinkStore: quicklinkStore, calcStore: calcStore,
+                                 githubStarsStore: githubStore)
     }
 
     func cleanup() {
@@ -74,7 +112,9 @@ struct UserContentBackupTests {
         let data = try fixture.manager.exportData(appVersion: "1.3.0a", now: backup.createdAt)
         let decoded = try UserContentBackupManager.decode(data)
         #expect(decoded.format == UserContentBackup.formatIdentifier)
-        #expect(decoded.version == 1)
+        #expect(decoded.version == UserContentBackup.currentVersion)
+        #expect(decoded.version == 2)
+        #expect(decoded.githubStars.isEmpty)
         #expect(decoded.memos.map(\.id) == backup.memos.map(\.id))
         #expect(decoded.snippets.map(\.id) == backup.snippets.map(\.id))
         #expect(decoded.quicklinks.map(\.id) == backup.quicklinks.map(\.id))
@@ -103,8 +143,9 @@ struct UserContentBackupTests {
         incoming.calcSheets.append(CalcSheet(name: "新增稿纸"))
 
         let preview = fixture.manager.preview(incoming)
-        let previewCounts: [Int] = [preview.memos, preview.snippets, preview.quicklinks, preview.calcSheets]
-        #expect(previewCounts == [1, 1, 1, 1])
+        let previewCounts: [Int] = [preview.memos, preview.snippets, preview.quicklinks,
+                                    preview.calcSheets, preview.githubStars]
+        #expect(previewCounts == [1, 1, 1, 1, 0])
         let report = try fixture.manager.restore(incoming)
         let addedCounts: [Int] = [report.memos.added, report.snippets.added,
                                   report.quicklinks.added, report.calcSheets.added]
@@ -196,5 +237,93 @@ struct UserContentBackupTests {
         #expect(memos.memos.isEmpty)
         #expect(snippets.snippets.isEmpty)
         #expect(links.links.isEmpty)
+    }
+
+    @Test("GitHub 标签、别名、笔记进入备份并可合并；Token 与仓库缓存永不进备份")
+    func githubUserDataRoundTripAndExclusion() throws {
+        let fixture = try UserContentFixture()
+        defer { fixture.cleanup() }
+        let githubData = fixture.sampleGitHubUserData()
+        _ = try fixture.githubStore.merge(githubData)
+        #expect(fixture.githubStore.stars.count == 1)
+
+        let data = try fixture.manager.exportData(appVersion: "1.3.2a")
+        let text = String(decoding: data, as: UTF8.self)
+        #expect(text.contains("AI"))
+        #expect(text.contains("Swift 编译器"))
+        #expect(text.contains("关注并发与宏"))
+        #expect(!text.contains("ghp_backup_secret_token"))
+        #expect(!text.contains("cached-only-repo"))
+        #expect(!text.contains("cache.json"))
+
+        let decoded = try UserContentBackupManager.decode(data)
+        #expect(decoded.version == 2)
+        #expect(decoded.githubStars == githubData)
+        #expect(decoded.githubStars.tags.map(\.name) == ["AI"])
+        #expect(decoded.githubStars.metadata.first?.alias == "Swift 编译器")
+
+        let target = try UserContentFixture()
+        defer { target.cleanup() }
+        let report = try target.manager.restore(decoded)
+        #expect(report.githubStars.added == 2)
+        #expect(target.githubStore.userData == githubData)
+        #expect(target.githubStore.metadata(for: 42).note == "关注并发与宏")
+        let preview = target.manager.preview(decoded)
+        #expect(preview.githubStars == 0)
+        #expect(preview.total == 0)
+        #expect(try target.manager.restore(decoded).totalAdded == 0)
+    }
+
+    @Test("v1 备份仍可读取与恢复；v1 不允许夹带 GitHub 用户数据")
+    func v1BackwardCompatibility() throws {
+        let fixture = try UserContentFixture()
+        defer { fixture.cleanup() }
+        let v1Data = try rawBackupData(sampleBackup())
+        var object = try #require(try JSONSerialization.jsonObject(with: v1Data) as? [String: Any])
+        object["version"] = 1
+        object.removeValue(forKey: "githubStars")
+        let legacyData = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+        let decoded = try UserContentBackupManager.decode(legacyData)
+        #expect(decoded.version == 1)
+        #expect(decoded.githubStars.isEmpty)
+        #expect(decoded.memos.count == 1)
+        #expect(try fixture.manager.restore(decoded).totalAdded == 4)
+
+        let withGitHub = UserContentBackup(
+            createdAt: Date(timeIntervalSince1970: 1_760_000_000),
+            appVersion: "1.3.2a",
+            memos: [], snippets: [], quicklinks: [], calcSheets: [],
+            githubStars: fixture.sampleGitHubUserData()
+        )
+        var v1WithGitHub = withGitHub
+        v1WithGitHub.version = 1
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let badData = try encoder.encode(v1WithGitHub)
+        #expect(throws: UserContentBackupError.invalidContent("githubStars")) {
+            try UserContentBackupManager.decode(badData)
+        }
+    }
+
+    @Test("v2 备份中的非法 GitHub 标签/引用会被拒绝")
+    func githubBackupValidation() throws {
+        var badTags = GitHubStarsUserData(tags: [
+            GitHubStarTag(name: "AI"), GitHubStarTag(name: "ai"),
+        ])
+        var backup = sampleBackup()
+        backup.githubStars = badTags
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        #expect(throws: UserContentBackupError.invalidContent("githubStars")) {
+            try UserContentBackupManager.decode(try encoder.encode(backup))
+        }
+
+        badTags = GitHubStarsUserData(tags: [], metadata: [
+            GitHubStarMetadata(repoID: 1, tagIDs: [UUID()]),
+        ])
+        backup.githubStars = badTags
+        #expect(throws: UserContentBackupError.invalidContent("githubStars")) {
+            try UserContentBackupManager.decode(try encoder.encode(backup))
+        }
     }
 }

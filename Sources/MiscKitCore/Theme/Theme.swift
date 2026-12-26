@@ -55,6 +55,7 @@ public enum Theme {
         case .quicklink: return Palette.teal
         case .dictionary: return Palette.violet
         case .meeting: return Palette.pink
+        case .githubStars: return Palette.teal
         default: return Palette.graphite
         }
     }
