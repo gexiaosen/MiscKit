@@ -42,6 +42,24 @@ struct FileIndexTests {
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     }
 
+    /// 生命周期测试要等空库首次建完索引；`waitForReady` 故意不等 `.building`
+    /// （正式搜索此时直接走兜底、不阻塞），这里一直等到就绪或明确失败。
+    @MainActor
+    private func waitUntilIndexed(_ index: FileIndex, timeout: Duration) async -> Bool {
+        let deadline = ContinuousClock.now + timeout
+        while ContinuousClock.now < deadline {
+            switch index.phase {
+            case .ready:
+                return true
+            case .failed, .disabled:
+                return false
+            case .idle, .opening, .building:
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+        }
+        return index.isReady
+    }
+
     @Test("功能开关：关闭不启动、不写新事件，恢复后同一索引可继续服务")
     @MainActor
     func featureLifecycle() async throws {
@@ -58,7 +76,7 @@ struct FileIndexTests {
 
         index.setEnabled(true)
         // CI 并行跑全量测试时主 actor 可能排队数秒；这里验证生命周期，不设性能上限。
-        let initialReady = await index.waitForReady(timeout: .seconds(20))
+        let initialReady = await waitUntilIndexed(index, timeout: .seconds(20))
         #expect(initialReady, "phase=\(index.phase), error=\(index.lastError ?? "nil")")
         #expect(index.lastError == nil)
         let count = index.indexedCount
@@ -70,7 +88,7 @@ struct FileIndexTests {
         #expect(index.indexedCount == count)
 
         index.setEnabled(true)
-        let resumedReady = await index.waitForReady(timeout: .seconds(20))
+        let resumedReady = await waitUntilIndexed(index, timeout: .seconds(20))
         #expect(resumedReady, "phase=\(index.phase), error=\(index.lastError ?? "nil")")
         index.setEnabled(false)
         #expect(index.phase == .disabled)
