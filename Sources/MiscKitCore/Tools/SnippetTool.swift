@@ -15,15 +15,13 @@ public struct SnippetTool: Tool {
     public let capabilities: Set<Capability> = [.clipboardRead]
     public var entries: [String] { [L10n.Tools.Snippet.entry] }
 
-    public static let keywords: Set<String> = [
-        "snippet", "snippets", "snip", "片段", "文本片段", "pianduan",
-    ]
+    public static let keywords: Set<String> = Set(FeatureKeywordCatalog.defaultKeywords(for: .snippet))
     private static var browseQueries: Set<String> { keywords }
 
     public var triggers: [TriggerDescriptor] {
         [
             TriggerDescriptor(code: "snippet", title: L10n.Tools.Snippet.label,
-                              kind: .keyword(["snippet", "snippets", "snip", "片段", "文本片段", "pianduan"])),
+                              kind: .keyword(FeatureKeywordCatalog.defaultKeywords(for: .snippet))),
             TriggerDescriptor(code: "snippet-any", title: L10n.Tools.Snippet.label,
                               kind: .text(label: L10n.Tools.Snippet.searchLabel, minLength: 1)),
         ]

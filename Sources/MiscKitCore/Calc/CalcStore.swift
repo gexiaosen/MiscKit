@@ -97,7 +97,8 @@ public final class CalcStore {
             sheets = []
             return
         }
-        sheets = decoded.sorted { $0.updatedAt > $1.updatedAt }
+        // 原样恢复持久化顺序：列表按新建在前保持稳定，不因最近编辑重新洗牌。
+        sheets = decoded
     }
 
     // MARK: 张
@@ -107,7 +108,7 @@ public final class CalcStore {
         return sheets.first { $0.id == id }
     }
 
-    /// 未归档的张，按最近使用排序；右侧列表就显示这个。
+    /// 未归档的张，保持稳定顺序（新建的在前）；右侧列表就显示这个。
     public var activeSheets: [CalcSheet] { sheets.filter { !$0.archived } }
     public var archivedSheets: [CalcSheet] { sheets.filter { $0.archived } }
 
@@ -155,7 +156,8 @@ public final class CalcStore {
 
     public func updateRow(_ rowID: UUID, expression: String) {
         guard let sheetIndex = sheets.firstIndex(where: { $0.id == selectedSheetID }),
-              let rowIndex = sheets[sheetIndex].rows.firstIndex(where: { $0.id == rowID }) else { return }
+              let rowIndex = sheets[sheetIndex].rows.firstIndex(where: { $0.id == rowID }),
+              sheets[sheetIndex].rows[rowIndex].expression != expression else { return }
         sheets[sheetIndex].rows[rowIndex].expression = expression
         touch(sheets[sheetIndex])
         persist()
@@ -217,6 +219,47 @@ public final class CalcStore {
         touch(sheets[sheetIndex])
         persist()
         return lastError == nil ? next : nil
+    }
+
+    /// 从启动器把一条算式带入稿纸，返回算式所在行供聚焦查看结果。
+    /// 末尾有同式时复用该行；不重复追加，末尾保留一条空行；归档稿纸不承接。
+    @discardableResult
+    public func openFromLauncher(_ expression: String) -> CalcRow? {
+        let trimmed = expression.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        let sheetIndex: Int
+        if let selected = selectedSheetID,
+           let index = sheets.firstIndex(where: { $0.id == selected }),
+           !sheets[index].archived {
+            sheetIndex = index
+        } else if let index = sheets.firstIndex(where: { !$0.archived }) {
+            sheetIndex = index
+            selectedSheetID = sheets[index].id
+        } else {
+            let sheet = CalcSheet(name: CalcSheet.defaultName(), rows: [])
+            sheets.insert(sheet, at: 0)
+            selectedSheetID = sheet.id
+            sheetIndex = 0
+        }
+
+        while let last = sheets[sheetIndex].rows.last,
+              last.expression.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            sheets[sheetIndex].rows.removeLast()
+        }
+        let expressionRow: CalcRow
+        if let existing = sheets[sheetIndex].rows.last,
+           existing.expression.trimmingCharacters(in: .whitespacesAndNewlines) == trimmed {
+            expressionRow = existing
+        } else {
+            let row = CalcRow(expression: trimmed)
+            sheets[sheetIndex].rows.append(row)
+            expressionRow = row
+        }
+        sheets[sheetIndex].rows.append(CalcRow())
+        touch(sheets[sheetIndex])
+        persist()
+        return lastError == nil ? expressionRow : nil
     }
 
     /// 删行：入栈以便撤销。空行不占撤销名额，免得按几次 ⌘R 之后撤销栈全是空气。
@@ -290,7 +333,8 @@ public final class CalcStore {
                 throw error
             }
         }
-        sheets = updated.sorted { $0.updatedAt > $1.updatedAt }
+        // 合并只追加新增，不打乱本机现有稿纸的排列顺序。
+        sheets = updated
         if selectedSheetID == nil || !sheets.contains(where: { $0.id == selectedSheetID }) {
             selectedSheetID = sheets.first?.id
         }
@@ -315,7 +359,7 @@ public final class CalcStore {
     private func touch(_ sheet: CalcSheet) {
         guard let index = sheets.firstIndex(where: { $0.id == sheet.id }) else { return }
         sheets[index].updatedAt = Date()
-        sheets.sort { $0.updatedAt > $1.updatedAt }
+        // 更新只刷新修改时间，不重排列表：点选或输入时稿纸不能突然跳到最上面。
     }
 
     private func trim() {

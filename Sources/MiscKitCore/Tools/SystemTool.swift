@@ -2,21 +2,26 @@ import Foundation
 
 @MainActor
 public struct SystemTool: Tool {
-    public init() {}
+    private let keywordStore: FeatureKeywordStore
+
+    public init(keywordStore: FeatureKeywordStore = .shared) {
+        self.keywordStore = keywordStore
+    }
+
     public let id = ToolID.system
     public var title: String { L10n.Tools.System.title }
     public let symbol = "gearshape.2"
     public let capabilities: Set<Capability> = []
     public var triggers: [TriggerDescriptor] {
         [
-            TriggerDescriptor(code: "system", title: L10n.Tools.System.title, kind: .keyword(["系统", "sys", "xitong"])),
+            TriggerDescriptor(code: "system", title: L10n.Tools.System.title,
+                              kind: .keyword(keywordStore.effectiveKeywords(for: id))),
             TriggerDescriptor(code: "system-any", title: L10n.Tools.System.actionTrigger,
                               kind: .text(label: L10n.Tools.System.actionTrigger, minLength: 2)),
         ]
     }
 
     public static var openQuery: String { L10n.effectiveLanguage == .en ? "sys" : "系统" }
-    private static let browseQueries: Set<String> = ["系统", "sys", "xitong"]
     /// 与应用名同分档时排后面：打「睡眠」不该输给某个叫睡眠的 App，但打 App 名时 App 仍优先。
     private static let actionScore = 95
 
@@ -34,7 +39,7 @@ public struct SystemTool: Tool {
                                key: "system:volume:\(percent)")]
         }
 
-        if Self.browseQueries.contains(raw.lowercased()) {
+        if keywordStore.effectiveKeywordSet(for: id).contains(raw.lowercased()) {
             // 每个分组一个档位：注册表同分按标题字母序，逐条递减会把分组切碎。
             return SystemActionCatalog.all.map { action in
                 let order = SystemActionGroup.allCases.firstIndex(of: action.group) ?? 0

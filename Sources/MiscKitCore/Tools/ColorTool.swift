@@ -4,20 +4,28 @@ import Foundation
 ///
 /// 两条入口：说"色典"进来；或者直接把 `#3A7BD5` / `rgb(58,123,213)` / `hsl(210,60%,40%)`
 /// 敲进启动器，第一行就是它 —— 后者才是这个工具真正的用法，取到一个色值时人通常不会先想词。
+@MainActor
 public struct ColorTool: Tool {
-    public init() {}
+    private let keywordStore: FeatureKeywordStore
+
+    public init(keywordStore: FeatureKeywordStore = .shared) {
+        self.keywordStore = keywordStore
+    }
+
     public let id = ToolID.color
     public var title: String { L10n.Tools.Color.title }
     public let symbol = "paintpalette.fill"
     public let capabilities: Set<Capability> = []
     public var entries: [String] { [L10n.Tools.Color.entry] }
 
-    public let triggers: [TriggerDescriptor] = [
-        TriggerDescriptor(code: "color", title: L10n.Tools.Color.trigger,
-                          kind: .keyword(["colors", "color", "colour", "色典", "色彩", "颜色", "颜色助手", "secai", "sedian", "yanse"])),
-        TriggerDescriptor(code: "color-value", title: L10n.Color.tabValue,
-                          kind: .regex(pattern: ColorTool.valuePattern, label: L10n.Color.tabValue)),
-    ]
+    public var triggers: [TriggerDescriptor] {
+        [
+            TriggerDescriptor(code: "color", title: L10n.Tools.Color.trigger,
+                              kind: .keyword(keywordStore.effectiveKeywords(for: id))),
+            TriggerDescriptor(code: "color-value", title: L10n.Color.tabValue,
+                              kind: .regex(pattern: ColorTool.valuePattern, label: L10n.Color.tabValue)),
+        ]
+    }
 
     /// 只认整段都是色值的输入：`abc` 这种半个十六进制不该弹出来抢应用名。
     public static let valuePattern = #"^(?:#[0-9a-fA-F]{3,8}|[0-9a-fA-F]{6}|rgba?\([^)]*\)|hsla?\([^)]*\))$"#

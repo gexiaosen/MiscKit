@@ -680,7 +680,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     ///
     /// ⚠ 只能改 frame，**不能把按钮搬进自建容器**：标准窗口按钮一旦离开原标题栏视图，
     /// AppKit 就不再把命中转给它 —— 上一版正是这样把三个按钮点没了的。
-    /// 偏移量按按钮实际尺寸自标定（bounds 14×14、圆点 12、内缩 1pt），不写死数字。
+    /// 偏移量按按钮实际尺寸自标定（12pt 圆点居中于按钮 frame），不写死数字。
+    ///
+    /// AppKit 在首次展示/重新布局标题栏时会把按钮 frame 重置回系统默认位置，
+    /// 所以窗口显示后、尺寸变化或重新成为主窗口时都要重新对齐一次。
     private func alignTrafficLights(in window: NSWindow) {
         guard let close = window.standardWindowButton(.closeButton),
               let bar = close.superview else { return }
@@ -699,9 +702,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if ProcessInfo.processInfo.environment["MISCKIT_DEBUG"] != nil {
             let hit = bar.hitTest(NSPoint(x: SettingsChrome.inset + 6,
                                           y: y + buttons[0].frame.height / 2))
-            NSLog("[settings] lights 圆点左上=(%.1f, %.1f) 命中=%@", x + hInset,
+            NSLog("[settings] lights 圆点左上=(%.1f, %.1f) 命中=%@ bar=%.0f",
+                  x + hInset,
                   bar.bounds.height - y - vInset - SettingsChrome.trafficLightDiameter,
-                  hit is NSButton ? "按钮（点得到）" : "空（点不到！）")
+                  hit is NSButton ? "按钮（点得到）" : "空（点不到！）",
+                  bar.bounds.height)
         }
         #endif
     }
@@ -751,18 +756,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         // 首次打开做一次短淡入；已经可见时只前置，避免每次点设置都闪一下。
         if window.isVisible {
             window.makeKeyAndOrderFront(nil)
+            alignTrafficLights(in: window)
+            DispatchQueue.main.async { [weak self, weak window] in
+                guard let self, let window else { return }
+                self.alignTrafficLights(in: window)
+            }
             return
         }
         let duration = AccessibilityPreferences.shared.motionDuration(
             Layout.Motion.settingsOpen, scale: settings.motionScale)
         window.alphaValue = duration > 0 ? 0 : 1
         window.makeKeyAndOrderFront(nil)
+        // 首次展示时 AppKit 会重新布局标题栏并把红绿灯放回系统默认位置，展示后再对齐一次。
+        alignTrafficLights(in: window)
+        DispatchQueue.main.async { [weak self, weak window] in
+            guard let self, let window else { return }
+            self.alignTrafficLights(in: window)
+        }
         guard duration > 0 else { return }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = duration
             context.timingFunction = CAMediaTimingFunction(name: .easeOut)
             window.animator().alphaValue = 1
         }
+    }
+
+    /// 设置窗切回前台、调整尺寸或屏幕参数变化时，AppKit 可能重新排标题栏，红绿灯重新落位。
+    func windowDidBecomeKey(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow, window === settingsWindow else { return }
+        alignTrafficLights(in: window)
+    }
+
+    func windowDidBecomeMain(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow, window === settingsWindow else { return }
+        alignTrafficLights(in: window)
+    }
+
+    func windowDidResize(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow, window === settingsWindow else { return }
+        alignTrafficLights(in: window)
     }
 
     /// 设置窗关掉时预览的钉住必须一起退：否则面板从此不再响应失焦隐藏，

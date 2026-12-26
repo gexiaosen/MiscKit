@@ -1,17 +1,13 @@
 import MiscKitCore
 import SwiftUI
 
-/// 数据安全与系统授权集中管理；功能开关不再决定用户能否导出既有数据。
+/// 全局页只放跨功能能力：用户内容整包备份与系统权限。
+/// 功能专属配置（例如 OTP 备份）留在各自功能的管理页里，不再挂到这里。
 struct DataSettingsPane: View {
-    @Bindable var settings: AppSettings
-
     var body: some View {
         Form {
             Section(L10n.Settings.UserContent.section) {
                 UserContentBackupSettingsContent()
-            }
-            Section(L10n.OTP.Backup.title) {
-                OTPBackupSettingsContent(settings: settings)
             }
             Section(L10n.Settings.Tab.permissions) {
                 PermissionsSettingsContent()

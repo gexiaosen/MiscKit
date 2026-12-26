@@ -50,7 +50,7 @@ public enum ActionDispatcher {
 
     public static func perform(_ action: ToolAction) async throws {
         switch action {
-        case .none, .openTool, .editAppAlias, .prefillQuery:
+        case .none, .openTool, .editAppAlias, .prefillQuery, .openCalc, .openGitHubStars:
             return
 
         case .systemAction(let code):

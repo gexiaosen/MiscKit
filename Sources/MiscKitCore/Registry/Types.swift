@@ -114,6 +114,10 @@ public enum ToolAction: Sendable {
     case openDictionary(word: String)
     /// 把一段文字塞回输入框接着打，不离开面板（「设定音量…」用它）。
     case prefillQuery(String)
+    /// 启动器算式：把算式带进稿纸工作区计算，由视图拦下，派发器不处理。
+    case openCalc(expression: String)
+    /// 在 GitHub 星标工作区定位仓库或带入搜索词，由视图拦下，派发器不处理。
+    case openGitHubStars(repoID: Int64?, search: String?)
 
     /// 执行成功后是否收起面板：拷贝类动作要留在原地。
     public var dismissesPanel: Bool {

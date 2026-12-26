@@ -446,6 +446,11 @@ struct ReminderSettingsPane: View {
     var body: some View {
         let _ = appLanguage
         Form {
+            Section {
+                FeatureKeywordEditor(toolID: .reminder)
+            } header: {
+                FeatureKeywordSectionHeader(toolID: .reminder)
+            }
             Section(L10n.Reminder.Settings.screenSection) {
                 Text(L10n.Reminder.Settings.screenDesc)
                     .font(Type.label)

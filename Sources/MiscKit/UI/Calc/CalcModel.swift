@@ -50,6 +50,20 @@ final class CalcModel {
         return row
     }
 
+    /// ↵ 提交当前行：算式成立时把结果（不带千分位）带进下一行继续算，
+    /// 空行或算式未完成/出错时仍按旧习惯插入一条空行。
+    @discardableResult
+    func submitFocused() -> CalcRow {
+        guard let id = focusedRowID,
+              let row = rows.first(where: { $0.id == id }),
+              let carried = CalcInline.carriedResult(for: row.expression, scale: store.scale) else {
+            return addRowAfterFocused()
+        }
+        let next = store.insertRow(after: id, expression: carried)
+        focusedRowID = next.id
+        return next
+    }
+
     func deleteFocused() {
         guard let id = focusedRowID else { return }
         let index = selectedIndex ?? 0
@@ -77,14 +91,22 @@ final class CalcModel {
     func copyFocusedResult() -> CopyOutcome {
         guard let id = focusedRowID,
               let row = rows.first(where: { $0.id == id }) else { return .empty }
+        return copyResult(of: id) ?? copyExpression(row)
+    }
+
+    /// 点击结果或 ⌘D：复制当前行显示的结果（普通剪贴板内容，不自动清除）。
+    func copyResult(of rowID: UUID) -> CopyOutcome? {
+        guard let row = rows.first(where: { $0.id == rowID }) else { return nil }
+        let expression = row.expression.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !expression.isEmpty,
+              case .success(let value) = CalcEvaluator.evaluate(expression) else { return nil }
+        let payload = CalcFormat.string(value, scale: store.scale, grouping: store.groupingEnabled)
+        return ClipboardGuard.shared.write(payload) ? .copied(payload) : .failed
+    }
+
+    private func copyExpression(_ row: CalcRow) -> CopyOutcome {
         let expression = row.expression.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !expression.isEmpty else { return .empty }
-        let payload: String
-        if case .success(let value) = CalcEvaluator.evaluate(expression) {
-            payload = CalcFormat.string(value, scale: store.scale, grouping: store.groupingEnabled)
-        } else {
-            payload = expression
-        }
-        return ClipboardGuard.shared.copySecret(payload) ? .copied(payload) : .failed
+        return ClipboardGuard.shared.write(expression) ? .copied(expression) : .failed
     }
 }

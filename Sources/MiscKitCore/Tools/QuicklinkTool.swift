@@ -14,14 +14,14 @@ public struct QuicklinkTool: Tool {
     public var triggers: [TriggerDescriptor] {
         [
             TriggerDescriptor(code: "quicklink", title: L10n.Tools.Quicklink.label,
-                              kind: .keyword(["quicklink", "ql", "网址", "wangzhi"])),
+                              kind: .keyword(FeatureKeywordCatalog.defaultKeywords(for: .quicklink))),
             TriggerDescriptor(code: "quicklink-any", title: L10n.Tools.Quicklink.label,
                               kind: .text(label: L10n.Tools.Quicklink.label, minLength: 1)),
         ]
     }
 
     public static var openQuery: String { L10n.effectiveLanguage == .en ? "quicklink" : "网址" }
-    private static let browseQueries: Set<String> = ["quicklink", "ql", "网址", "wangzhi"]
+    private static let browseQueries: Set<String> = Set(FeatureKeywordCatalog.defaultKeywords(for: .quicklink))
 
     public func results(for input: MatchInput, hit: MatchHit) -> [ToolResult] {
         let raw = input.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

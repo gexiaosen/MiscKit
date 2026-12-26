@@ -42,6 +42,30 @@ struct CalcStoreTests {
         #expect(reopened.selectedSheetID == first)
     }
 
+    @Test("点选与编辑不会把稿纸顶到列表最上面")
+    func selectionAndEditingKeepStableOrder() {
+        let (store, defaults, suite) = makeCalcStore()
+        defer { cleanupCalc(defaults, suite) }
+        let older = store.newSheet(date: Date(timeIntervalSince1970: 1_000))
+        let newer = store.newSheet(date: Date(timeIntervalSince1970: 2_000))
+        #expect(store.activeSheets.map(\.id) == [newer, older], "新建的排在最前")
+
+        store.selectedSheetID = older
+        #expect(store.activeSheets.map(\.id) == [newer, older], "点选只切换内容，不改变列表顺序")
+
+        let row = store.selectedSheet!.rows[0]
+        let before = store.selectedSheet!.updatedAt
+        store.updateRow(row.id, expression: "")
+        #expect(store.selectedSheet!.updatedAt == before, "内容没变时不刷新修改时间")
+        store.updateRow(row.id, expression: "1+2")
+        #expect(store.activeSheets.map(\.id) == [newer, older], "编辑后仍保持原位")
+        #expect(store.selectedSheet!.updatedAt > before)
+
+        let reopened = CalcStore(defaults: defaults)
+        #expect(reopened.activeSheets.map(\.id) == [newer, older], "重开后顺序不变")
+        #expect(reopened.selectedSheetID == older)
+    }
+
     @Test("删掉当前张后选中最近的一张")
     func deleteReassignsSelection() {
         let (store, defaults, suite) = makeCalcStore()

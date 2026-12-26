@@ -278,6 +278,38 @@ struct GitHubStarsClientTests {
             _ = try await offline.fetchStarred(token: token)
         }
     }
+
+    @Test("取消星标发送 DELETE 到 /user/starred/{owner}/{repo}，404 视为已取消")
+    func unstarSendsDelete() async throws {
+        let transport = StubGitHubTransport([
+            .response(GitHubHTTPResponse(data: Data(), statusCode: 204, headers: [:])),
+            .response(GitHubHTTPResponse(data: Data(), statusCode: 404, headers: [:])),
+        ])
+        let client = GitHubStarsClient(transport: transport)
+        try await client.unstarRepository(token: "ghp_token", owner: "apple", repo: "swift")
+        try await client.unstarRepository(token: "ghp_token", owner: "apple", repo: "swift")
+
+        let requests = await transport.requests
+        #expect(requests.count == 2)
+        #expect(requests[0].url == "https://api.github.com/user/starred/apple/swift")
+        #expect(requests[0].method == "DELETE")
+        #expect(requests[0].headers["Authorization"] == "Bearer ghp_token")
+
+        let forbidden = GitHubStarsClient(transport: StubGitHubTransport([
+            jsonReply("{\"message\":\"Resource not accessible\"}", status: 403),
+        ]))
+        do {
+            try await forbidden.unstarRepository(token: "ghp_token", owner: "apple", repo: "swift")
+            Issue.record("403 应当抛错")
+        } catch let error as GitHubStarsError {
+            #expect(error == .forbidden("Resource not accessible"))
+        }
+
+        let invalid = GitHubStarsClient(transport: StubGitHubTransport([]))
+        await #expect(throws: GitHubStarsError.invalidResponse) {
+            try await invalid.unstarRepository(token: "ghp_token", owner: "bad owner", repo: "swift")
+        }
+    }
 }
 
 // MARK: - Token store
@@ -351,16 +383,18 @@ struct GitHubStarsStoreTests {
             starItemJSON(id: 1, fullName: "apple/swift", starredAt: "2026-01-01T00:00:00Z"),
             starItemJSON(id: 2, fullName: "octocat/hello", starredAt: "2026-01-02T00:00:00Z"),
         ])
-        let pageTwo = pageJSON([
-            starItemJSON(id: 3, fullName: "new/repo", starredAt: "2026-01-03T00:00:00Z"),
+        let incrementalPage = pageJSON([
             starItemJSON(id: 4, fullName: "new/repo2", starredAt: "2026-01-04T00:00:00Z"),
+            starItemJSON(id: 3, fullName: "new/repo", starredAt: "2026-01-03T00:00:00Z"),
+            starItemJSON(id: 2, fullName: "octocat/hello", starredAt: "2026-01-02T00:00:00Z"),
+            starItemJSON(id: 1, fullName: "apple/swift", starredAt: "2026-01-01T00:00:00Z"),
         ])
         let transport = StubGitHubTransport([
             jsonReply("{\"login\":\"octocat\"}"),
             jsonReply(pageOne),
             .failure(.network("offline")),
             .cancelled,
-            jsonReply(pageTwo),
+            jsonReply(incrementalPage),
         ])
         let store = GitHubStarsStore(cacheURL: env.cacheURL, userURL: env.userURL,
                                      tokenStore: env.tokenStore,
@@ -371,7 +405,8 @@ struct GitHubStarsStoreTests {
 
         await store.sync()
         #expect(store.syncError == nil)
-        #expect(store.stars.map(\.id) == [1, 2])
+        // 全量导入按 Star 时间倒序排列（较新的仓库在前）。
+        #expect(store.stars.map(\.id) == [2, 1])
         #expect(store.accountLogin == "octocat")
         let syncedAt = try #require(store.lastSyncedAt)
         let cacheData = try Data(contentsOf: env.cacheURL)
@@ -381,17 +416,18 @@ struct GitHubStarsStoreTests {
 
         await store.sync()
         #expect(store.syncError == .network("offline"))
-        #expect(store.stars.map(\.id) == [1, 2])
+        #expect(store.stars.map(\.id) == [2, 1])
         #expect(store.lastSyncedAt == syncedAt)
 
         await store.sync()
         #expect(store.syncError == .cancelled)
-        #expect(store.stars.map(\.id) == [1, 2])
+        #expect(store.stars.map(\.id) == [2, 1])
         #expect(store.lastSyncedAt == syncedAt)
 
         await store.sync()
         #expect(store.syncError == nil)
-        #expect(store.stars.map(\.id) == [3, 4])
+        // 增量同步保留已有仓库并合并新 Star，按时间倒序排列。
+        #expect(store.stars.map(\.id) == [4, 3, 2, 1])
 
         let requests = await transport.requests
         #expect(requests.count == 5)

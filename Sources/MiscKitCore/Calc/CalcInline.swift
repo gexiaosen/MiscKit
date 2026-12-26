@@ -18,8 +18,9 @@ public enum CalcInline {
     /// 启动器输入串的求值上限；超长串不参与即时计算，避免每次击键都解析一遍。
     public static let maxExpressionLength = 500
 
-    /// `raw` 可以带 `=` 前缀强制按算式处理。未完成的算式、纯数字、日期样式输入返回 nil。
-    public static func result(for raw: String, scale: CalcScale, grouping: Bool) -> CalcInlineResult? {
+    /// 启动器算式入口：只返回规范化的算式文本，不在启动器里显示结果。
+    /// `raw` 可以带 `=` 前缀强制按算式处理；未完成、纯数字、日期样式返回 nil。
+    public static func formulaExpression(for raw: String) -> String? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
 
@@ -34,10 +35,24 @@ public enum CalcInline {
         guard !expression.isEmpty, expression.count <= maxExpressionLength else { return nil }
         guard forced || isExpression(expression) else { return nil }
         guard forced || !looksLikeDate(expression) else { return nil }
+        guard case .success = CalcEvaluator.evaluate(expression) else { return nil }
+        return expression
+    }
 
-        guard case .success(let value) = CalcEvaluator.evaluate(expression) else { return nil }
+    /// 兼容旧调用：求值并格式化。启动器现在不再直接展示这个结果，只用于核心测试与复用。
+    public static func result(for raw: String, scale: CalcScale, grouping: Bool) -> CalcInlineResult? {
+        guard let expression = formulaExpression(for: raw),
+              case .success(let value) = CalcEvaluator.evaluate(expression) else { return nil }
         return CalcInlineResult(expression: expression, value: value,
                                 formatted: CalcFormat.string(value, scale: scale, grouping: grouping))
+    }
+
+    /// 稿纸里回车带到下一行的结果：不带千分位，保证下一行可以直接继续参与运算。
+    public static func carriedResult(for expression: String, scale: CalcScale) -> String? {
+        let trimmed = expression.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              case .success(let value) = CalcEvaluator.evaluate(trimmed) else { return nil }
+        return CalcFormat.string(value, scale: scale, grouping: false)
     }
 
     /// 至少有一个运算符、括号、逗号或函数名才算算式；`2026` 这种纯数字不抢搜索。

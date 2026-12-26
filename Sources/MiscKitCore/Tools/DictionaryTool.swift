@@ -2,7 +2,12 @@ import Foundation
 
 @MainActor
 public struct DictionaryTool: Tool {
-    public init() {}
+    private let keywordStore: FeatureKeywordStore
+
+    public init(keywordStore: FeatureKeywordStore = .shared) {
+        self.keywordStore = keywordStore
+    }
+
     public let id = ToolID.dictionary
     public var title: String { L10n.Tools.Dictionary.title }
     public let symbol = "text.book.closed"
@@ -10,18 +15,17 @@ public struct DictionaryTool: Tool {
     public var triggers: [TriggerDescriptor] {
         [
             TriggerDescriptor(code: "dict", title: L10n.Tools.Dictionary.title,
-                              kind: .keyword(["dict", "词典", "字典", "cidian", "cd"])),
+                              kind: .keyword(keywordStore.effectiveKeywords(for: id))),
         ]
     }
 
     public static var openQuery: String { L10n.effectiveLanguage == .en ? "dict" : "词典" }
-    private static let keywords: Set<String> = ["dict", "词典", "字典", "cidian", "cd"]
 
     public func results(for input: MatchInput, hit: MatchHit) -> [ToolResult] {
         guard DictionaryLookup.isAvailable else { return [] }
         let raw = input.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !raw.isEmpty else { return [] }
-        guard let term = ToolQuery.strip(Self.keywords, from: raw) else { return [] }
+        guard let term = ToolQuery.strip(keywordStore.effectiveKeywordSet(for: id), from: raw) else { return [] }
 
         guard !term.isEmpty else {
             let names = DictionaryLookup.availableDictionaryNames

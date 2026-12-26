@@ -3,8 +3,19 @@ import MiscKitCore
 import SwiftUI
 
 /// 移除安全区边距，确保内容贴合窗口边框。
+/// 尺寸由 AppKit 窗口管理，不让 SwiftUI 的内容最小高度反推窗口大小——
+/// 否则切进功能详情（Form）时，窗口会被内容撑高。
 final class FullBleedHostingView<Content: View>: NSHostingView<Content> {
     override var safeAreaInsets: NSEdgeInsets { NSEdgeInsets() }
+
+    required init(rootView: Content) {
+        super.init(rootView: rootView)
+        sizingOptions = []
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
 }
 
 /// 行左侧方块：始终显示功能自己的 SF Symbol。

@@ -53,6 +53,18 @@ public final class MemoStore {
         return true
     }
 
+    /// 置顶/取消置顶只写元数据，不改内容与更新时间；不存在返回 false。
+    @discardableResult
+    public func setPinned(id: UUID, pinned: Bool) throws -> Bool {
+        guard let index = memos.firstIndex(where: { $0.id == id }) else { return false }
+        guard memos[index].pinned != pinned else { return true }
+        var updated = memos
+        updated[index].pinned = pinned
+        try persist(updated)
+        memos = updated
+        return true
+    }
+
     public func remove(id: UUID) throws {
         let updated = memos.filter { $0.id != id }
         guard updated.count != memos.count else { return }

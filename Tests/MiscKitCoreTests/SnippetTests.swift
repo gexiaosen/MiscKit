@@ -215,6 +215,11 @@ struct SnippetTests {
             #expect(!FeatureCatalog.summary(for: tool.id).isEmpty, "\(tool.id) 缺少功能说明")
         }
         let ids = Set(tools.map(\.id))
+        let customizable = Set(tools.map(\.id).filter { FeatureKeywordCatalog.supportsCustomization(for: $0) })
+        let itemBound = Set(FeatureKeywordCatalog.itemBoundTools)
+        #expect(customizable.count == 14, "14 个功能支持追加功能入口词 / 锚点词")
+        #expect(itemBound == Set<ToolID>([.snippet, .quicklink]), "文本片段与快捷网址的关键词绑定在条目上")
+        #expect(customizable.union(itemBound) == ids, "所有内建功能都必须在关键词目录里有归属")
         let grouped = Set(tools.map { FeatureCatalog.group(for: $0.id) })
         for group in FeatureGroup.allCases {
             let members = tools.filter { FeatureCatalog.group(for: $0.id) == group }

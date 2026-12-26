@@ -48,9 +48,6 @@ struct LauncherView: View {
     @State private var rowStaggerArmed = true
     /// 列表内容的真实高度。行高不固定（词典释义会换行），面板高度只能量出来，不能按行数猜。
     @State private var listContentHeight: CGFloat = 0
-    /// 即时计算复制成功后的短暂轻提示（面板不收起，所以不走 CopyHUD）。
-    @State private var inlineCalcNotice: String?
-    @State private var inlineCalcNoticeTask: Task<Void, Never>?
 
     init(panel: any PanelControlling, settings: AppSettings = .shared) {
         self.panelHandle = PanelHandle(panel)
@@ -147,23 +144,17 @@ struct LauncherView: View {
             .animation(model.isVisible ? revealAnimation : nil, value: model.revealHeight)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .overlay(alignment: .bottom) {
-            if let inlineCalcNotice {
-                Text(inlineCalcNotice)
-                    .font(Type.label.weight(.medium))
-                    .foregroundStyle(Theme.inkInverted)
-                    .padding(.horizontal, 12)
-                    .frame(height: 26)
-                    .background(Theme.ink, in: Capsule())
-                    .padding(.bottom, 10)
-                    .allowsHitTesting(false)
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
-            }
-        }
         .task(id: model.isVisible) {
             if model.isVisible {
                 prefillFromClipboardIfNeeded()
                 searchFocused = true
+            }
+        }
+        // 稿纸/备忘等工作区会把焦点交给内部输入框；退回命令列表后必须把第一响应者
+        // 还回顶部输入框，否则下一次 Esc 没有接收者，得先用鼠标点一下输入框。
+        .onChange(of: pinnedWorkspace) { old, new in
+            if old != nil, new == nil {
+                restoreSearchFocus()
             }
         }
         // 级联入场窗口：仅在列表初次出现时触发递延渐入动画，连续输入时不再重复触发。
@@ -661,6 +652,15 @@ struct LauncherView: View {
         if leaving == .json { jsonModel.reset() }
     }
 
+    /// 把键盘焦点还给顶部输入框。立即设一次，下一拍再补一次：
+    /// 工作区输入框随视图卸载时可能晚一拍才释放第一响应者，只设一次会被它盖掉。
+    private func restoreSearchFocus() {
+        searchFocused = true
+        DispatchQueue.main.async {
+            searchFocused = true
+        }
+    }
+
     /// 验收用：把模式切换的因果打到 stderr，只在 DEBUG 下且 MISCKIT_DEBUG 置位时出声。
     private func debugTrace(_ message: String) {
         #if DEBUG
@@ -774,7 +774,7 @@ struct LauncherView: View {
             return
         }
         if isCalcMode {
-            _ = calcModel.addRowAfterFocused()
+            _ = calcModel.submitFocused()
             return
         }
         if isColorMode { return }
@@ -794,13 +794,24 @@ struct LauncherView: View {
     }
 
     private func perform(_ result: ToolResult) {
-        // 即时计算结果：回车复制、面板不收起，给一条短暂反馈。
-        if result.key == "calc:inline", case .copy(let text) = result.action {
-            if ClipboardGuard.shared.write(text) {
-                showInlineCalcNotice(L10n.Common.copied)
-            } else {
-                actionError = L10n.Actions.clipboardFailed
+        // 启动器算式入口：不直接显示/复制结果，把算式带进稿纸里算并聚焦算式行。
+        if case .openCalc(let expression) = result.action {
+            guard on(.calc) else { return }
+            guard let row = CalcStore.shared.openFromLauncher(expression) else {
+                actionError = CalcStore.shared.lastError ?? L10n.Calc.saveFailed
+                return
             }
+            calcModel.focus(row.id)
+            model.query = CalcTool.openQuery
+            enterWorkspace(.calc)
+            return
+        }
+        // GitHub 星标直达/搜索：设置待定位仓库或搜索词后进入工作区。
+        if case .openGitHubStars(let repoID, let search) = result.action {
+            guard on(.githubStars) else { return }
+            GitHubStarsStore.shared.requestOpen(repoID: repoID, search: search)
+            model.query = GitHubStarsTool.openQuery
+            enterWorkspace(.githubStars)
             return
         }
         // 别名编辑要开面板内的编辑框，不是外部动作（与 openTool 同一条路）。
@@ -867,61 +878,30 @@ struct LauncherView: View {
 
     @ViewBuilder
     private func rowContextMenu(for result: ToolResult) -> some View {
-        // 即时计算行：主回车复制，次级动作记入稿纸并继续，不再重复一个含糊的“执行”。
-        if result.key == "calc:inline" {
-            Button(L10n.Calc.inlineCopy) { perform(result) }
-            Button(L10n.Calc.inlineAppend) { appendInlineCalcToSheet(result.title) }
-        } else {
-            // 会议号行右键给「拷贝会议号」，再挂通用动作。
-            if case .joinMeeting(let code) = result.action {
-                Button(L10n.Launcher.Context.copyMeeting) { execute(.copy(code)) }
-                Divider()
-            }
-            // 词典行点一下就进词典.app；要文字就右键拷释义，否则 Enter 被跳转占掉后没地方拿全文。
-            if case .openDictionary = result.action, let detail = result.detail, !detail.isEmpty {
-                Button(L10n.Launcher.Context.copyDefinition) { execute(.copy(detail)) }
-                Divider()
-            }
-            // 动作清单与输入框「对象 动作词」共用 RowActionCatalog：这里再手写一遍，
-            // 新加的动作就会只在其中一个入口出现。
-            if let app = appTarget(of: result) {
-                let running = RowActionCatalog.RunningSnapshot()
-                let actions = RowActionCatalog.available(isRunning: running.contains(app))
-                ForEach(actions, id: \.code) { action in
-                    if action.code == "alias" { Divider() }
-                    Button(action.title, role: action.isDestructive ? .destructive : nil) {
-                        performRowAction(action, on: app)
-                    }
+        // 会议号行右键给「拷贝会议号」，再挂通用动作。
+        if case .joinMeeting(let code) = result.action {
+            Button(L10n.Launcher.Context.copyMeeting) { execute(.copy(code)) }
+            Divider()
+        }
+        // 词典行点一下就进词典.app；要文字就右键拷释义，否则 Enter 被跳转占掉后没地方拿全文。
+        if case .openDictionary = result.action, let detail = result.detail, !detail.isEmpty {
+            Button(L10n.Launcher.Context.copyDefinition) { execute(.copy(detail)) }
+            Divider()
+        }
+        // 动作清单与输入框「对象 动作词」共用 RowActionCatalog：这里再手写一遍，
+        // 新加的动作就会只在其中一个入口出现。
+        if let app = appTarget(of: result) {
+            let running = RowActionCatalog.RunningSnapshot()
+            let actions = RowActionCatalog.available(isRunning: running.contains(app))
+            ForEach(actions, id: \.code) { action in
+                if action.code == "alias" { Divider() }
+                Button(action.title, role: action.isDestructive ? .destructive : nil) {
+                    performRowAction(action, on: app)
                 }
-            } else {
-                Button(L10n.Launcher.Context.execute) { perform(result) }
             }
+        } else {
+            Button(L10n.Launcher.Context.execute) { perform(result) }
         }
-    }
-
-    private var inlineNoticeAnimation: Animation? {
-        let duration = a11y.motionDuration(Layout.Motion.toast, scale: settings.motionScale)
-        return duration > 0 ? .easeOut(duration: duration) : nil
-    }
-
-    private func showInlineCalcNotice(_ text: String) {
-        withAnimation(inlineNoticeAnimation) { inlineCalcNotice = text }
-        inlineCalcNoticeTask?.cancel()
-        inlineCalcNoticeTask = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(1.2))
-            guard !Task.isCancelled else { return }
-            withAnimation(inlineNoticeAnimation) { inlineCalcNotice = nil }
-        }
-    }
-
-    private func appendInlineCalcToSheet(_ expression: String) {
-        guard let next = CalcStore.shared.appendFromLauncher(expression) else {
-            actionError = CalcStore.shared.lastError ?? L10n.Calc.saveFailed
-            return
-        }
-        calcModel.focus(next.id)
-        model.query = CalcTool.openQuery
-        enterWorkspace(.calc)
     }
 
     /// 应用行与它派生的动作行都指向同一个 App。

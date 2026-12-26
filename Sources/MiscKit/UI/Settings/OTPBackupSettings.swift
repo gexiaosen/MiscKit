@@ -3,7 +3,27 @@ import MiscKitCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// 设置「功能」页里的 OTP 备份区。只负责把用户的选择交给 `OTPBackupManager`，
+/// OTP 自己的管理页：备份与恢复属于 OTP 功能专属配置，只从「设置 → 功能 → OTP → 管理」进入。
+struct OTPSettingsPane: View {
+    @Bindable var settings: AppSettings
+
+    var body: some View {
+        Form {
+            Section {
+                FeatureKeywordEditor(toolID: .otp)
+            } header: {
+                FeatureKeywordSectionHeader(toolID: .otp)
+            }
+            Section(L10n.OTP.Backup.title) {
+                OTPBackupSettingsContent(settings: settings)
+            }
+        }
+        .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
+    }
+}
+
+/// OTP 备份区的具体内容。只负责把用户的选择交给 `OTPBackupManager`，
 /// 加密、落盘、两阶段恢复都在 Core 里，视图不碰密钥。
 struct OTPBackupSettingsContent: View {
     @Bindable var settings: AppSettings

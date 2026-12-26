@@ -4,9 +4,11 @@ import Foundation
 @MainActor
 public struct MemoTool: Tool {
     private let store: MemoStore
+    private let keywordStore: FeatureKeywordStore
 
-    public init(store: MemoStore = .shared) {
+    public init(store: MemoStore = .shared, keywordStore: FeatureKeywordStore = .shared) {
         self.store = store
+        self.keywordStore = keywordStore
     }
 
     public let id = ToolID.memo
@@ -15,22 +17,20 @@ public struct MemoTool: Tool {
     public let capabilities: Set<Capability> = []
     public var entries: [String] { [L10n.Tools.Memo.entry] }
 
-    public static let keywords: Set<String> = ["memo", "memos", "备忘", "便签", "beiwang"]
-
     public static var openQuery: String { L10n.effectiveLanguage == .en ? "memo" : "备忘" }
 
     public var triggers: [TriggerDescriptor] {
         [
             TriggerDescriptor(code: "memo", title: L10n.Tools.Memo.title,
-                              kind: .keyword(["memo", "memos", "备忘", "便签", "beiwang"])),
+                              kind: .keyword(keywordStore.effectiveKeywords(for: id))),
             TriggerDescriptor(code: "memo-search", title: L10n.Tools.Memo.searchLabel,
                               kind: .text(label: L10n.Tools.Memo.searchLabel, minLength: 2)),
         ]
     }
 
     /// 进入工作区时带进编辑框的种子文字：`备忘 买牛奶` → `买牛奶`。
-    public static func seed(from query: String) -> String {
-        let rest = ToolQuery.strip(keywords, from: query)?
+    public static func seed(from query: String, keywordStore: FeatureKeywordStore = .shared) -> String {
+        let rest = ToolQuery.strip(keywordStore.effectiveKeywordSet(for: .memo), from: query)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return rest
     }
@@ -39,7 +39,7 @@ public struct MemoTool: Tool {
         let raw = input.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !raw.isEmpty else { return [] }
 
-        if let term = ToolQuery.strip(Self.keywords, from: raw) {
+        if let term = ToolQuery.strip(keywordStore.effectiveKeywordSet(for: id), from: raw) {
             let trimmedTerm = term.trimmingCharacters(in: .whitespacesAndNewlines)
             var rows: [ToolResult] = []
             if trimmedTerm.isEmpty {

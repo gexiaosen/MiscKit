@@ -52,6 +52,20 @@ struct CalcInlineTests {
         #expect(result("=2026/12/26") != nil)
     }
 
+    @Test("回车带到下一行的结果不带千分位，能直接继续参与运算")
+    func carriedResultIsPlainNumeric() throws {
+        #expect(CalcInline.carriedResult(for: "1+2*3", scale: .two) == "7")
+        #expect(CalcInline.carriedResult(for: "1000*2", scale: .two) == "2000")
+        #expect(CalcInline.carriedResult(for: "1/4", scale: .two) == "0.25")
+        #expect(CalcInline.carriedResult(for: "10/3", scale: .two) == "3.33")
+        #expect(CalcInline.carriedResult(for: "1/4", scale: .zero) == "0")
+        #expect(CalcInline.carriedResult(for: "1+", scale: .two) == nil)
+        #expect(CalcInline.carriedResult(for: "", scale: .two) == nil)
+        #expect(CalcInline.carriedResult(for: "1/0", scale: .two) == nil)
+        let carried = try #require(CalcInline.carriedResult(for: "1000*2", scale: .two))
+        #expect(CalcInline.carriedResult(for: "\(carried)+5", scale: .two) == "2005")
+    }
+
     @Test("未完成、无效、纯文字、空串和超长串都不出结果")
     func rejectsIncompleteAndInvalidInput() {
         #expect(result("") == nil)
@@ -113,6 +127,25 @@ struct CalcLauncherAppendTests {
         #expect(reopened.selectedSheet?.rows.last?.id != second.id)
     }
 
+    @Test("启动器带入算式：落到算式行并留好下一空行，重复同式不重复追加")
+    func openFromLauncherFocusesExpressionRow() throws {
+        let (store, defaults, suite) = makeInlineCalcStore()
+        defer { cleanupInlineCalc(defaults, suite) }
+        let row = try #require(store.openFromLauncher("  1+2  "))
+        #expect(row.expression == "1+2")
+        #expect(store.selectedSheet?.rows.map(\.expression) == ["1+2", ""])
+        #expect(store.selectedSheet?.rows.first?.id == row.id)
+
+        let same = try #require(store.openFromLauncher("1+2"))
+        #expect(same.id == row.id)
+        #expect(store.selectedSheet?.rows.map(\.expression) == ["1+2", ""])
+
+        let second = try #require(store.openFromLauncher("3*4"))
+        #expect(second.expression == "3*4")
+        #expect(store.selectedSheet?.rows.map(\.expression) == ["1+2", "3*4", ""])
+        #expect(try CalcStore(defaults: defaults).selectedSheet?.rows.map(\.expression) == ["1+2", "3*4", ""])
+    }
+
     @Test("当前稿纸已归档时落到首个在用稿纸，全归档时新建")
     func avoidsArchivedSelectedSheet() throws {
         let (store, defaults, suite) = makeInlineCalcStore()
@@ -142,21 +175,21 @@ struct CalcToolInlineTests {
         CalcTool().results(for: MatchInput(text: text), hit: MatchHit(score: 88))
     }
 
-    @Test("完整算式返回一行结果：回车复制，并带行尾等值文本")
-    func inlineResultRow() throws {
+    @Test("完整算式只给稿纸入口：回车把算式带入稿纸，不在启动器直接显示结果")
+    func formulaEntryRow() throws {
         let rows = results("1+2*3")
         #expect(rows.count == 1)
         let row = try #require(rows.first)
-        #expect(row.key == "calc:inline")
-        #expect(row.title == "1+2*3")
-        #expect(row.trailingText == "= 7")
-        #expect(row.subtitle == L10n.Calc.inlineHint)
-        #expect(row.source == L10n.Tools.Calc.inlineSource)
-        guard case .copy(let output) = row.action else {
-            Issue.record("即时计算结果应直接复制结果")
+        #expect(row.key == "calc:formula")
+        #expect(row.title == L10n.Tools.Calc.inlineSource)
+        #expect(row.subtitle == L10n.Tools.Calc.formulaSubtitle)
+        #expect(row.source == L10n.Tools.Calc.titleRow)
+        #expect(row.trailingText == nil)
+        guard case .openCalc(let expression) = row.action else {
+            Issue.record("公式入口应把算式带入稿纸")
             return
         }
-        #expect(output == "7")
+        #expect(expression == "1+2*3")
     }
 
     @Test("关键词只给打开稿纸入口；普通文字不伪造结果")
@@ -173,10 +206,11 @@ struct CalcToolInlineTests {
         #expect(results("2026-12-26").isEmpty)
 
         let forcedRows = results("=2026-12-26")
-        #expect(forcedRows.map(\.key) == ["calc:inline"])
-        let store = CalcStore.shared
-        let expected = CalcFormat.string(Decimal(1988), scale: store.scale,
-                                         grouping: store.groupingEnabled)
-        #expect(forcedRows.first?.trailingText == "= \(expected)")
+        #expect(forcedRows.map(\.key) == ["calc:formula"])
+        guard case .openCalc(let forcedExpression) = try #require(forcedRows.first).action else {
+            Issue.record("= 前缀应强制按算式带入稿纸")
+            return
+        }
+        #expect(forcedExpression == "2026-12-26")
     }
 }

@@ -87,8 +87,41 @@ struct MemoTests {
 
         #expect(throws: (any Error).self) { try store.add(text: "新内容") }
         #expect(throws: (any Error).self) { try store.update(id: original.id, text: "改坏") }
+        #expect(throws: (any Error).self) { try store.setPinned(id: original.id, pinned: true) }
         #expect(throws: (any Error).self) { try store.remove(id: original.id) }
         #expect(store.memos.map(\.text) == ["原文"])
+        #expect(store.memo(id: original.id)?.pinned == false)
+    }
+
+    @Test("置顶持久化且不改更新时间，旧文件缺少 pinned 时按未置顶读入")
+    @MainActor
+    func pinPersistsAndLegacyDecodes() throws {
+        let file = tempFile()
+        let store = MemoStore(fileURL: file)
+        let first = try #require(try store.add(text: "第一条", now: date(10)))
+        let second = try #require(try store.add(text: "第二条", now: date(20)))
+
+        #expect(try store.setPinned(id: first.id, pinned: true))
+        #expect(try store.setPinned(id: first.id, pinned: true), "重复设置同一状态不重复写盘")
+        #expect(store.memo(id: first.id)?.pinned == true)
+        #expect(store.memo(id: first.id)?.updatedAt == date(10), "置顶不改内容更新时间")
+        #expect(store.memos.map(\.id) == [second.id, first.id], "置顶只影响展示顺序，不挪存储顺序")
+        #expect(try store.setPinned(id: UUID(), pinned: true) == false)
+
+        let reopened = MemoStore(fileURL: file)
+        #expect(reopened.memo(id: first.id)?.pinned == true)
+        #expect(reopened.memo(id: second.id)?.pinned == false)
+
+        let legacyFile = tempFile()
+        try FileManager.default.createDirectory(at: legacyFile.deletingLastPathComponent(),
+                                                withIntermediateDirectories: true)
+        let legacyID = UUID()
+        let legacy = """
+        [{"id":"\(legacyID.uuidString)","text":"旧备忘","createdAt":0,"updatedAt":0}]
+        """
+        try Data(legacy.utf8).write(to: legacyFile)
+        let legacyStore = MemoStore(fileURL: legacyFile)
+        #expect(legacyStore.memo(id: legacyID)?.pinned == false)
     }
 
     @Test("搜索：标题命中优先，正文命中其次")

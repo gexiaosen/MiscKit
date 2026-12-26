@@ -1,14 +1,14 @@
 import Foundation
 
-private func keywords(_ words: String...) -> [TriggerDescriptor] {
-    [TriggerDescriptor(code: words.first ?? "", title: words.joined(separator: " / "),
-                       kind: .keyword(words))]
-}
-
 /// 内置工具：声明触发语义、所需能力与结果行，由 `BuiltinTools.registerAll` 统一注册。
 @MainActor
 public struct FilesTool: Tool {
-    public init() {}
+    private let keywordStore: FeatureKeywordStore
+
+    public init(keywordStore: FeatureKeywordStore = .shared) {
+        self.keywordStore = keywordStore
+    }
+
     public let id = ToolID.files
     public var title: String { L10n.Tools.Files.title }
     public let symbol = "folder"
@@ -16,7 +16,8 @@ public struct FilesTool: Tool {
     /// 关键词直达文件模式；任意文本再给一行"搜索文件"，由启动器与其它结果按分数混排。
     public var triggers: [TriggerDescriptor] {
         [
-            TriggerDescriptor(code: "file", title: L10n.Tools.Files.trigger, kind: .keyword(["file", "文件", "wenjian"])),
+            TriggerDescriptor(code: "file", title: L10n.Tools.Files.trigger,
+                              kind: .keyword(keywordStore.effectiveKeywords(for: id))),
             TriggerDescriptor(code: "file-any", title: L10n.Tools.Files.search,
                               kind: .text(label: L10n.Tools.Files.search, minLength: 1)),
         ]
@@ -46,7 +47,12 @@ public struct FilesTool: Tool {
 
 @MainActor
 public struct MeetingTool: Tool {
-    public init() {}
+    private let keywordStore: FeatureKeywordStore
+
+    public init(keywordStore: FeatureKeywordStore = .shared) {
+        self.keywordStore = keywordStore
+    }
+
     public let id = ToolID.meeting
     public var title: String { L10n.Tools.Meeting.title }
     public let symbol = "video.fill"
@@ -72,7 +78,8 @@ public struct MeetingTool: Tool {
 
     public func results(for input: MatchInput, hit: MatchHit) -> [ToolResult] {
         guard let text = input.text,
-              let candidate = MeetingCodeRecognizer.recognize(text) else { return [] }
+              let candidate = MeetingCodeRecognizer.recognize(
+                  text, anchors: keywordStore.effectiveKeywords(for: id)) else { return [] }
         let rowTitle = L10n.Tools.Meeting.rowTitle(candidate.formatted)
         let reason: String
         switch candidate.anchor {
@@ -95,7 +102,12 @@ public struct MeetingTool: Tool {
 
 @MainActor
 public struct OTPTool: Tool {
-    public init() {}
+    private let keywordStore: FeatureKeywordStore
+
+    public init(keywordStore: FeatureKeywordStore = .shared) {
+        self.keywordStore = keywordStore
+    }
+
     public let id = ToolID.otp
     public let title = "OTP"
     public let symbol = "key.fill"
@@ -103,7 +115,8 @@ public struct OTPTool: Tool {
     /// 点行进入工作区时用的查询词，也要能被自己的关键词命中。
     public static var openQuery: String { L10n.effectiveLanguage == .en ? "otp" : "验证码" }
     public var triggers: [TriggerDescriptor] {
-        keywords("otp", "验证码", "yanzhengma", "totp") + [
+        [TriggerDescriptor(code: "otp", title: keywordStore.effectiveKeywords(for: id).joined(separator: " / "),
+                           kind: .keyword(keywordStore.effectiveKeywords(for: id)))] + [
             TriggerDescriptor(code: "otp.account", title: L10n.Tools.OTP.triggerAccount,
                               kind: .text(label: L10n.Tools.OTP.triggerAccount, minLength: 2)),
         ]
@@ -167,26 +180,36 @@ public struct OTPTool: Tool {
 
 @MainActor
 public struct CalcTool: Tool {
-    public init() {}
+    private let keywordStore: FeatureKeywordStore
+
+    public init(keywordStore: FeatureKeywordStore = .shared) {
+        self.keywordStore = keywordStore
+    }
+
     public let id = ToolID.calc
     public var title: String { L10n.Tools.Calc.title }
     public let symbol = "plus.forwardslash.minus"
     public let capabilities: Set<Capability> = []
     public static var openQuery: String { L10n.effectiveLanguage == .en ? "calc" : "稿纸" }
-    public let triggers = keywords("calc", "js", "算", "稿纸", "gaozhi") + [
-        TriggerDescriptor(code: "calc.expression", title: L10n.Tools.Calc.inlineTrigger,
-                          kind: .text(label: L10n.Tools.Calc.inlineTrigger, minLength: 1)),
-    ]
+    public var triggers: [TriggerDescriptor] {
+        let words = keywordStore.effectiveKeywords(for: id)
+        return [
+            TriggerDescriptor(code: "calc", title: words.joined(separator: " / "),
+                              kind: .keyword(words)),
+            TriggerDescriptor(code: "calc.expression", title: L10n.Tools.Calc.inlineTrigger,
+                              kind: .text(label: L10n.Tools.Calc.inlineTrigger, minLength: 1)),
+        ]
+    }
     public func results(for input: MatchInput, hit: MatchHit) -> [ToolResult] {
         let store = CalcStore.shared
         var rows: [ToolResult] = []
-        if let inline = CalcInline.result(for: input.text ?? "", scale: store.scale,
-                                          grouping: store.groupingEnabled) {
-            rows.append(ToolResult(toolID: id, title: inline.expression,
-                                   subtitle: L10n.Calc.inlineHint, symbol: symbol,
-                                   score: hit.score, action: .copy(inline.formatted),
-                                   source: L10n.Tools.Calc.inlineSource, highlight: "",
-                                   key: "calc:inline", trailingText: "= \(inline.formatted)"))
+        if let expression = CalcInline.formulaExpression(for: input.text ?? "") {
+            // 启动器不直接展示结果，只给稿纸入口；回车把算式带进稿纸里算。
+            rows.append(ToolResult(toolID: id, title: L10n.Tools.Calc.inlineSource,
+                                   subtitle: L10n.Tools.Calc.formulaSubtitle, symbol: symbol,
+                                   score: hit.score, action: .openCalc(expression: expression),
+                                   source: L10n.Tools.Calc.titleRow, highlight: "",
+                                   key: "calc:formula"))
         }
         let keywordHit = triggers.contains { trigger in
             guard case .keyword = trigger.kind else { return false }
@@ -204,14 +227,23 @@ public struct CalcTool: Tool {
 
 @MainActor
 public struct ReminderTool: Tool {
-    public init() {}
+    private let keywordStore: FeatureKeywordStore
+
+    public init(keywordStore: FeatureKeywordStore = .shared) {
+        self.keywordStore = keywordStore
+    }
+
     public let id = ToolID.reminder
     public var title: String { L10n.Tools.Reminder.title }
     public let symbol = "drop.halffull"
     public let capabilities: Set<Capability> = []
     /// 进入提醒页时用的查询词，也要能被自己的关键词命中。
     public static var openQuery: String { L10n.effectiveLanguage == .en ? "remind" : "提醒" }
-    public let triggers = keywords("remind", "提醒", "tixing", "喝水", "站立", "heshui")
+    public var triggers: [TriggerDescriptor] {
+        let words = keywordStore.effectiveKeywords(for: id)
+        return [TriggerDescriptor(code: "remind", title: words.joined(separator: " / "),
+                                  kind: .keyword(words))]
+    }
     public func results(for input: MatchInput, hit: MatchHit) -> [ToolResult] {
         [ToolResult(toolID: id, title: L10n.Tools.Reminder.titleRow,
                     symbol: symbol, score: hit.score, action: .openTool(id),
@@ -221,12 +253,21 @@ public struct ReminderTool: Tool {
 
 @MainActor
 public struct HostsTool: Tool {
-    public init() {}
+    private let keywordStore: FeatureKeywordStore
+
+    public init(keywordStore: FeatureKeywordStore = .shared) {
+        self.keywordStore = keywordStore
+    }
+
     public let id = ToolID.hosts
     public let title = "Hosts"
     public let symbol = "network"
     public let capabilities: Set<Capability> = [.fileWrite]
-    public let triggers = keywords("hosts", "host")
+    public var triggers: [TriggerDescriptor] {
+        let words = keywordStore.effectiveKeywords(for: id)
+        return [TriggerDescriptor(code: "hosts", title: words.joined(separator: " / "),
+                                  kind: .keyword(words))]
+    }
     public func results(for input: MatchInput, hit: MatchHit) -> [ToolResult] {
         [ToolResult(toolID: id, title: L10n.Tools.Hosts.titleRow,
                     symbol: symbol, score: hit.score, action: .openTool(id),

@@ -76,7 +76,8 @@ public enum MeetingCodeRecognizer {
         return runs
     }
 
-    public static func recognize(_ text: String) -> MeetingCandidate? {
+    public static func recognize(_ text: String,
+                                 anchors: [String] = MeetingCodeRecognizer.anchors) -> MeetingCandidate? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
 

@@ -34,17 +34,18 @@ The OTP subsystem has a separate architecture note: [docs/otp-architecture.md](d
 | Hosts backups | `~/Library/Application Support/MiscKit/` | Local files created before privileged writes |
 | File index, app snapshot, settings-pane cache, Hosts state | `~/Library/Application Support/MiscKit/` | Local app data; not part of OTP backups |
 | Memos, text snippets, quicklinks | `~/Library/Application Support/MiscKit/` | **Plaintext JSON**; failed writes do not commit in-memory changes |
-| GitHub stars cache (`cache.json`) and user metadata (`user.json`: tags, aliases, notes) | `~/Library/Application Support/MiscKit/GitHubStars/` | **Plaintext JSON**; cache and user metadata are separate files; the token is never included |
+| GitHub stars cache (`cache.json`), user data (`user.json`: tags, aliases, notes, release subscriptions and read states) and release cache (`releases.json`: release history/latest anchors) | `~/Library/Application Support/MiscKit/GitHubStars/` | **Plaintext JSON**; repository cache, user data and release cache are separate files; token is never included |
 | Preferences, scratchpad, app aliases, recents | `UserDefaults` | Local app data |
-| Ordinary user-content exports | User-selected path | **Plaintext**, versioned JSON (format v2, v1 readable), 64 MiB limit; contains memos, snippets, quicklinks, scratchpad, and GitHub star tags/aliases/notes only (no token, no repository cache) |
+| GitHub Stars preferences | `UserDefaults` key `githubStars.preferences.v1` | Local app data (sync/display/release preferences; no secrets) |
+| Ordinary user-content exports | User-selected path | **Plaintext**, versioned JSON (format v2, v1 readable), 64 MiB limit; contains memos, snippets, quicklinks, scratchpad, and GitHub user data (tags, aliases, notes, release subscriptions/read states) only (no token or repository/release cache) |
 
 OTP backups contain account metadata, all secrets, notes, drift offset, and the trash. They do **not** contain hotkeys, Hosts, file indexes, or UI settings.
 
 ### Ordinary user-content backups
 
-- **Settings → General → Data Backup** exports memos, text snippets, quicklinks, scratchpad sheets and GitHub star tags/aliases/notes to a user-selected plaintext JSON file. OTP secrets/metadata, Hosts, UI settings, permissions, indexes, the GitHub token and the GitHub repository cache are excluded.
+- **Settings → Data & Permissions → Data Backup** exports memos, text snippets, quicklinks, scratchpad sheets and GitHub user data (tags, aliases, notes, release subscriptions and read states) to a user-selected plaintext JSON file. OTP secrets/metadata, Hosts, UI settings, permissions, indexes, the GitHub token and the GitHub repository/release caches are excluded.
 - The format has an explicit identifier and version (currently 2; version 1 backups remain readable and restorable). Unknown versions, malformed content, duplicate IDs/keywords, unsafe quicklink schemes and files over 64 MiB are rejected. Validation of the complete payload happens before any store is modified.
-- Restore is additive and idempotent: the user sees the number of additions first; duplicate IDs or keywords keep local content, and GitHub star tags/aliases/notes merge additively without overwriting local values. If a later write fails, retrying is safe because already imported items are skipped. A failed restore is reported as incomplete rather than as success.
+- Restore is additive and idempotent: the user sees the number of additions first; duplicate IDs or keywords keep local content, and GitHub user data merges additively without overwriting local values (invalid tag appearance, duplicate subscriptions/read states or unknown tag references are rejected). If a later write fails, retrying is safe because already imported items are skipped. A failed restore is reported as incomplete rather than as success.
 - These files are intentionally portable and **not encrypted**. Do not store secrets in memos, snippets, quicklinks or scratchpad if the export may leave the Mac.
 
 ### Keys and passwords
@@ -59,9 +60,9 @@ OTP backups contain account metadata, all secrets, notes, drift offset, and the 
 
 ## Network
 
-The only background network request is Sparkle's update check: once a day against the GitHub Releases `appcast.xml`, with EdDSA signature verification. GitHub Stars is strictly user-initiated: it contacts `https://api.github.com` only when the user connects (validating the token) or presses Sync; there is no periodic polling, no background refresh, and no request on launch. A complete sync replaces the local cache atomically; a failed or cancelled sync keeps the previous cache. There is no analytics, telemetry, crash upload, or account service.
+The only background network request is Sparkle's update check: once a day against the GitHub Releases `appcast.xml`, with EdDSA signature verification. GitHub Stars contacts `https://api.github.com` over HTTPS only for token validation, sync (on connect, on workspace open/interval per preferences, or manual sync), release update checks, and loading README/release lists; there is no timer or background refresh when the workspace is closed. A complete sync replaces the local cache atomically; a failed or cancelled sync keeps the previous cache. The current UI makes no AI analysis or translation requests. There is no analytics, telemetry, crash upload, or account service.
 
-- The GitHub token is stored only in the Keychain and is never written to `cache.json`, `user.json`, ordinary user-content backups, logs or user-facing error messages.
+- The GitHub token is stored only in the Keychain and is never written to `cache.json`, `user.json`, `releases.json`, ordinary user-content backups, logs or user-facing error messages.
 - OTP backups never upload themselves.
 - Portable OTP and ordinary user-content exports are written only to a path the user picks; neither is uploaded by MiscKit.
 - The OTP screen QR picker captures locally and recognizes in memory; it does not upload anything.

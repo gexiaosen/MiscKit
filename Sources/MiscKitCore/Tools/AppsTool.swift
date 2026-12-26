@@ -2,20 +2,24 @@ import Foundation
 
 @MainActor
 public struct AppsTool: Tool {
-    public init() {}
+    private let keywordStore: FeatureKeywordStore
+
+    public init(keywordStore: FeatureKeywordStore = .shared) {
+        self.keywordStore = keywordStore
+    }
+
     public let id = ToolID.apps
     public var title: String { L10n.Tools.Apps.title }
     public let symbol = "square.grid.2x2"
     public let capabilities: Set<Capability> = []
     public var triggers: [TriggerDescriptor] {
         [
-            TriggerDescriptor(code: "app", title: L10n.Tools.Apps.trigger, kind: .keyword(["app", "apps", "应用", "yingyong"])),
+            TriggerDescriptor(code: "app", title: L10n.Tools.Apps.trigger,
+                              kind: .keyword(keywordStore.effectiveKeywords(for: id))),
             TriggerDescriptor(code: "app-any", title: L10n.Tools.Apps.anyTitle,
                               kind: .text(label: L10n.Tools.Apps.anyLabel, minLength: 1)),
         ]
     }
-
-    private static let browseQueries: Set<String> = ["app", "apps", "应用", "yingyong"]
 
     /// 动作行压过普通应用行，也压过「搜索文件」那条 82 分的兜底。
     private static let actionScore = 94
@@ -28,7 +32,7 @@ public struct AppsTool: Tool {
         let running = RowActionCatalog.RunningSnapshot()
         if let rows = actionRows(for: raw, running: running), !rows.isEmpty { return rows }
 
-        let isBrowse = Self.browseQueries.contains(raw.lowercased())
+        let isBrowse = keywordStore.effectiveKeywordSet(for: id).contains(raw.lowercased())
         let index = AppIndex.shared
         let hits = isBrowse ? index.topApps(limit: 8) : index.search(raw, limit: 8)
 

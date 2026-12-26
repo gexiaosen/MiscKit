@@ -1,3 +1,4 @@
+import AppKit
 import MiscKitCore
 import SwiftUI
 
@@ -86,8 +87,13 @@ struct CalcPane: View {
     private var keyboardLayer: some View {
         VStack(spacing: 0) {
             Button("") {
-                if case .failed = model.copyFocusedResult() {
+                switch model.copyFocusedResult() {
+                case .copied:
+                    showNotice(L10n.Calc.copiedResult)
+                case .failed:
                     showErrorNotice(L10n.Actions.clipboardFailed)
+                case .empty:
+                    break
                 }
             }
             .keyboardShortcut("d", modifiers: .command)
@@ -108,9 +114,13 @@ struct CalcPane: View {
                 LazyVStack(alignment: .leading, spacing: Layout.Metric.rowSpacing) {
                     ForEach(model.rows) { row in
                         CalcRowView(row: row, store: store,
-                                    isFocused: model.focusedRowID == row.id) {
-                            _ = model.addRowAfterFocused()
-                        }
+                                    isFocused: model.focusedRowID == row.id,
+                                    onSubmit: {
+                                        _ = model.submitFocused()
+                                    },
+                                    onCopyResult: { text in
+                                        copyResult(text)
+                                    })
                             .id(row.id)
                             .focused($focusedRow, equals: row.id)
                             .onTapGesture { model.focus(row.id) }
@@ -219,6 +229,8 @@ struct CalcPane: View {
     private func sheetRow(_ sheet: CalcSheet) -> some View {
         let isSelected = sheet.id == store.selectedSheetID
         return Button {
+            // 点当前这张时什么都不做，不能把左侧滚动位置拽回第一行。
+            guard sheet.id != store.selectedSheetID else { return }
             store.selectedSheetID = sheet.id
             model.focus(sheet.rows.first?.id)
         } label: {
@@ -283,6 +295,27 @@ struct CalcPane: View {
         .frame(height: 28)
     }
 
+    private func copyResult(_ text: String) {
+        guard ClipboardGuard.shared.write(text) else {
+            showErrorNotice(L10n.Actions.clipboardFailed)
+            return
+        }
+        showNotice(L10n.Calc.copiedResult)
+    }
+
+    private func showNotice(_ text: String) {
+        withAnimation(toastAnimation) {
+            errorNotice = nil
+            notice = text
+        }
+        noticeTask?.cancel()
+        noticeTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            withAnimation(toastAnimation) { notice = nil }
+        }
+    }
+
     private func copyAll() {
         guard let sheet = store.selectedSheet else { return }
         let text = store.plainText(of: sheet)
@@ -328,18 +361,25 @@ private struct CalcRowView: View {
     let store: CalcStore
     let isFocused: Bool
 
+    let onSubmit: (() -> Void)?
+    let onCopyResult: (String) -> Void
+
     @Environment(\.appLanguage) private var appLanguage
     @Environment(\.colorScheme) private var scheme
     @State private var settings = AppSettings.shared
     @State private var a11y = AccessibilityPreferences.shared
+    @State private var hoveringResult = false
 
     /// 结果跟着输入实时变：数字滚动交代"新值到位"，快速连续输入时由动画系统自行合并
+    private var hoverAnimation: Animation? {
+        let duration = a11y.motionDuration(Layout.Motion.hoverFeedback, scale: settings.motionScale)
+        return duration > 0 ? .easeOut(duration: duration) : nil
+    }
+
     private var rollAnimation: Animation? {
         let duration = a11y.motionDuration(Layout.Motion.numericRoll, scale: settings.motionScale)
         return duration > 0 ? .easeOut(duration: duration) : nil
     }
-    var addRow: (() -> Void)?
-
     var body: some View {
         let _ = appLanguage
         VStack(alignment: .leading, spacing: 2) {
@@ -348,7 +388,7 @@ private struct CalcRowView: View {
                 .font(Type.rounded(.panel))
                 .lineLimit(1)
                 // ↵ 在下一行接着写，不用先挪光标
-                .onSubmit { addRow?() }
+                .onSubmit { onSubmit?() }
             resultLine
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
@@ -404,16 +444,34 @@ private struct CalcRowView: View {
                 .foregroundStyle(Theme.decorationOnly)
         } else if case .success(let value) = CalcEvaluator.evaluate(expression) {
             let text = CalcFormat.string(value, scale: store.scale, grouping: store.groupingEnabled)
-            HStack(spacing: 6) {
-                Text("=")
-                    .font(Type.row.weight(.medium))
-                    .foregroundStyle(Theme.decorationOnly)
-                Text(text)
-                    .font(Type.rounded(.display).weight(.semibold).monospacedDigit())
-                    .foregroundStyle(Theme.tileText)
-                    .contentTransition(.numericText())
-                    .animation(rollAnimation, value: text)
+            Button {
+                onCopyResult(text)
+            } label: {
+                HStack(spacing: 6) {
+                    Text("=")
+                        .font(Type.row.weight(.medium))
+                        .foregroundStyle(Theme.decorationOnly)
+                    Text(text)
+                        .font(Type.rounded(.display).weight(.semibold).monospacedDigit())
+                        .foregroundStyle(Theme.tileText)
+                        .contentTransition(.numericText())
+                        .animation(rollAnimation, value: text)
+                }
+                .padding(.horizontal, 6)
+                .padding(.vertical, 1)
+                .background(hoveringResult ? Theme.controlHoverFill : Color.clear,
+                            in: RoundedRectangle(cornerRadius: Layout.Metric.tileCornerRadius,
+                                                 style: .continuous))
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .help(L10n.Calc.copyResult)
+            .accessibilityLabel("\(L10n.Calc.copyResult): \(text)")
+            .onHover { inside in
+                hoveringResult = inside
+                if inside { NSCursor.pointingHand.set() } else { NSCursor.arrow.set() }
+            }
+            .animation(hoverAnimation, value: hoveringResult)
         } else if case .failure(let issue) = CalcEvaluator.evaluate(expression) {
             HStack(spacing: 6) {
                 markedExpression(issue)

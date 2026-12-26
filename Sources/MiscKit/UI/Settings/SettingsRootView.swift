@@ -75,7 +75,7 @@ final class SettingsRoute {
         case "quicklinks": showDetail(.quicklink)
         case "snippets": showDetail(.snippet)
         case "reminders": showDetail(.reminder)
-        case "otp": select(.tools)
+        case "otp": showDetail(.otp)
         case "permissions": select(.data)
         default:
             if let debugTab = SettingsTab(rawValue: raw) { select(debugTab) }
@@ -252,7 +252,7 @@ struct SettingsRootView: View {
         case .shortcuts:
             ShortcutsPane(settings: settings)
         case .data:
-            DataSettingsPane(settings: settings)
+            DataSettingsPane()
         case .about:
             AboutPane()
         }

@@ -397,6 +397,119 @@ public enum L10n {
             public static var enabled: String { L10n.tr("features.filter.enabled") }
             public static var disabled: String { L10n.tr("features.filter.disabled") }
         }
+
+        public enum Keywords {
+            public static var section: String { L10n.tr("features.keywords.section") }
+            public static var sectionOptional: String { L10n.tr("features.keywords.section.optional") }
+            public static var sectionMeeting: String { L10n.tr("features.keywords.section.meeting") }
+            public static var badgeAutoPrimary: String { L10n.tr("features.keywords.badge.autoPrimary") }
+            public static var defaults: String { L10n.tr("features.keywords.defaults") }
+            public static var custom: String { L10n.tr("features.keywords.custom") }
+            public static var placeholder: String { L10n.tr("features.keywords.placeholder") }
+            public static var add: String { L10n.tr("features.keywords.add") }
+            public static var clear: String { L10n.tr("features.keywords.clear") }
+            public static var errorEmpty: String { L10n.tr("features.keywords.error.empty") }
+            public static var errorWhitespace: String { L10n.tr("features.keywords.error.whitespace") }
+            public static var errorTooLong: String { L10n.tr("features.keywords.error.tooLong") }
+            public static var errorDuplicateDefault: String { L10n.tr("features.keywords.error.duplicateDefault") }
+            public static var errorDuplicateCustom: String { L10n.tr("features.keywords.error.duplicateCustom") }
+            public static var errorUnsupported: String { L10n.tr("features.keywords.error.unsupported") }
+            public static func remove(_ keyword: String) -> String {
+                L10n.format("features.keywords.removeFormat", keyword)
+            }
+            public static func errorConflict(_ owner: String) -> String {
+                L10n.format("features.keywords.error.conflict", owner)
+            }
+            public static func snippetOwner(_ title: String) -> String {
+                L10n.format("features.keywords.snippetOwner", title)
+            }
+            public static func quicklinkOwner(_ title: String) -> String {
+                L10n.format("features.keywords.quicklinkOwner", title)
+            }
+        }
+
+        public enum Guide {
+            public static var title: String { L10n.tr("features.guide.title") }
+            public static var example: String { L10n.tr("features.guide.example") }
+
+            public static func points(for id: ToolID) -> [String] {
+                switch id {
+                case .apps:
+                    return [L10n.tr("features.guide.apps.point1"), L10n.tr("features.guide.apps.point2")]
+                case .files:
+                    return [L10n.tr("features.guide.files.point1"), L10n.tr("features.guide.files.point2")]
+                case .meeting:
+                    return [L10n.tr("features.guide.meeting.point1"), L10n.tr("features.guide.meeting.point2")]
+                case .otp:
+                    return [L10n.tr("features.guide.otp.point1"), L10n.tr("features.guide.otp.point2")]
+                case .calc:
+                    return [L10n.tr("features.guide.calc.point1"), L10n.tr("features.guide.calc.point2")]
+                case .color:
+                    return [L10n.tr("features.guide.color.point1"), L10n.tr("features.guide.color.point2")]
+                case .json:
+                    return [L10n.tr("features.guide.json.point1"), L10n.tr("features.guide.json.point2")]
+                case .memo:
+                    return [L10n.tr("features.guide.memo.point1"), L10n.tr("features.guide.memo.point2")]
+                case .snippet:
+                    return [L10n.tr("features.guide.snippet.point1"), L10n.tr("features.guide.snippet.point2")]
+                case .reminder:
+                    return [L10n.tr("features.guide.reminder.point1"), L10n.tr("features.guide.reminder.point2")]
+                case .hosts:
+                    return [L10n.tr("features.guide.hosts.point1"), L10n.tr("features.guide.hosts.point2")]
+                case .system:
+                    return [L10n.tr("features.guide.system.point1"), L10n.tr("features.guide.system.point2")]
+                case .settings:
+                    return [L10n.tr("features.guide.settings.point1"), L10n.tr("features.guide.settings.point2")]
+                case .quicklink:
+                    return [L10n.tr("features.guide.quicklink.point1"), L10n.tr("features.guide.quicklink.point2")]
+                case .dictionary:
+                    return [L10n.tr("features.guide.dictionary.point1"), L10n.tr("features.guide.dictionary.point2")]
+                case .githubStars:
+                    return [L10n.tr("features.guide.githubStars.point1"), L10n.tr("features.guide.githubStars.point2")]
+                default:
+                    return []
+                }
+            }
+
+            public static func example(for id: ToolID) -> (input: String, result: String)? {
+                switch id {
+                case .apps:
+                    return (L10n.tr("features.guide.apps.example.input"), L10n.tr("features.guide.apps.example.result"))
+                case .files:
+                    return (L10n.tr("features.guide.files.example.input"), L10n.tr("features.guide.files.example.result"))
+                case .meeting:
+                    return (L10n.tr("features.guide.meeting.example.input"), L10n.tr("features.guide.meeting.example.result"))
+                case .otp:
+                    return (L10n.tr("features.guide.otp.example.input"), L10n.tr("features.guide.otp.example.result"))
+                case .calc:
+                    return (L10n.tr("features.guide.calc.example.input"), L10n.tr("features.guide.calc.example.result"))
+                case .color:
+                    return (L10n.tr("features.guide.color.example.input"), L10n.tr("features.guide.color.example.result"))
+                case .json:
+                    return (L10n.tr("features.guide.json.example.input"), L10n.tr("features.guide.json.example.result"))
+                case .memo:
+                    return (L10n.tr("features.guide.memo.example.input"), L10n.tr("features.guide.memo.example.result"))
+                case .snippet:
+                    return (L10n.tr("features.guide.snippet.example.input"), L10n.tr("features.guide.snippet.example.result"))
+                case .reminder:
+                    return (L10n.tr("features.guide.reminder.example.input"), L10n.tr("features.guide.reminder.example.result"))
+                case .hosts:
+                    return (L10n.tr("features.guide.hosts.example.input"), L10n.tr("features.guide.hosts.example.result"))
+                case .system:
+                    return (L10n.tr("features.guide.system.example.input"), L10n.tr("features.guide.system.example.result"))
+                case .settings:
+                    return (L10n.tr("features.guide.settings.example.input"), L10n.tr("features.guide.settings.example.result"))
+                case .quicklink:
+                    return (L10n.tr("features.guide.quicklink.example.input"), L10n.tr("features.guide.quicklink.example.result"))
+                case .dictionary:
+                    return (L10n.tr("features.guide.dictionary.example.input"), L10n.tr("features.guide.dictionary.example.result"))
+                case .githubStars:
+                    return (L10n.tr("features.guide.githubStars.example.input"), L10n.tr("features.guide.githubStars.example.result"))
+                default:
+                    return nil
+                }
+            }
+        }
     }
 
     // MARK: - Tools
@@ -415,6 +528,7 @@ public enum L10n {
             public static func sheetsCount(_ count: Int) -> String { L10n.format("tools.calc.sheetsCount", Int64(count)) }
             public static var inlineTrigger: String { L10n.tr("tools.calc.inlineTrigger") }
             public static var inlineSource: String { L10n.tr("tools.calc.inlineSource") }
+            public static var formulaSubtitle: String { L10n.tr("tools.calc.formulaSubtitle") }
         }
 
         public enum Color {
@@ -615,6 +729,8 @@ public enum L10n {
         public static var inlineHint: String { L10n.tr("calc.inlineHint") }
         public static var inlineCopy: String { L10n.tr("calc.inlineCopy") }
         public static var inlineAppend: String { L10n.tr("calc.inlineAppend") }
+        public static var copyResult: String { L10n.tr("calc.copyResult") }
+        public static var copiedResult: String { L10n.tr("calc.copiedResult") }
 
         public enum Error {
             public static var empty: String { L10n.tr("calc.error.empty") }
@@ -1411,8 +1527,16 @@ public enum L10n {
         public static var deleteMessage: String { L10n.tr("memo.deleteMessage") }
         public static var placeholder: String { L10n.tr("memo.placeholder") }
         public static var saved: String { L10n.tr("memo.saved") }
+        public static var saving: String { L10n.tr("memo.saving") }
         public static var emptyNotSaved: String { L10n.tr("memo.emptyNotSaved") }
+        public static var emptyTitle: String { L10n.tr("memo.emptyTitle") }
         public static var emptyList: String { L10n.tr("memo.emptyList") }
+        public static var noMatches: String { L10n.tr("memo.noMatches") }
+        public static var searchPlaceholder: String { L10n.tr("memo.searchPlaceholder") }
+        public static var pin: String { L10n.tr("memo.pin") }
+        public static var unpin: String { L10n.tr("memo.unpin") }
+        public static var pinned: String { L10n.tr("memo.pinned") }
+        public static func charCount(_ n: Int) -> String { L10n.format("memo.charCount", Int64(n)) }
     }
 
     // MARK: - Snippet
@@ -1597,6 +1721,8 @@ public extension L10n {
                 return L10n.format("github.error.serverFormat", Int64(code))
             case .invalidResponse:
                 return L10n.tr("github.error.invalidResponse")
+            case .emptyResult:
+                return L10n.tr("github.error.emptyResult")
             case .cancelled:
                 return L10n.tr("github.error.cancelled")
             case .storage(let detail):
