@@ -19,6 +19,7 @@ public enum SnippetValidationError: Error, LocalizedError, Equatable {
     case emptyKeyword
     case keywordHasWhitespace
     case reservedKeyword(String)
+    case conflictingKeyword(String, owner: String)
     case duplicateKeyword(String)
     case emptyTitle
     case emptyContent
@@ -28,6 +29,8 @@ public enum SnippetValidationError: Error, LocalizedError, Equatable {
         case .emptyKeyword: return L10n.Snippet.Error.emptyKeyword
         case .keywordHasWhitespace: return L10n.Snippet.Error.keywordWhitespace
         case .reservedKeyword(let keyword): return L10n.Snippet.Error.reservedKeyword(keyword)
+        case .conflictingKeyword(let keyword, let owner):
+            return L10n.Snippet.Error.conflictingKeyword(keyword, owner)
         case .duplicateKeyword(let keyword): return L10n.Snippet.Error.duplicateKeyword(keyword)
         case .emptyTitle: return L10n.Snippet.Error.emptyTitle
         case .emptyContent: return L10n.Snippet.Error.emptyContent

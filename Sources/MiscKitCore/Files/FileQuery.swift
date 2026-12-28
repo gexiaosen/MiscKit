@@ -25,17 +25,20 @@ public struct PathQuery: Equatable, Sendable {
 
 /// 关键词触发 + 路径直达的纯解析器。路径永远优先于模糊搜索。
 public struct FileQueryParser: Sendable {
-    private static let keywords: Set<String> = ["file", "文件", "wenjian"]
+    public static let defaultKeywords: Set<String> = ["file", "文件", "wenjian"]
+    private let keywords: Set<String>
     private let home: URL
     private let volumes: [URL]
     private let aliases: [String: URL]
 
     public init(home: URL = FileManager.default.homeDirectoryForCurrentUser,
                 volumes: [URL]? = nil,
-                aliases: [String: URL] = [:]) {
+                aliases: [String: URL] = [:],
+                keywords: Set<String> = FileQueryParser.defaultKeywords) {
         self.home = home.standardizedFileURL
         self.volumes = volumes ?? Self.defaultVolumes()
         self.aliases = aliases
+        self.keywords = Self.defaultKeywords.union(keywords.map { $0.lowercased() })
     }
 
     public func parse(_ raw: String) -> FileQuery {
@@ -44,7 +47,7 @@ public struct FileQueryParser: Sendable {
 
         var body = trimmed
         var usedKeyword = false
-        if let rest = Self.stripKeyword(trimmed) {
+        if let rest = stripKeyword(trimmed) {
             usedKeyword = true
             body = rest
         }
@@ -68,7 +71,7 @@ public struct FileQueryParser: Sendable {
     public func isFileMode(_ raw: String) -> Bool {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return false }
-        if Self.stripKeyword(trimmed) != nil { return true }
+        if stripKeyword(trimmed) != nil { return true }
         // `ext:` / `in:` / `path:` / `re:` 这些语法只在文件搜索里有意义，
         // 不带 `file` 前缀也应该切到文件搜索面板，否则功能等于不可达。
         if Self.hasFilterSyntax(trimmed) { return true }
@@ -81,7 +84,7 @@ public struct FileQueryParser: Sendable {
     public func searchTerm(_ raw: String) -> String? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
-        if let rest = Self.stripKeyword(trimmed) {
+        if let rest = stripKeyword(trimmed) {
             return rest.isEmpty ? nil : rest
         }
         return trimmed
@@ -98,8 +101,8 @@ public struct FileQueryParser: Sendable {
         }
     }
 
-    /// `file 报价` → `报价`；`文件` → 空串；普通查询返回 nil。
-    private static func stripKeyword(_ text: String) -> String? {
+    /// `file 报价` → `报价`；`文件` → 空串；普通查询返回 nil。自定义入口词与默认词等价。
+    private func stripKeyword(_ text: String) -> String? {
         let parts = text.split(maxSplits: 1, whereSeparator: \.isWhitespace)
         guard let head = parts.first, keywords.contains(head.lowercased()) else { return nil }
         return parts.count == 2 ? String(parts[1]).trimmingCharacters(in: .whitespaces) : ""

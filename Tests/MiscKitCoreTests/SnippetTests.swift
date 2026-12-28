@@ -97,6 +97,53 @@ struct SnippetTests {
         }
     }
 
+    @Test("关键词不能抢占功能默认词、自定义功能词或快捷网址关键词；旧数据改内容不拦")
+    @MainActor
+    func keywordConflicts() throws {
+        let store = SnippetStore(fileURL: tempFile())
+        #expect(throws: SnippetValidationError.conflictingKeyword(
+            "file", owner: FeatureKeywordCatalog.displayName(for: .files))) {
+            try store.add(snippet(keyword: "file"))
+        }
+        #expect(throws: SnippetValidationError.conflictingKeyword(
+            "ql", owner: FeatureKeywordCatalog.displayName(for: .quicklink))) {
+            try store.add(snippet(keyword: "ql"))
+        }
+
+        let customStore = SnippetStore(
+            fileURL: tempFile(),
+            quicklinkOwner: { key in
+                key == "git" ? L10n.Features.Keywords.quicklinkOwner("GitHub") : nil
+            },
+            featureCustomKeywords: { [ToolID.calc.rawValue: ["kwcalc"]] }
+        )
+        #expect(throws: SnippetValidationError.conflictingKeyword(
+            "kwcalc", owner: FeatureKeywordCatalog.displayName(for: .calc))) {
+            try customStore.add(snippet(keyword: "kwcalc"))
+        }
+        #expect(throws: SnippetValidationError.conflictingKeyword(
+            "git", owner: L10n.Features.Keywords.quicklinkOwner("GitHub"))) {
+            try customStore.add(snippet(keyword: "git"))
+        }
+
+        // 兼容旧数据：关键词没改时允许改标题；改词必须解决冲突
+        let file = tempFile()
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(),
+                                                withIntermediateDirectories: true)
+        let legacy = snippet(keyword: "file", title: "旧片段")
+        try JSONEncoder().encode([legacy]).write(to: file, options: .atomic)
+        let legacyStore = SnippetStore(fileURL: file)
+        var edited = legacy
+        edited.title = "改名"
+        try legacyStore.update(edited)
+        #expect(legacyStore.snippets.first?.title == "改名")
+        edited.keyword = "app"
+        #expect(throws: SnippetValidationError.conflictingKeyword(
+            "app", owner: FeatureKeywordCatalog.displayName(for: .apps))) {
+            try legacyStore.update(edited)
+        }
+    }
+
     @Test("编辑自己不算重复，持久化往返，坏 JSON 备份")
     @MainActor
     func persistenceAndBackup() throws {

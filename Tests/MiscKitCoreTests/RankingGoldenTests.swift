@@ -17,7 +17,7 @@ struct RankingGoldenTests {
         let snippetStore = SnippetStore(fileURL: root.appendingPathComponent("snippets.json"))
         try snippetStore.add(Snippet(keyword: "sig", title: "签名", content: "Eason"))
         let quicklinkStore = QuicklinkStore(fileURL: root.appendingPathComponent("quicklinks.json"))
-        try quicklinkStore.add(Quicklink(keyword: "gh", title: "GitHub 搜索",
+        try quicklinkStore.add(Quicklink(keyword: "git", title: "GitHub 搜索",
                                          template: "https://github.com/search?q={q}"))
 
         let registry = ToolRegistry()
@@ -51,7 +51,7 @@ struct RankingGoldenTests {
             ("发布检查", .memo),
             ("sig", .snippet),
             ("片段", .snippet),
-            ("gh misckit", .quicklink),
+            ("git misckit", .quicklink),
             ("quicklink", .quicklink),
             ("提醒", .reminder),
             ("hosts", .hosts),
@@ -71,7 +71,7 @@ struct RankingGoldenTests {
     func quietFallbacks() throws {
         try withRegistry { registry in
             L10n.withLanguage(.zhHans) {
-                for query in ["a", "买牛奶", "完全无关的查询"] {
+                for query in ["a", "买牛奶", "完全无关的查询", "中国电信〔2018〕232号"] {
                     let rows = registry.rankedResults(for: MatchInput(text: query))
                     #expect(rows.first?.toolID == .files, "查询 \(query) 应保留文件动作")
                     #expect(!rows.contains { [.memo, .snippet, .quicklink].contains($0.toolID) },
@@ -92,6 +92,17 @@ struct RankingGoldenTests {
 
 @Test("工作区映射可逆、无重复，非工作区工具不误路由")
 func workspaceRouteRoundTrip() {
+    #expect(WorkspaceRoute.file.toolID == .files)
+    #expect(WorkspaceRoute(toolID: .files) == .file)
+    let pairs: [(ToolID, WorkspaceRoute)] = [
+        (.files, .file), (.hosts, .hosts), (.reminder, .reminder), (.otp, .otp),
+        (.calc, .calc), (.color, .color), (.json, .json), (.memo, .memo),
+        (.githubStars, .githubStars),
+    ]
+    for (toolID, route) in pairs {
+        #expect(WorkspaceRoute(toolID: toolID) == route)
+        #expect(route.toolID == toolID)
+    }
     #expect(Set(WorkspaceRoute.allCases.map(\.toolID)).count == WorkspaceRoute.allCases.count)
     for route in WorkspaceRoute.allCases {
         #expect(WorkspaceRoute(toolID: route.toolID) == route)

@@ -106,8 +106,13 @@ final class FileSearchModel {
         selectionAnchor = nil
     }
 
+    private var parser: FileQueryParser {
+        FileQueryParser(aliases: FileAliasStore.shared.aliases,
+                        keywords: FeatureKeywordStore.shared.effectiveKeywordSet(for: .files))
+    }
+
     func isFileQuery(_ raw: String) -> Bool {
-        FileQueryParser(aliases: FileAliasStore.shared.aliases).isFileMode(raw)
+        parser.isFileMode(raw)
     }
 
     func update(query: String) {
@@ -132,6 +137,7 @@ final class FileSearchModel {
         fastPreviewTask?.cancel()
         fastPreviewTask = nil
         isSearching = false
+        if hasMultiSelection { clearMultiSelection() }
     }
 
     func move(_ delta: Int) {
@@ -508,14 +514,14 @@ final class FileSearchModel {
     }
 
     private func isKeywordSearch(_ query: String) -> Bool {
-        if case .search = FileQueryParser(aliases: FileAliasStore.shared.aliases).parse(query) {
+        if case .search = parser.parse(query) {
             return true
         }
         return false
     }
 
     private func parsedKind() -> FileQuery {
-        FileQueryParser(aliases: FileAliasStore.shared.aliases).parse(currentQuery)
+        parser.parse(currentQuery)
     }
 
     /// 索引从构建中切到就绪时，用索引结果替换掉之前的 Spotlight 兜底结果。

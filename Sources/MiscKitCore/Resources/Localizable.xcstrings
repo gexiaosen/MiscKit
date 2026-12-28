@@ -19822,6 +19822,23 @@
         }
       }
     },
+    "quicklink.error.conflictingKeyword": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keyword “%@” conflicts with %@. Try another keyword."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关键词“%@”与%@冲突，换一个关键词试试。"
+          }
+        }
+      }
+    },
     "quicklink.error.duplicateKeyword": {
       "extractionState": "manual",
       "localizations": {
@@ -22470,6 +22487,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "还没有文本片段"
+          }
+        }
+      }
+    },
+    "snippet.error.conflictingKeyword": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” conflicts with %@. Try another keyword."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”与%@冲突，换一个关键词试试。"
           }
         }
       }

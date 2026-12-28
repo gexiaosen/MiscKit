@@ -5,7 +5,7 @@ import Testing
 
 @Suite("网址别名")
 struct QuicklinkTests {
-    private func link(keyword: String = "gh", title: String = "GitHub",
+    private func link(keyword: String = "git", title: String = "GitHub",
                       template: String = "https://github.com/search?q={q}") -> Quicklink {
         Quicklink(keyword: keyword, title: title, template: template)
     }
@@ -80,15 +80,63 @@ struct QuicklinkTests {
     @MainActor
     func keywordValidation() {
         let store = QuicklinkStore(fileURL: tempFile())
-        try? store.add(link(keyword: "gh"))
+        try? store.add(link(keyword: "git"))
         #expect(throws: QuicklinkValidationError.emptyKeyword) {
             try store.add(link(keyword: "   "))
         }
         #expect(throws: QuicklinkValidationError.keywordHasWhitespace) {
             try store.add(link(keyword: "g h"))
         }
-        #expect(throws: QuicklinkValidationError.duplicateKeyword("gh")) {
-            try store.add(link(keyword: "GH"))
+        #expect(throws: QuicklinkValidationError.duplicateKeyword("git")) {
+            try store.add(link(keyword: "GIT"))
+        }
+    }
+
+    @Test("关键词不能抢占功能默认词、自定义功能词或片段关键词；旧数据改内容不拦")
+    @MainActor
+    func keywordConflicts() throws {
+        let store = QuicklinkStore(fileURL: tempFile())
+        #expect(throws: QuicklinkValidationError.conflictingKeyword(
+            "file", owner: FeatureKeywordCatalog.displayName(for: .files))) {
+            try store.add(link(keyword: "file"))
+        }
+        #expect(throws: QuicklinkValidationError.conflictingKeyword(
+            "ql", owner: FeatureKeywordCatalog.displayName(for: .quicklink))) {
+            try store.add(link(keyword: "ql"))
+        }
+
+        let customStore = QuicklinkStore(
+            fileURL: tempFile(),
+            snippetOwner: { key in
+                key == "sig" ? L10n.Features.Keywords.snippetOwner("签名") : nil
+            },
+            featureCustomKeywords: { [ToolID.calc.rawValue: ["kwcalc"]] }
+        )
+        #expect(throws: QuicklinkValidationError.conflictingKeyword(
+            "kwcalc", owner: FeatureKeywordCatalog.displayName(for: .calc))) {
+            try customStore.add(link(keyword: "kwcalc"))
+        }
+        #expect(throws: QuicklinkValidationError.conflictingKeyword(
+            "sig", owner: L10n.Features.Keywords.snippetOwner("签名"))) {
+            try customStore.add(link(keyword: "sig"))
+        }
+
+        // 兼容旧数据：关键词没改时允许改标题；改词必须解决冲突
+        let file = tempFile()
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(),
+                                                withIntermediateDirectories: true)
+        let legacy = Quicklink(keyword: "file", title: "旧网址",
+                               template: "https://example.com/{q}")
+        try JSONEncoder().encode([legacy]).write(to: file, options: .atomic)
+        let legacyStore = QuicklinkStore(fileURL: file)
+        var edited = legacy
+        edited.title = "改名"
+        try legacyStore.update(edited)
+        #expect(legacyStore.links.first?.title == "改名")
+        edited.keyword = "app"
+        #expect(throws: QuicklinkValidationError.conflictingKeyword(
+            "app", owner: FeatureKeywordCatalog.displayName(for: .apps))) {
+            try legacyStore.update(edited)
         }
     }
 
@@ -96,7 +144,7 @@ struct QuicklinkTests {
     @MainActor
     func editingExcludesSelf() throws {
         let store = QuicklinkStore(fileURL: tempFile())
-        let original = link(keyword: "gh")
+        let original = link(keyword: "git")
         try store.add(original)
         var renamed = original
         renamed.title = "GitHub 搜索"
@@ -124,7 +172,7 @@ struct QuicklinkTests {
         try store.add(link())
         let before = try String(contentsOf: file, encoding: .utf8)
         #expect(throws: QuicklinkValidationError.self) {
-            try store.add(link(keyword: "gh", title: "重复"))
+            try store.add(link(keyword: "git", title: "重复"))
         }
         #expect(store.links.count == 1)
         #expect(try String(contentsOf: file, encoding: .utf8) == before)
@@ -137,7 +185,7 @@ struct QuicklinkTests {
     func persistenceRoundTrip() throws {
         let file = tempFile()
         let first = QuicklinkStore(fileURL: file)
-        try first.add(link(keyword: "gh", title: "GitHub"))
+        try first.add(link(keyword: "git", title: "GitHub"))
         try first.add(link(keyword: "mdn", title: "MDN",
                            template: "https://developer.mozilla.org/zh-CN/search?q={q}"))
 
@@ -189,9 +237,9 @@ struct QuicklinkTests {
     @MainActor
     func lookupIsCaseInsensitive() throws {
         let store = QuicklinkStore(fileURL: tempFile())
-        try store.add(link(keyword: "gh"))
-        #expect(store.link(keyword: "GH")?.keyword == "gh")
-        #expect(store.link(keyword: "  gh  ")?.keyword == "gh")
+        try store.add(link(keyword: "git"))
+        #expect(store.link(keyword: "GIT")?.keyword == "git")
+        #expect(store.link(keyword: "  git  ")?.keyword == "git")
         #expect(store.link(keyword: "g") == nil)
     }
 

@@ -122,7 +122,7 @@ public enum ToolAction: Sendable {
     /// 执行成功后是否收起面板：拷贝类动作要留在原地。
     public var dismissesPanel: Bool {
         switch self {
-        case .copy, .copyItems, .copySecret, .editAppAlias, .prefillQuery: return false
+        case .copy, .copyItems, .copySecret, .editAppAlias, .prefillQuery, .openTool: return false
         default: return true
         }
     }

@@ -108,6 +108,8 @@ func fileActionRowForAnyText() {
     var opened: ToolID?
     if case .openTool(let id) = row.action { opened = id }
     #expect(opened == ToolID("files"))
+    #expect(opened.flatMap(WorkspaceRoute.init(toolID:)) == .file)
+    #expect(!row.action.dismissesPanel, "openTool 由面板内部消费，不能触发收起")
 }
 
 @Test("提醒与 hosts 入口行不带说明句（文案已按「只留真信息」删净）")

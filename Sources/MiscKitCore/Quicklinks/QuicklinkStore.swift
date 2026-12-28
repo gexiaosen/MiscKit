@@ -4,7 +4,7 @@ import Observation
 @MainActor
 @Observable
 public final class QuicklinkStore {
-    public static let shared = QuicklinkStore()
+    public static let shared = QuicklinkStore(isAppShared: true)
 
     public static var defaultFileURL: URL {
         AppStoragePaths.file("quicklinks.json")
@@ -13,10 +13,26 @@ public final class QuicklinkStore {
     public private(set) var links: [Quicklink] = []
 
     @ObservationIgnored private let fileURL: URL
+    @ObservationIgnored private let isAppShared: Bool
+    @ObservationIgnored private let snippetOwner: (String) -> String?
+    @ObservationIgnored private let featureCustomKeywords: () -> [String: [String]]
 
-    public init(fileURL: URL = QuicklinkStore.defaultFileURL) {
+    public init(fileURL: URL = QuicklinkStore.defaultFileURL,
+                snippetOwner: @escaping (String) -> String? = { _ in nil },
+                featureCustomKeywords: @escaping () -> [String: [String]] = { [:] }) {
         self.fileURL = fileURL
+        self.isAppShared = false
+        self.snippetOwner = snippetOwner
+        self.featureCustomKeywords = featureCustomKeywords
         links = Self.load(from: fileURL)
+    }
+
+    private init(isAppShared: Bool) {
+        self.fileURL = Self.defaultFileURL
+        self.isAppShared = isAppShared
+        self.snippetOwner = { _ in nil }
+        self.featureCustomKeywords = { [:] }
+        links = Self.load(from: Self.defaultFileURL)
     }
 
     public func link(keyword: String) -> Quicklink? {
@@ -84,6 +100,31 @@ public final class QuicklinkStore {
 
     public func validate(_ link: Quicklink, editing: UUID?) throws {
         try Self.validate(link, existing: links, editing: editing)
+        let keyword = link.keyword.trimmingCharacters(in: .whitespacesAndNewlines)
+        let key = keyword.lowercased()
+        if let editing, links.contains(where: { $0.id == editing && $0.keyword.lowercased() == key }) {
+            return
+        }
+        if let owner = keywordConflictOwner(for: keyword) {
+            throw QuicklinkValidationError.conflictingKeyword(keyword, owner: owner)
+        }
+    }
+
+    private func keywordConflictOwner(for raw: String) -> String? {
+        let keyword = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let key = keyword.lowercased()
+        if let owner = ItemKeywordConflict.defaultFeatureOwner(for: key) {
+            return owner
+        }
+        let custom = isAppShared ? FeatureKeywordStore.shared.custom : featureCustomKeywords()
+        if let owner = ItemKeywordConflict.customFeatureOwner(for: key, custom: custom) {
+            return owner
+        }
+        if isAppShared,
+           let snippet = SnippetStore.shared.snippets.first(where: { $0.keyword.lowercased() == key }) {
+            return L10n.Features.Keywords.snippetOwner(snippet.title)
+        }
+        return snippetOwner(key)
     }
 
     static func validate(_ link: Quicklink, existing: [Quicklink], editing: UUID?) throws {
@@ -127,6 +168,10 @@ public final class QuicklinkStore {
             do {
                 try Self.validate(normalized, existing: updated, editing: nil)
             } catch QuicklinkValidationError.duplicateKeyword(_) {
+                skipped += 1
+                continue
+            }
+            if keywordConflictOwner(for: normalized.keyword) != nil {
                 skipped += 1
                 continue
             }

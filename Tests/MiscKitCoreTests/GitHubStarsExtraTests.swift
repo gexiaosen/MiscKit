@@ -377,7 +377,7 @@ struct GitHubStarsExtendedStoreTests {
         try store.setSubscribed(true, repoID: 1)
         #expect(store.activeSubscribedStars.map(\.id) == [1])
 
-        await store.checkReleaseUpdates(now: Date())
+        await store.checkReleaseUpdates(now: ISO8601DateFormatter().date(from: "2026-12-21T00:00:00Z")!)
         #expect(store.releaseError == nil)
         #expect(store.releaseCheckProgress == 1)
         #expect(store.releaseCheckTotal == 1)
@@ -673,7 +673,7 @@ struct GitHubUnstarStoreTests {
         try store.setTags([tag.id], for: 1)
         try store.updateMetadata(repoID: 1, alias: "Swift", note: "keep me")
         try store.setSubscribed(true, repoID: 1)
-        await store.checkReleaseUpdates(now: Date())
+        await store.checkReleaseUpdates(now: ISO8601DateFormatter().date(from: "2026-12-21T00:00:00Z")!)
         #expect(store.releases.map(\.id) == [5001])
         try store.setSubscribed(true, repoID: 2)
         #expect(store.activeSubscribedStars.count == 2)

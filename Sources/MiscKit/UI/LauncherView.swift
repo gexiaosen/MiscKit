@@ -832,8 +832,9 @@ struct LauncherView: View {
             guard on(target) else { return }
             if let route = WorkspaceRoute(toolID: target) {
                 enterWorkspace(route)
-                return
             }
+            // openTool 没有外部动作：找不到工作区时留在原地，绝不能直接收起面板。
+            return
         }
         execute(result.action)
     }

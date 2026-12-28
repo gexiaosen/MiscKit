@@ -85,7 +85,7 @@ private func sampleBackup() -> UserContentBackup {
         appVersion: "1.3.0a",
         memos: [Memo(id: memoID, text: "发布清单", createdAt: date, updatedAt: date)],
         snippets: [Snippet(id: snippetID, keyword: "sig", title: "签名", content: "Eason")],
-        quicklinks: [Quicklink(id: linkID, keyword: "gh", title: "GitHub",
+        quicklinks: [Quicklink(id: linkID, keyword: "git", title: "GitHub",
                                template: "https://github.com/search?q={q}")],
         calcSheets: [CalcSheet(id: sheetID, name: "报价", createdAt: date,
                                rows: [CalcRow(expression: "12*3")], archived: true)]
@@ -130,7 +130,7 @@ struct UserContentBackupTests {
         var incoming = sampleBackup()
         let localMemo = Memo(id: incoming.memos[0].id, text: "本机备忘")
         let localSnippet = Snippet(keyword: "sig", title: "本机片段", content: "保留")
-        let localLink = Quicklink(keyword: "gh", title: "本机网址", template: "https://example.com")
+        let localLink = Quicklink(keyword: "git", title: "本机网址", template: "https://example.com")
         let localSheet = CalcSheet(id: incoming.calcSheets[0].id, name: "本机稿纸")
         _ = try fixture.memoStore.merge([localMemo])
         _ = try fixture.snippetStore.merge([localSnippet])
@@ -152,7 +152,7 @@ struct UserContentBackupTests {
         #expect(addedCounts == [1, 1, 1, 1])
         #expect(fixture.memoStore.memo(id: localMemo.id)?.text == "本机备忘")
         #expect(fixture.snippetStore.snippet(keyword: "sig")?.title == "本机片段")
-        #expect(fixture.quicklinkStore.link(keyword: "gh")?.title == "本机网址")
+        #expect(fixture.quicklinkStore.link(keyword: "git")?.title == "本机网址")
         #expect(fixture.calcStore.sheets.first { $0.id == localSheet.id }?.name == "本机稿纸")
 
         let second = try fixture.manager.restore(incoming)
@@ -205,6 +205,26 @@ struct UserContentBackupTests {
             try fixture.manager.restore(duplicate)
         }
         #expect(fixture.memoStore.memos == before)
+    }
+
+    @Test("恢复备份时跳过与功能入口词冲突的片段和网址，其他内容照常合并")
+    func mergeSkipsKeywordConflicts() throws {
+        let fixture = try UserContentFixture()
+        defer { fixture.cleanup() }
+        var backup = sampleBackup()
+        backup.snippets = [
+            Snippet(keyword: "file", title: "抢文件词", content: "x"),
+            Snippet(keyword: "sig", title: "正常片段", content: "ok"),
+        ]
+        backup.quicklinks = [
+            Quicklink(keyword: "app", title: "抢应用词", template: "https://example.com"),
+            Quicklink(keyword: "docs", title: "正常网址", template: "https://example.com/{q}"),
+        ]
+        let report = try fixture.manager.restore(backup)
+        #expect(report.snippets == UserContentMergeResult(added: 1, skipped: 1))
+        #expect(report.quicklinks == UserContentMergeResult(added: 1, skipped: 1))
+        #expect(fixture.snippetStore.snippets.map(\.keyword) == ["sig"])
+        #expect(fixture.quicklinkStore.links.map(\.keyword) == ["docs"])
     }
 
     @Test("超过 64 MiB 的文件在读取正文前拒绝")

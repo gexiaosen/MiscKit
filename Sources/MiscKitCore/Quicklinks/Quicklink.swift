@@ -40,6 +40,7 @@ public struct Quicklink: Codable, Identifiable, Hashable, Sendable {
 public enum QuicklinkValidationError: Error, LocalizedError, Equatable {
     case emptyKeyword
     case keywordHasWhitespace
+    case conflictingKeyword(String, owner: String)
     case duplicateKeyword(String)
     case emptyTitle
     case invalidTemplate(String)
@@ -48,6 +49,8 @@ public enum QuicklinkValidationError: Error, LocalizedError, Equatable {
         switch self {
         case .emptyKeyword: return L10n.Quicklink.Error.emptyKeyword
         case .keywordHasWhitespace: return L10n.Quicklink.Error.keywordWhitespace
+        case .conflictingKeyword(let keyword, let owner):
+            return L10n.Quicklink.Error.conflictingKeyword(keyword, owner)
         case .duplicateKeyword(let keyword): return L10n.Quicklink.Error.duplicateKeyword(keyword)
         case .emptyTitle: return L10n.Quicklink.Error.emptyTitle
         case .invalidTemplate(let reason): return L10n.Quicklink.Error.invalidTemplate(reason)

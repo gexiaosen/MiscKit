@@ -286,4 +286,39 @@ struct FeatureKeywordTests {
             $0.toolID == .meeting
         })
     }
+
+    @Test("多词默认关键词按完整短语剥离，不被单字前缀截胡")
+    @MainActor
+    func multiWordKeywordStripping() throws {
+        let words: Set<String> = ["github", "gh", "github stars", "gh stars"]
+        #expect(ToolQuery.strip(words, from: "github stars") == "")
+        #expect(ToolQuery.strip(words, from: "github stars swift") == "swift")
+        #expect(ToolQuery.strip(words, from: "GH   STARS swift") == "swift")
+        #expect(ToolQuery.strip(words, from: "github swift") == "swift")
+        #expect(ToolQuery.strip(words, from: "github-stars") == nil)
+        #expect(ToolQuery.strip(words, from: "star") == nil)
+        // 剩余内容保持原样，不能把 JSON 里的空白压掉。
+        #expect(ToolQuery.strip(["json"], from: "json {\n  \"a\": 1\n}") == "{\n  \"a\": 1\n}")
+
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("FeatureKeywordTests.gh.\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let secrets = InMemorySecretStore(synchronizesToCloud: false)
+        let store = GitHubStarsStore(cacheURL: root.appendingPathComponent("cache.json"),
+                                     userURL: root.appendingPathComponent("user.json"),
+                                     tokenStore: GitHubTokenStore(secrets: secrets))
+        let registry = ToolRegistry()
+        registry.enabledCheck = { _ in true }
+        registry.register(GitHubStarsTool(store: store, keywordStore: makeStore()))
+        let rows = registry.rankedResults(for: MatchInput(text: "github stars"))
+        #expect(rows.contains { row in
+            guard row.toolID == .githubStars, case .openTool(let id) = row.action else { return false }
+            return id == .githubStars
+        })
+        #expect(!rows.contains { row in
+            if case .openGitHubStars(let repoID, let search) = row.action { return repoID == nil && search != nil }
+            return false
+        })
+    }
 }

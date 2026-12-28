@@ -318,7 +318,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
             // MISCKIT_DEBUG_FILE_OPEN=1：路径查询直接走真实 .openFile 动作（验收用）
             if ProcessInfo.processInfo.environment["MISCKIT_DEBUG_FILE_OPEN"] == "1",
-               case .path(let path) = FileQueryParser(aliases: FileAliasStore.shared.aliases).parse(query) {
+               case .path(let path) = FileQueryParser(
+                   aliases: FileAliasStore.shared.aliases,
+                   keywords: FeatureKeywordStore.shared.effectiveKeywordSet(for: .files)
+               ).parse(query) {
                 do {
                     try await ActionDispatcher.perform(.openFile(path.url))
                     FileHandle.standardError.write("file open ok: \(path.url.path)\n".data(using: .utf8)!)

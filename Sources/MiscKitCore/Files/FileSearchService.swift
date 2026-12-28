@@ -65,7 +65,7 @@ public final class FileSearchService {
             }
         }
 
-        let parser = FileQueryParser(aliases: FileAliasStore.shared.aliases)
+        let parser = makeParser()
         switch parser.parse(request.text) {
         case .none:
             return FileSearchResponse(items: [], total: 0, isTruncated: false)
@@ -213,7 +213,7 @@ public final class FileSearchService {
 
     private func searchIndexPhase(_ request: FileSearchRequest,
                                   phase: FileIndexQueryPhase) async -> FileSearchResponse? {
-        let parser = FileQueryParser(aliases: FileAliasStore.shared.aliases)
+        let parser = makeParser()
         guard case .search(let term) = parser.parse(request.text),
               FileSearchSyntax.parse(term).regex == nil,
               FileIndex.shared.isReady else { return nil }
@@ -270,6 +270,11 @@ public final class FileSearchService {
     private func endCountQuery(_ token: Int) {
         guard countQueryToken == token else { return }
         countQueryActive = false
+    }
+
+    private func makeParser() -> FileQueryParser {
+        FileQueryParser(aliases: FileAliasStore.shared.aliases,
+                        keywords: FeatureKeywordStore.shared.effectiveKeywordSet(for: .files))
     }
 
     /// 每次搜索走哪条路、多久、几条——打包版也要有读数，否则"搜索中…"卡住时无从下手。

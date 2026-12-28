@@ -26,6 +26,19 @@ struct FileSearchTests {
         #expect(parser.parse("txhy") == .search(term: "txhy"))
     }
 
+    @Test("自定义文件入口词与默认词等价：识别文件模式、剥词与单独浏览")
+    func customKeywordParsing() {
+        let parser = FileQueryParser(home: URL(fileURLWithPath: "/Users/tester"), volumes: [],
+                                     keywords: ["找文件"])
+        #expect(parser.isFileMode("找文件"))
+        #expect(parser.parse("找文件") == .browse)
+        #expect(parser.parse("找文件 报价") == .search(term: "报价"))
+        #expect(parser.parse("找文件  报告") == .search(term: "报告"))
+        #expect(parser.searchTerm("找文件 报价") == "报价")
+        #expect(!parser.isFileMode("找文件报价"))
+        #expect(parser.parse("file 报价") == .search(term: "报价"))
+    }
+
     @Test("路径直达：~、绝对路径、相对路径与尾斜杠")
     func pathParsing() throws {
         let fixture = try makeFixture()

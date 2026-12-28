@@ -5,24 +5,38 @@ import Observation
 @MainActor
 @Observable
 public final class SnippetStore {
-    public static let shared = SnippetStore()
+    public static let shared = SnippetStore(isAppShared: true)
 
     public static var defaultFileURL: URL {
         AppStoragePaths.file("snippets.json")
     }
 
     /// 列片段用的保留词，不许被当作片段关键词。
-    public static let reservedKeywords: Set<String> = [
-        "snippet", "snippets", "snip", "片段", "文本片段", "pianduan",
-    ]
+    public static let reservedKeywords: Set<String> = Set(FeatureKeywordCatalog.defaultKeywords(for: .snippet))
 
     public private(set) var snippets: [Snippet] = []
 
     @ObservationIgnored private let fileURL: URL
+    @ObservationIgnored private let isAppShared: Bool
+    @ObservationIgnored private let quicklinkOwner: (String) -> String?
+    @ObservationIgnored private let featureCustomKeywords: () -> [String: [String]]
 
-    public init(fileURL: URL = SnippetStore.defaultFileURL) {
+    public init(fileURL: URL = SnippetStore.defaultFileURL,
+                quicklinkOwner: @escaping (String) -> String? = { _ in nil },
+                featureCustomKeywords: @escaping () -> [String: [String]] = { [:] }) {
         self.fileURL = fileURL
+        self.isAppShared = false
+        self.quicklinkOwner = quicklinkOwner
+        self.featureCustomKeywords = featureCustomKeywords
         snippets = Self.load(from: fileURL)
+    }
+
+    private init(isAppShared: Bool) {
+        self.fileURL = Self.defaultFileURL
+        self.isAppShared = isAppShared
+        self.quicklinkOwner = { _ in nil }
+        self.featureCustomKeywords = { [:] }
+        snippets = Self.load(from: Self.defaultFileURL)
     }
 
     public func snippet(keyword: String) -> Snippet? {
@@ -91,6 +105,32 @@ public final class SnippetStore {
 
     public func validate(_ snippet: Snippet, editing: UUID?) throws {
         try Self.validate(snippet, existing: snippets, editing: editing)
+        let keyword = snippet.keyword.trimmingCharacters(in: .whitespacesAndNewlines)
+        let key = keyword.lowercased()
+        // 兼容旧数据：关键词没改时允许编辑标题/内容；改词必须解决冲突。
+        if let editing, snippets.contains(where: { $0.id == editing && $0.keyword.lowercased() == key }) {
+            return
+        }
+        if let owner = keywordConflictOwner(for: keyword) {
+            throw SnippetValidationError.conflictingKeyword(keyword, owner: owner)
+        }
+    }
+
+    private func keywordConflictOwner(for raw: String) -> String? {
+        let keyword = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let key = keyword.lowercased()
+        if let owner = ItemKeywordConflict.defaultFeatureOwner(for: key, excluding: .snippet) {
+            return owner
+        }
+        let custom = isAppShared ? FeatureKeywordStore.shared.custom : featureCustomKeywords()
+        if let owner = ItemKeywordConflict.customFeatureOwner(for: key, custom: custom) {
+            return owner
+        }
+        if isAppShared,
+           let link = QuicklinkStore.shared.links.first(where: { $0.keyword.lowercased() == key }) {
+            return L10n.Features.Keywords.quicklinkOwner(link.title)
+        }
+        return quicklinkOwner(key)
     }
 
     static func validate(_ snippet: Snippet, existing: [Snippet], editing: UUID?) throws {
@@ -128,6 +168,10 @@ public final class SnippetStore {
             do {
                 try Self.validate(normalized, existing: updated, editing: nil)
             } catch SnippetValidationError.duplicateKeyword(_) {
+                skipped += 1
+                continue
+            }
+            if keywordConflictOwner(for: normalized.keyword) != nil {
                 skipped += 1
                 continue
             }

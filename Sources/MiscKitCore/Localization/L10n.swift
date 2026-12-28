@@ -1559,6 +1559,9 @@ public enum L10n {
             public static func reservedKeyword(_ keyword: String) -> String {
                 L10n.format("snippet.error.reservedKeyword", keyword)
             }
+            public static func conflictingKeyword(_ keyword: String, _ owner: String) -> String {
+                L10n.format("snippet.error.conflictingKeyword", keyword, owner)
+            }
             public static func duplicateKeyword(_ keyword: String) -> String {
                 L10n.format("snippet.error.duplicateKeyword", keyword)
             }
@@ -1593,6 +1596,9 @@ public enum L10n {
         public enum Error {
             public static func duplicateKeyword(_ keyword: String) -> String {
                 L10n.format("quicklink.error.duplicateKeyword", keyword)
+            }
+            public static func conflictingKeyword(_ keyword: String, _ owner: String) -> String {
+                L10n.format("quicklink.error.conflictingKeyword", keyword, owner)
             }
             public static var emptyKeyword: String { L10n.tr("quicklink.error.emptyKeyword") }
             public static var emptyTitle: String { L10n.tr("quicklink.error.emptyTitle") }

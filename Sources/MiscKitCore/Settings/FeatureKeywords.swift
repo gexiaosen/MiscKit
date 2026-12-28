@@ -111,6 +111,32 @@ public enum FeatureKeywordError: Error, LocalizedError, Equatable, Sendable {
     }
 }
 
+/// 条目型关键词（文本片段 / 快捷网址）与功能入口词之间的归属查询，校验对称性用。
+enum ItemKeywordConflict {
+    /// 内建功能的默认词占用方；`excluding` 用于片段先命中自己的保留词错误。
+    static func defaultFeatureOwner(for keyword: String, excluding excluded: ToolID? = nil) -> String? {
+        let key = keyword.lowercased()
+        for id in FeatureKeywordCatalog.customizableTools + FeatureKeywordCatalog.itemBoundTools
+        where id != excluded {
+            if FeatureKeywordCatalog.defaultKeywords(for: id).contains(where: { $0.lowercased() == key }) {
+                return FeatureKeywordCatalog.displayName(for: id)
+            }
+        }
+        return nil
+    }
+
+    /// 用户为某个功能追加的自定义词占用方。
+    static func customFeatureOwner(for keyword: String, custom: [String: [String]]) -> String? {
+        let key = keyword.lowercased()
+        for id in FeatureKeywordCatalog.customizableTools {
+            if (custom[id.rawValue] ?? []).contains(where: { $0.lowercased() == key }) {
+                return FeatureKeywordCatalog.displayName(for: id)
+            }
+        }
+        return nil
+    }
+}
+
 /// 用户追加的功能入口关键词。默认词表来自 `FeatureKeywordCatalog`，这里只存增量。
 @MainActor
 @Observable
