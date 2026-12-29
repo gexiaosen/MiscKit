@@ -282,7 +282,7 @@ public enum BuiltinTools {
         AppsTool(), FilesTool(), MeetingTool(), OTPTool(), CalcTool(), ColorTool(),
         JSONTool(), MemoTool(), SnippetTool(),
         ReminderTool(), HostsTool(), SystemTool(), SettingsTool(),
-        QuicklinkTool(), DictionaryTool(), GitHubStarsTool(),
+        QuicklinkTool(), DictionaryTool(), GitHubStarsTool(), TranslateTool(),
     ]
 
     public static func registerAll(into registry: ToolRegistry = .shared) {

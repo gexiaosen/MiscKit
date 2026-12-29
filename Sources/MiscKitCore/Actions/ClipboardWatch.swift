@@ -49,6 +49,23 @@ public enum ClipboardPrefill {
     }
 }
 
+/// 剪贴板自动翻译的文本门槛：和 `ClipboardPrefill` 共用 5 秒窗口与「自己复制的不带」，
+/// 但允许换行与更长的段落（22pt 输入条装不下的那类文本），且只认像自然语言的内容。
+public enum ClipboardTranslation {
+    public static let maxCharacters = TranslationLimits.maxCharacters
+
+    public static func textToUse(_ input: ClipboardPrefill.Input) -> String? {
+        guard ClipboardPrefill.worthReading(age: input.age,
+                                            isOurOwnCopy: input.isOurOwnCopy,
+                                            barIsInitial: input.barIsInitial),
+              let raw = input.text else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= maxCharacters else { return nil }
+        guard TranslationTextGate.looksTranslatable(trimmed) else { return nil }
+        return trimmed
+    }
+}
+
 /// 常驻盯 `NSPasteboard.changeCount`，好回答"这份内容是几秒前复制的"。
 ///
 /// 为什么必须轮询（2026-10-22 查证）：macOS **没有**剪贴板最后写入时间的公开 API；
@@ -116,6 +133,19 @@ public final class ClipboardWatch {
         guard ClipboardPrefill.worthReading(age: age, isOurOwnCopy: isOurOwnCopy,
                                            barIsInitial: barIsInitial) else { return nil }
         return ClipboardPrefill.textToUse(ClipboardPrefill.Input(
+            text: pasteboard.string(forType: .string),
+            age: age,
+            isOurOwnCopy: isOurOwnCopy,
+            barIsInitial: barIsInitial))
+    }
+
+    /// 返回可自动翻译的剪贴板文本（含多行/长段落）；门槛与 `prefillText` 一致。
+    public func translationText(barIsInitial: Bool, now: Date = Date()) -> String? {
+        let age = changedAt.map { now.timeIntervalSince($0) }
+        let isOurOwnCopy = pasteboard.changeCount == ClipboardGuard.shared.lastOwnChangeCount
+        guard ClipboardPrefill.worthReading(age: age, isOurOwnCopy: isOurOwnCopy,
+                                           barIsInitial: barIsInitial) else { return nil }
+        return ClipboardTranslation.textToUse(ClipboardPrefill.Input(
             text: pasteboard.string(forType: .string),
             age: age,
             isOurOwnCopy: isOurOwnCopy,

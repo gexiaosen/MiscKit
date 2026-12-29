@@ -154,13 +154,20 @@ struct FeaturesPane: View {
             ReminderSettingsPane(settings: settings)
         case .otp:
             OTPSettingsPane(settings: settings)
+        case .translate:
+            TranslateSettingsPane(settings: settings)
         default:
             FeatureKeywordDetailPane(toolID: id)
         }
     }
 
     private func binding(for id: ToolID) -> Binding<Bool> {
-        Binding(get: { settings.isEnabled(id) }, set: { settings.setEnabled(id, $0) })
+        Binding(get: { settings.isEnabled(id) }, set: { enabled in
+            settings.setEnabled(id, enabled)
+            if id == .translate, !enabled {
+                LocalModelRuntime.shared.unload()
+            }
+        })
     }
 }
 

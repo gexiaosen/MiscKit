@@ -74,6 +74,18 @@ fi
 mkdir -p "$APP/Contents/Frameworks"
 ditto "$BIN/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
 
+# 本地翻译 helper：只在 arm64 包内构建并携带（Intel 包沿用系统翻译或不可用）。
+if [ "$ARCH" = "arm64" ]; then
+    HELPER_BIN="$(MISCKIT_ARCH="$ARCH" MISCKIT_SCRATCH="$SCRATCH" "$ROOT/Scripts/make-translate-helper.sh" | tail -1)"
+    if [ ! -x "$HELPER_BIN" ]; then
+        echo "缺少本地翻译 helper：$HELPER_BIN"
+        exit 1
+    fi
+    mkdir -p "$APP/Contents/Helpers"
+    cp "$HELPER_BIN" "$APP/Contents/Helpers/MiscKitTranslateHelper"
+    chmod +x "$APP/Contents/Helpers/MiscKitTranslateHelper"
+fi
+
 # ---------------------------------------------------------------------------
 # 开发包与正式包分身份：debug 产物用 .dev bundle id，release 用正式 id
 #
@@ -163,6 +175,10 @@ for bundle in "$APP/Contents/Resources/"*.bundle; do
     [ -e "$bundle" ] || continue
     codesign "${SIGN_ARGS[@]}" "$bundle"
 done
+if [ -f "$APP/Contents/Helpers/MiscKitTranslateHelper" ]; then
+    codesign "${SIGN_ARGS[@]}" "$APP/Contents/Helpers/MiscKitTranslateHelper"
+    codesign --verify --strict "$APP/Contents/Helpers/MiscKitTranslateHelper"
+fi
 codesign "${SIGN_ARGS[@]}" "$APP"
 
 if [ -n "$IDENTITY" ]; then

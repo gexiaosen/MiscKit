@@ -7,7 +7,7 @@ import Observation
 public enum FeatureKeywordCatalog {
     public static let customizableTools: [ToolID] = [
         .apps, .files, .meeting, .otp, .calc, .color, .json, .memo,
-        .reminder, .hosts, .system, .settings, .dictionary, .githubStars,
+        .reminder, .hosts, .system, .settings, .dictionary, .githubStars, .translate,
     ]
 
     /// 关键词跟随内容条目，不在功能详情里维护第二套功能入口词。
@@ -54,6 +54,8 @@ public enum FeatureKeywordCatalog {
             return ["snippet", "snippets", "snip", "片段", "文本片段", "pianduan"]
         case .quicklink:
             return ["quicklink", "ql", "网址", "wangzhi"]
+        case .translate:
+            return ["翻译", "translate", "fanyi", "fy"]
         default:
             return []
         }
@@ -75,6 +77,7 @@ public enum FeatureKeywordCatalog {
         case .settings: return L10n.Tools.Settings.title
         case .dictionary: return L10n.Tools.Dictionary.title
         case .githubStars: return L10n.Tools.GitHubStars.title
+        case .translate: return L10n.Tools.Translate.title
         case .snippet: return L10n.Tools.Snippet.title
         case .quicklink: return L10n.Tools.Quicklink.title
         default: return id.rawValue

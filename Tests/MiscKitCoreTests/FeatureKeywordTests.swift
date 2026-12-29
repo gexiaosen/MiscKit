@@ -13,7 +13,7 @@ struct FeatureKeywordTests {
         return FeatureKeywordStore(defaults: defaults, externalOwner: { _ in nil })
     }
 
-    @Test("16 个内建功能都有默认词，默认词原样保留且无大小写重复")
+    @Test("17 个内建功能都有默认词，默认词原样保留且无大小写重复")
     @MainActor
     func catalogDefaults() {
         let expected: [ToolID: [String]] = [
@@ -36,10 +36,11 @@ struct FeatureKeywordTests {
             ],
             .snippet: ["snippet", "snippets", "snip", "片段", "文本片段", "pianduan"],
             .quicklink: ["quicklink", "ql", "网址", "wangzhi"],
+            .translate: ["翻译", "translate", "fanyi", "fy"],
         ]
         let allIDs = Set(BuiltinTools.ordered.map(\.id))
         #expect(Set(expected.keys) == allIDs)
-        #expect(FeatureKeywordCatalog.customizableTools.count == 14)
+        #expect(FeatureKeywordCatalog.customizableTools.count == 15)
         #expect(Set(FeatureKeywordCatalog.itemBoundTools) == Set<ToolID>([.snippet, .quicklink]))
         for id in allIDs {
             let words = FeatureKeywordCatalog.defaultKeywords(for: id)
@@ -63,7 +64,7 @@ struct FeatureKeywordTests {
         }
     }
 
-    @Test("16 个内建功能都有固定功能说明模板与明确匹配方式")
+    @Test("17 个内建功能都有固定功能说明模板与明确匹配方式")
     @MainActor
     func catalogGuideAndMatchMode() {
         let expected: [ToolID: FeatureMatchMode] = [
@@ -83,6 +84,7 @@ struct FeatureKeywordTests {
             .snippet: .itemBound,
             .quicklink: .itemBound,
             .meeting: .anchor,
+            .translate: .keywordsOnly,
         ]
         let allIDs = Set(BuiltinTools.ordered.map(\.id))
         #expect(Set(expected.keys) == allIDs)
@@ -121,7 +123,7 @@ struct FeatureKeywordTests {
         let autoWithKeywords = Set(expected.keys.filter { expected[$0] == .autoWithKeywords })
         #expect(autoWithKeywords.count == 8)
         let keywordsOnly = Set(expected.keys.filter { expected[$0] == .keywordsOnly })
-        #expect(keywordsOnly == Set<ToolID>([.reminder, .hosts, .dictionary]))
+        #expect(keywordsOnly == Set<ToolID>([.reminder, .hosts, .dictionary, .translate]))
         #expect(expected[.meeting] == .anchor)
     }
 
@@ -226,8 +228,9 @@ struct FeatureKeywordTests {
             (.settings, { SettingsTool(keywordStore: $0).triggers }),
             (.dictionary, { DictionaryTool(keywordStore: $0).triggers }),
             (.githubStars, { GitHubStarsTool(keywordStore: $0).triggers }),
+            (.translate, { TranslateTool(keywordStore: $0).triggers }),
         ]
-        #expect(builders.count == 13)
+        #expect(builders.count == 14)
 
         for (id, triggers) in builders {
             let store = makeStore()

@@ -20,6 +20,14 @@ included in, or linked by, this repository.
 - License: Creative Commons CC0 1.0 Universal or Apache License 2.0, at your
   option. The full text is reproduced in `Sources/CArgon2/LICENSE`.
 
+## llama.cpp
+
+- Project: https://github.com/ggml-org/llama.cpp
+- Version: b13792 (compiled into the arm64 `MiscKitTranslateHelper`).
+- Use: local inference runtime for offline translation.
+- Copyright: 2023-2026 The ggml authors.
+- License: MIT.
+
 No other third-party code is vendored. OTP local snapshots and portable backups
 use Apple's CryptoKit for AES-256-GCM; the only non-Apple cryptographic code is
 the Argon2 C target described above.

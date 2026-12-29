@@ -466,6 +466,8 @@ public enum L10n {
                     return [L10n.tr("features.guide.dictionary.point1"), L10n.tr("features.guide.dictionary.point2")]
                 case .githubStars:
                     return [L10n.tr("features.guide.githubStars.point1"), L10n.tr("features.guide.githubStars.point2")]
+                case .translate:
+                    return [L10n.tr("features.guide.translate.point1"), L10n.tr("features.guide.translate.point2")]
                 default:
                     return []
                 }
@@ -505,6 +507,8 @@ public enum L10n {
                     return (L10n.tr("features.guide.dictionary.example.input"), L10n.tr("features.guide.dictionary.example.result"))
                 case .githubStars:
                     return (L10n.tr("features.guide.githubStars.example.input"), L10n.tr("features.guide.githubStars.example.result"))
+                case .translate:
+                    return (L10n.tr("features.guide.translate.example.input"), L10n.tr("features.guide.translate.example.result"))
                 default:
                     return nil
                 }

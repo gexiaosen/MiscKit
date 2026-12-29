@@ -103,6 +103,14 @@ public final class AppSettings {
     public var prefillFromClipboard: Bool {
         didSet { defaults.set(prefillFromClipboard, forKey: .prefillFromClipboard) }
     }
+    /// 翻译功能自己的剪贴板自动翻译开关，只放在翻译详情页；主开关仍是 `prefillFromClipboard`。
+    public var translateClipboardAuto: Bool {
+        didSet { defaults.set(translateClipboardAuto, forKey: .translateClipboardAuto) }
+    }
+    /// 翻译引擎：本地下载模型（默认）或系统 Translation 框架。
+    public var translateEngine: String {
+        didSet { defaults.set(translateEngine, forKey: .translateEngine) }
+    }
     /// 「额外压暗」已整条删除（2026-10-22）：面板底衬只剩玻璃一层，
     /// 没有任何"拧一下就更实"的中间层。旧键在 init 里顺手清掉，不让它留在域里。
     /// 动效时长倍率：0.6 干脆 / 1.0 标准 / 1.6 柔和。
@@ -180,6 +188,10 @@ public final class AppSettings {
         self.showMenuBarItem = store.object(forKey: .showMenuBar) as? Bool ?? true
         self.hideOnBlur = store.object(forKey: .hideOnBlur) as? Bool ?? true
         self.prefillFromClipboard = store.object(forKey: .prefillFromClipboard) as? Bool ?? true
+        self.translateClipboardAuto = store.object(forKey: .translateClipboardAuto) as? Bool ?? true
+        self.translateEngine = store.object(forKey: .translateEngine) as? String
+            ?? (TranslationPlatform.supportsLocalModel ? TranslationEngineKind.localModel.rawValue
+                                                        : TranslationEngineKind.system.rawValue)
         store.removeObject(forKey: .glassDim)   // 功能已删，旧值留在域里只会等着被复活
         self.motionScale = store.object(forKey: .motionScale) as? Double ?? Defaults.motionScale
         self.disabledTools = store.decode([String].self, key: .disabledTools) ?? []
@@ -278,6 +290,8 @@ private extension String {
     static let showMenuBar = "settings.showMenuBarItem"
     static let hideOnBlur = "settings.hideOnBlur"
     static let prefillFromClipboard = "settings.prefillFromClipboard"
+    static let translateClipboardAuto = "settings.translateClipboardAuto"
+    static let translateEngine = "settings.translateEngine"
     /// 「额外压暗」已删，只留着这一条是为了 init 里把旧值清干净
     static let glassDim = "settings.glassDim"
     static let motionScale = "settings.motionScale"

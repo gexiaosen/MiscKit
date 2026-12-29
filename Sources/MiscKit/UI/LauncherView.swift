@@ -35,6 +35,12 @@ struct LauncherView: View {
     @State private var calcModel = CalcModel()
     /// JSON 工作区的输入 / 模式 / 输出，跨面板重绘保留。
     @State private var jsonModel = JSONWorkspaceModel()
+    /// 翻译页状态由启动器持有：页内按钮与 ⌘↩ 共用同一份；剪贴板译文行也有自己的状态机。
+    @State private var translateModel = TranslatePageModel()
+    @State private var clipboardTranslation = ClipboardTranslationModel()
+    @State private var clipboardPrefillText: String?
+    @State private var clipboardTranslateSource: String?
+    @State private var translateSeed: String?
     /// hosts 工作区的选中状态（段 / 行 / 页签），由这里持有好让 ↑↓ 能路由
     @State private var hostsModel = HostsPaneModel()
     /// OTP 工作区的选中状态，同上：`↵` 复制、`⌘↵` 编辑备注
@@ -59,7 +65,19 @@ struct LauncherView: View {
         model.query.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private var isExpanded: Bool { !query.isEmpty }
+    /// 剪贴板长文本展开时输入条可以保持空，但内容区仍然展开。
+    private var isExpanded: Bool { !query.isEmpty || activeClipboardSource != nil }
+
+    /// 剪贴板自动翻译的三道闸：功能开着、当前引擎可用（本地模型已下载或系统翻译可用）、功能详情里的开关开着。
+    private var clipboardTranslationAllowed: Bool {
+        on(.translate) && TranslationService.shared.isReadyForAutomaticTranslation && settings.translateClipboardAuto
+    }
+
+    /// 只有开关都开着、且长文本来自刚复制的剪贴板时才成立。
+    private var activeClipboardSource: String? {
+        guard clipboardTranslationAllowed else { return nil }
+        return clipboardTranslateSource
+    }
 
     private var isHostsMode: Bool {
         isExpanded && pinnedWorkspace == .hosts
@@ -93,6 +111,10 @@ struct LauncherView: View {
         isExpanded && pinnedWorkspace == .githubStars
     }
 
+    private var isTranslateMode: Bool {
+        isExpanded && pinnedWorkspace == .translate
+    }
+
     /// 功能开关的唯一取数点。闸在 `ToolRegistry`，视图不许自己读 `disabledTools` 数组 ——
     /// 那样「关没关」就有了两处判，改一处另一处还当它开着。
     private func on(_ tool: ToolID) -> Bool { ToolRegistry.shared.isEnabled(tool) }
@@ -108,8 +130,26 @@ struct LauncherView: View {
 
     private var results: [ToolResult] {
         guard isExpanded, !isFileMode, !isHostsMode, !isReminderMode, !isOTPMode,
-              !isCalcMode, !isColorMode, !isJSONMode, !isMemoMode, !isGitHubStarsMode else { return [] }
-        return ToolRegistry.shared.rankedResults(for: MatchInput(text: query))
+              !isCalcMode, !isColorMode, !isJSONMode, !isMemoMode, !isGitHubStarsMode,
+              !isTranslateMode else { return [] }
+        if query.isEmpty {
+            guard let source = activeClipboardSource,
+                  let row = clipboardTranslation.row(uiLanguage: settings.language.resolved),
+                  clipboardTranslation.source(forKey: row.key) == source else { return [] }
+            return [row]
+        }
+        var rows = ToolRegistry.shared.rankedResults(for: MatchInput(text: query))
+        if let pref = clipboardPrefillText, query == pref,
+           let row = clipboardTranslation.row(uiLanguage: settings.language.resolved),
+           clipboardTranslation.source(forKey: row.key) == pref {
+            rows.append(row)
+            rows.sort { lhs, rhs in
+                if lhs.score != rhs.score { return lhs.score > rhs.score }
+                if lhs.sortPriority != rhs.sortPriority { return lhs.sortPriority > rhs.sortPriority }
+                return lhs.title < rhs.title
+            }
+        }
+        return rows
     }
 
     var body: some View {
@@ -170,6 +210,25 @@ struct LauncherView: View {
             if let pinnedWorkspace, !on(pinnedWorkspace.toolID) {
                 exitWorkspace()
             }
+            if !on(.translate) {
+                LocalModelRuntime.shared.unload()
+                if clipboardTranslateSource != nil {
+                    clipboardTranslateSource = nil
+                    clipboardTranslation.reset()
+                }
+            }
+        }
+        .task(id: settings.translateClipboardAuto) {
+            if !settings.translateClipboardAuto, clipboardTranslateSource != nil {
+                clipboardTranslateSource = nil
+                clipboardTranslation.reset()
+            }
+        }
+        .task(id: clipboardTranslationAllowed) {
+            if !clipboardTranslationAllowed, clipboardTranslateSource != nil {
+                clipboardTranslateSource = nil
+                clipboardTranslation.reset()
+            }
         }
         .onExitCommand {
             // 面板失焦时 AppKit 也会补一个 cancel：那时既不是用户按的 Esc，
@@ -191,6 +250,10 @@ struct LauncherView: View {
             } else if let pinnedWorkspace {
                 rung = pinnedWorkspace.rawValue
                 exitWorkspace()
+            } else if model.query.isEmpty, activeClipboardSource != nil {
+                clipboardTranslateSource = nil
+                clipboardTranslation.reset()
+                rung = "translate"
             } else if !model.query.isEmpty {
                 // 只剩输入框还带着字：Esc 先把字清掉回初始态，面板不关。
                 // 清空会让 task(id: model.query) 把选中行归零，这里不重复设。
@@ -209,6 +272,20 @@ struct LauncherView: View {
                     exitWorkspace()
                 }
                 return
+            }
+            // 剪贴板卡片只服务空输入条：开始输入就收起；预填文字被手改后译文行也随之消失。
+            if !model.query.isEmpty, clipboardTranslateSource != nil {
+                clipboardTranslateSource = nil
+                clipboardTranslation.reset()
+            }
+            if model.query.isEmpty {
+                if clipboardPrefillText != nil {
+                    clipboardPrefillText = nil
+                    clipboardTranslation.reset()
+                }
+            } else if let pref = clipboardPrefillText, model.query != pref {
+                clipboardPrefillText = nil
+                clipboardTranslation.reset()
             }
             selection = 0
             syncFileMode(model.query)
@@ -230,6 +307,7 @@ struct LauncherView: View {
             panel?.setContentHeight(measuredHeight(rows: currentResults))
         }
         .background(arrowNavigation)
+        .background(TranslationTaskHost())
         .alert(L10n.Common.actionFailed, isPresented: Binding(
             get: { actionError != nil },
             set: { if !$0 { actionError = nil } }
@@ -324,10 +402,11 @@ struct LauncherView: View {
 
     /// 内容区形态：只用来给"换工作区"一个共同节拍，不参与路由判断。
     private enum ContentMode: Equatable {
-        case results, empty, hosts, reminder, otp, calc, color, json, memo, githubStars, files
+        case results, empty, hosts, reminder, otp, calc, color, json, memo, githubStars, translate, files
     }
 
     private func contentMode(rows: [ToolResult]) -> ContentMode {
+        if isTranslateMode { return .translate }
         if isHostsMode { return .hosts }
         if isReminderMode { return .reminder }
         if isOTPMode { return .otp }
@@ -370,7 +449,9 @@ struct LauncherView: View {
 
     @ViewBuilder
     private func contentBody(rows: [ToolResult]) -> some View {
-        if isHostsMode {
+        if isTranslateMode {
+            TranslatePane(model: translateModel, seed: translateSeed ?? "")
+        } else if isHostsMode {
             HostsPane(store: HostsStore.shared, model: hostsModel)
         } else if isReminderMode {
             ReminderPane()
@@ -470,11 +551,25 @@ struct LauncherView: View {
         // 同步补看一次剪贴板：轮询是 1 秒一拍，复制后立刻唤起时上一拍还没观测到这次变化，
         // 会被当成"年龄未知/太旧"而漏带；补这一拍后第一次唤出就能带上。
         ClipboardWatch.shared.poll()
-        if let text = ClipboardWatch.shared.prefillText(
-            barIsInitial: model.query.isEmpty && pinnedWorkspace == nil) {
+        let initial = model.query.isEmpty && pinnedWorkspace == nil
+        if let text = ClipboardWatch.shared.prefillText(barIsInitial: initial) {
             Breadcrumbs.event("panel.prefill", ["len": String(text.count)])
+            clipboardTranslateSource = nil
+            clipboardPrefillText = text
             model.query = text
+            if clipboardTranslationAllowed, TranslationTextGate.looksTranslatable(text) {
+                clipboardTranslation.start(text: text, uiLanguage: settings.language.resolved)
+            } else {
+                clipboardTranslation.reset()
+            }
+            return
         }
+        // 长文/多行不往 22pt 输入条里塞：输入条保持空，展开一条剪贴板翻译行。
+        guard initial, clipboardTranslationAllowed,
+              let text = ClipboardWatch.shared.translationText(barIsInitial: initial) else { return }
+        clipboardPrefillText = nil
+        clipboardTranslateSource = text
+        clipboardTranslation.start(text: text, uiLanguage: settings.language.resolved)
     }
 
     /// 方向键走无修饰键的按钮绑定：TextField 会吃掉 ↑↓，按钮不会。
@@ -510,6 +605,10 @@ struct LauncherView: View {
     }
 
     private func revealSelection() {
+        if isTranslateMode {
+            _ = translateModel.copyResult()
+            return
+        }
         if isJSONMode {
             _ = jsonModel.copyResult()
             return
@@ -579,7 +678,7 @@ struct LauncherView: View {
             return
         }
         if isColorMode { return }
-        if isJSONMode || isMemoMode || isGitHubStarsMode { return }
+        if isJSONMode || isMemoMode || isGitHubStarsMode || isTranslateMode { return }
         if isHostsMode {
             // 段列表走行选段、段内容页走行选行；跳过空行，否则 ↑↓ 会停在没信息的位置
             hostsModel.move(by: delta, store: HostsStore.shared)
@@ -632,7 +731,8 @@ struct LauncherView: View {
         }
         // 点击按钮后把焦点还给输入框，用户不用再点一次才能继续输入；
         // JSON / 备忘工作区自带编辑框，稿纸要直接落到计算行，焦点交给内容区。
-        if target != .json && target != .memo && target != .calc && target != .githubStars {
+        if target != .json && target != .memo && target != .calc
+            && target != .githubStars && target != .translate {
             searchFocused = true
         }
     }
@@ -650,6 +750,10 @@ struct LauncherView: View {
         selection = 0
         // 离开 JSON 工作区就清空，下次进来是干净的一张纸；备忘是持久数据，不动 store。
         if leaving == .json { jsonModel.reset() }
+        if leaving == .translate {
+            translateModel.reset()
+            translateSeed = nil
+        }
     }
 
     /// 把键盘焦点还给顶部输入框。立即设一次，下一拍再补一次：
@@ -706,6 +810,9 @@ struct LauncherView: View {
         case "json":
             model.query = JSONTool().title
             pinnedWorkspace = .json
+        case "translate":
+            model.query = TranslateTool.openQuery
+            pinnedWorkspace = .translate
         case "memo":
             model.query = MemoTool.openQuery
             pinnedWorkspace = .memo
@@ -749,6 +856,9 @@ struct LauncherView: View {
         if isJSONMode {
             return Layout.Metric.barHeight + Layout.Metric.panelGap + JsonPane.contentHeight
         }
+        if isTranslateMode {
+            return Layout.Metric.barHeight + Layout.Metric.panelGap + TranslatePane.contentHeight
+        }
         if isMemoMode {
             return Layout.Metric.barHeight + Layout.Metric.panelGap + MemoPane.contentHeight
         }
@@ -778,6 +888,7 @@ struct LauncherView: View {
             return
         }
         if isColorMode { return }
+        if isTranslateMode { return }
         if isJSONMode {
             _ = jsonModel.copyResult()
             return
@@ -814,6 +925,12 @@ struct LauncherView: View {
             enterWorkspace(.githubStars)
             return
         }
+        // 翻译行/翻译页入口：带原文进入翻译工作区，由视图拦下，不收起面板。
+        if case .openTranslate(let source, _) = result.action {
+            guard on(.translate) else { return }
+            openTranslationPage(source: source)
+            return
+        }
         // 别名编辑要开面板内的编辑框，不是外部动作（与 openTool 同一条路）。
         if case .editAppAlias(let appID) = result.action {
             beginAliasEdit(appID: appID,
@@ -837,6 +954,13 @@ struct LauncherView: View {
             return
         }
         execute(result.action)
+    }
+
+    private func openTranslationPage(source: String) {
+        translateSeed = source
+        translateModel.reset()
+        model.query = TranslateTool.openQuery
+        enterWorkspace(.translate)
     }
 
     private func execute(_ action: ToolAction) {
@@ -879,6 +1003,16 @@ struct LauncherView: View {
 
     @ViewBuilder
     private func rowContextMenu(for result: ToolResult) -> some View {
+        // 剪贴板译文行：复制译文/原文，或带着全文进翻译页。
+        if result.toolID == .translate, let source = clipboardTranslation.source(forKey: result.key) {
+            if case .copyAndDismiss(let translation) = result.action {
+                Button(L10n.Translation.copyTranslation) { execute(.copy(translation)) }
+            }
+            Button(L10n.Translation.copyOriginal) { execute(.copy(source)) }
+            Divider()
+            Button(L10n.Translation.openInPage) { openTranslationPage(source: source) }
+            Divider()
+        }
         // 会议号行右键给「拷贝会议号」，再挂通用动作。
         if case .joinMeeting(let code) = result.action {
             Button(L10n.Launcher.Context.copyMeeting) { execute(.copy(code)) }

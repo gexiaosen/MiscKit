@@ -28,6 +28,7 @@ public extension ToolID {
     static let quicklink = ToolID("quicklink")
     static let dictionary = ToolID("dictionary")
     static let githubStars = ToolID("githubStars")
+    static let translate = ToolID("translate")
 }
 
 /// 工具声明的敏感能力标签，用于设置展示与参评撤销；不是系统权限或安全沙箱。
@@ -118,11 +119,13 @@ public enum ToolAction: Sendable {
     case openCalc(expression: String)
     /// 在 GitHub 星标工作区定位仓库或带入搜索词，由视图拦下，派发器不处理。
     case openGitHubStars(repoID: Int64?, search: String?)
+    /// 带原文进入翻译工作区，由视图拦下，派发器不处理。
+    case openTranslate(source: String, target: String?)
 
     /// 执行成功后是否收起面板：拷贝类动作要留在原地。
     public var dismissesPanel: Bool {
         switch self {
-        case .copy, .copyItems, .copySecret, .editAppAlias, .prefillQuery, .openTool: return false
+        case .copy, .copyItems, .copySecret, .editAppAlias, .prefillQuery, .openTool, .openTranslate: return false
         default: return true
         }
     }
