@@ -102,7 +102,10 @@ struct NetworkMonitorTests {
         let unknown = L10n.withLanguage(.zhHans) {
             TrafficAppResolver.identify(path: "", fallbackName: "")
         }
-        #expect(unknown.name == L10n.NetworkMonitor.App.unknownProcess)
+        let expectedUnknown = L10n.withLanguage(.zhHans) {
+            L10n.NetworkMonitor.App.unknownProcess
+        }
+        #expect(unknown.name == expectedUnknown)
     }
 
     // MARK: 统计口径
