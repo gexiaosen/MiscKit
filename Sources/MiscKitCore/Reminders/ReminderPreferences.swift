@@ -4,6 +4,7 @@ import Observation
 /// 提醒功能自己的持久设置：`Features/reminder/settings.json`（与 `reminder-log.json` 同目录）。
 /// 旧版放在标准设置域里的 `settings.reminderPlans` / `settings.reminderCountdown` /
 /// `settings.reminderBlacklist` / `settings.reminderFocusWindows` 首次加载时一次性迁入并删旧键。
+/// 其中专注时段现已归属通用 `AppSettings.focusWindows`，`reminderFocusWindows` 仅作旧版本迁移来源。
 @MainActor
 @Observable
 public final class ReminderPreferences {

@@ -76,43 +76,8 @@ public struct HotkeyCombo: Codable, Equatable, Hashable, Sendable {
 }
 
 public enum HotkeyKeys {
+    /// 仅保留面板唤起键；应用 / Hosts 段 / 验证码动作键已移除。
     public static let summon = "summon"
-    public static let appPrefix = "app."
-    public static let hostsPrefix = "hosts."
-    public static let otpPrefix = "otp."
-
-    public static func app(_ id: String) -> String { appPrefix + id }
-    public static func hostsSection(_ id: UUID) -> String { hostsPrefix + id.uuidString }
-    public static func otpIssuer(_ issuer: String) -> String { otpPrefix + issuer }
-
-    /// 旧版本存的是裸 bundleID（当时只有应用能绑键）。迁移时不猜：
-    /// 没有任何已知前缀的一律按应用处理。
-    public static func normalized(key: String) -> String {
-        if key == summon { return summon }
-        if key.hasPrefix(appPrefix) || key.hasPrefix(hostsPrefix) || key.hasPrefix(otpPrefix) {
-            return key
-        }
-        return appPrefix + key
-    }
-
-    public enum Target: Equatable, Sendable {
-        case summon
-        case app(bundleID: String)
-        case hostsSection(id: UUID)
-        case otpIssuer(String)
-    }
-
-    /// 键名 → 目标。所有分发都过这里，新增前缀时编译器会逼着补 switch。
-    public static func target(for key: String) -> Target? {
-        if key == summon { return .summon }
-        if key.hasPrefix(appPrefix) { return .app(bundleID: String(key.dropFirst(appPrefix.count))) }
-        if key.hasPrefix(hostsPrefix) {
-            guard let id = UUID(uuidString: String(key.dropFirst(hostsPrefix.count))) else { return nil }
-            return .hostsSection(id: id)
-        }
-        if key.hasPrefix(otpPrefix) { return .otpIssuer(String(key.dropFirst(otpPrefix.count))) }
-        return nil
-    }
 }
 
 /// Carbon 全局热键。实测在 macOS 26 未废弃，且不需要辅助功能权限。

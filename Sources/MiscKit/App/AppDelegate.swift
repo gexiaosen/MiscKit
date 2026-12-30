@@ -1,5 +1,4 @@
 import AppKit
-import os
 import MiscKitCore
 import SwiftUI
 
@@ -7,13 +6,13 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
     private let settings = AppSettings.shared
     private let hotkeys = HotkeyCenter.shared
-    private let dispatcher = HotkeyDispatcher.shared
     private let doubleTap = DoubleTapMonitor.shared
     private var controller: PanelController<LauncherView>!
     private var statusItem: NSStatusItem?
     private var statusButton: NSStatusBarButton?
     private var featureHosts: FeatureHosts?
-    private var switchRows: [MenuSwitchRow] = []
+    private var menuBarDisplayItems: [NSMenuItem] = []
+    private var menuBar: MenuBarCoordinator? { featureHosts?.menuBar }
     private var settingsWindow: NSWindow?
     /// 设置窗上一次关闭时的位置：重建窗口时沿用，体验上跟「同一个窗口」一致。
     private var lastSettingsFrame: NSRect?
@@ -21,7 +20,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var wakePermissionObserver: NSObjectProtocol?
     private let reminders = ReminderCenter.shared
     private let reminderPreferences = ReminderPreferences.shared
-    private let log = Logger(subsystem: "app.misckit.launcher", category: "app")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // 抢不到锁 = 已经有一个我在跑。热键、面板、UserDefaults 都只能有一个主人，
@@ -50,11 +48,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             Task { @MainActor in Breadcrumbs.event("app.sleep") }
         }
         NSApp.setActivationPolicy(.accessory)
-        let hosts = FeatureHosts(
-            openWorkspace: { [weak self] route in self?.openWorkspace(route) },
-            isFeatureEnabled: { [weak self] id in self?.settings.isEnabled(id) ?? false })
+        migrateMenuBarDataIfNeeded()
+        migrateFocusWindowsIfNeeded()
+        let hosts = FeatureHosts(isFeatureEnabled: { [weak self] id in self?.settings.isEnabled(id) ?? false })
         hosts.install()
         featureHosts = hosts
+        hosts.menuBar.register(ReminderCountdownMenuBarProvider(reminderKind: .water, reminders: reminders))
+        hosts.menuBar.register(ReminderCountdownMenuBarProvider(reminderKind: .stand, reminders: reminders))
+        hosts.menuBar.onOptionsChanged = { [weak self] in self?.rebuildStatusItem() }
+        reminders.onDisplayChanged = { [weak self] in
+            self?.menuBar?.providerDidUpdate(.waterReminder)
+            self?.menuBar?.providerDidUpdate(.standReminder)
+        }
         prewarmMainExecutor()
         FileSearchService.shared.prewarmSpotlightAvailability()
         // 先注册功能，再按开关起生命周期：FeatureRegistry 里没有注册项时 applyLifecycle 不会做任何事。
@@ -91,16 +96,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             }
         }
         #endif
-        hotkeys.onAction = { [weak self] key in self?.handleHotkey(key) }
+        hotkeys.onAction = { [weak self] key in
+            guard key == HotkeyKeys.summon else { return }
+            self?.controller.toggle()
+        }
         doubleTap.onTrigger = { [weak self] in self?.controller.toggle() }
-        wireHotkeyHandlers()
         applySummonTrigger()
-        syncActionHotkeys()
         observeSummonChange()
-        observeActionHotkeysChange()
         startPermissionWatch()
         observeMenuBarItemChange()
-        observeCountdownSettingChange()
+        observeMenuBarDataChange()
         observeFeatureChange()
         observeLanguageChange()
         applyStatusItemVisibility()
@@ -122,69 +127,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
     }
 
-    // MARK: 快捷键
-
-    private func handleHotkey(_ key: String) {
-        let outcome = dispatcher.dispatch(key: key)
-        finish(outcome)
-    }
-
-    /// 失败要有声音：面板没开时，按错键不给反馈用户会以为键没生效。
-    private func finish(_ outcome: HotkeyOutcome) {
-        if outcome.isFailure { NSSound.beep() }
-        guard let message = outcome.message else { return }
-        log.info("hotkey \(outcome.key, privacy: .public) → \(outcome.status == .failed ? "失败" : " ok"): \(message, privacy: .public)")
-    }
-
-    private func wireHotkeyHandlers() {
-        dispatcher.handlers.summon = { [weak self] in self?.controller.toggle() }
-        dispatcher.handlers.launch = { [weak self] in self?.launchApp($0) }
-        dispatcher.handlers.writeHosts = { [weak self] in self?.writeHosts(section: $0) }
-        dispatcher.handlers.copySecret = { ClipboardGuard.shared.copySecret($0, validFor: $1) }
-    }
-
-    private func launchApp(_ bundleID: String) {
-        guard let app = AppIndex.shared.app(withID: bundleID) else {
-            finish(HotkeyOutcome(key: HotkeyKeys.app(bundleID), status: .failed,
-                                 message: L10n.Hotkey.appMissing(bundleID)))
-            return
-        }
-        Task { @MainActor in
-            do {
-                try await ActionDispatcher.perform(.launchApp(url: app.url, appID: app.id))
-            } catch {
-                self.finish(HotkeyOutcome(key: HotkeyKeys.app(bundleID), status: .failed,
-                                          message: L10n.Hotkey.launchAppFailed(app.name, error.localizedDescription)))
-            }
-        }
-    }
-
-    /// 跨段冲突与"外部改过 hosts"一律不自动确认：动作键是在看不见界面的情况下按的，
-    /// 这种时候替用户点「确认覆盖」是不该发生的授权。
-    private func writeHosts(section id: UUID) {
-        let key = HotkeyKeys.hostsSection(id)
-        let name = HostsStore.shared.sections.first { $0.id == id }?.name ?? L10n.Hotkey.thisSection
-        Task { @MainActor in
-            do {
-                _ = try await HostsStore.shared.apply()
-                self.finish(HotkeyOutcome(key: key, status: .done, message: L10n.Hosts.UI.appliedToast(name)))
-            } catch {
-                self.finish(HotkeyOutcome(key: key, status: .failed,
-                                          message: L10n.Hotkey.hostsWriteFailed(error.localizedDescription)))
-            }
-        }
-    }
-
-    private func syncActionHotkeys() {
-        let wanted = settings.hotkeys
-        for key in Array(hotkeys.registeredKeys) where key != HotkeyKeys.summon {
-            if wanted[key] == nil { hotkeys.unregister(key: key) }
-        }
-        // 唤起键存在 settings.summonCombo 里，由 applySummonTrigger 负责，不在这儿重复注册。
-        for (key, combo) in wanted where key != HotkeyKeys.summon {
-            hotkeys.register(key: key, combo: combo)
-        }
-    }
+    // MARK: 快捷键（仅保留面板唤起）
 
     #if DEBUG
     private func debugLogHotkeys() {
@@ -198,18 +141,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
     #endif
 
-    private func observeActionHotkeysChange() {
-        withObservationTracking {
-            _ = settings.hotkeys
-        } onChange: { [weak self] in
-            Task { @MainActor in
-                guard let self else { return }
-                self.syncActionHotkeys()
-                self.observeActionHotkeysChange()
-            }
-        }
-    }
-
     #if DEBUG
     /// 仅当 MISCKIT_DEBUG=1 时生效：`kill -USR1 <pid>` 等价于按一次唤起键。
     /// 用于在没有辅助功能权限的环境里做延迟测量与截图。
@@ -220,9 +151,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         source.setEventHandler { [weak self] in
             guard let self else { return }
             if ProcessInfo.processInfo.environment["MISCKIT_DEBUG_HOTKEY_PATH"] == "1" {
-                // 只走真实动作键链路（回调 → 派发器 → 面板），不激活、不钉住：
+                // 只走真实唤起回调链路（热键回调 → 面板），不激活、不钉住：
                 // 用来复现"自己开了又自己没了"，钉住会把失焦隐藏这条路堵死。
-                self.handleHotkey(HotkeyKeys.summon)
+                self.hotkeys.onAction?(HotkeyKeys.summon)
                 return
             }
             // 让无边框面板成为 key window，CUA/AX 才能枚举到内容；仅调试构建生效。
@@ -442,14 +373,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         // 登录后 TCC 就绪通常比进程启动晚一拍；2 秒时强制重放一次。
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
             self?.refreshPermissionsIfNeeded(forceReapply: true)
-            self?.syncActionHotkeys()
         }
-        // 睡眠唤醒后全局事件监视器可能失效，重新挂一次双击；动作键也重试注册。
+        // 睡眠唤醒后全局事件监视器可能失效，重新挂一次双击。
         wakePermissionObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in
                 self?.refreshPermissionsIfNeeded(forceReapply: true)
-                self?.syncActionHotkeys()
             }
         }
     }
@@ -475,25 +404,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
     }
 
-    /// 「菜单栏显示倒计时」改了要当场生效；分钟级标题不会每秒刷新，不能靠下一次 tick 兜底。
-    private func observeCountdownSettingChange() {
-        withObservationTracking {
-            _ = reminderPreferences.reminderCountdownInMenuBar
-        } onChange: { [weak self] in
-            Task { @MainActor in
-                guard let self else { return }
-                self.refreshCountdown()
-                self.observeCountdownSettingChange()
-            }
-        }
-    }
-
     private func applyStatusItemVisibility() {
         if settings.showMenuBarItem {
             guard statusItem == nil else { return }
             installStatusItem()
         } else if let item = statusItem {
-            reminders.onDisplayChanged = nil
+            if let statusButton { menuBar?.detach(button: statusButton) }
             NSStatusBar.system.removeStatusItem(item)
             statusItem = nil
             statusButton = nil
@@ -509,16 +425,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         AppIndex.shared.setEnabled(settings.isEnabled(.apps) && debugAllowsApps)
         // 已接入内核契约的功能（流量监控 / 文件搜索 / 翻译 / Hosts）在这里按开关统一起停。
         FeatureRegistry.shared.applyLifecycle()
-        // App 侧外部入口（菜单栏速率状态项等）跟着开关与偏好重算。
+        // App 侧外部入口（统一菜单栏数据源等）跟着开关与偏好重算。
         featureHosts?.applyLifecycle()
-    }
-
-    /// 外部入口（菜单栏状态项等）唤起启动器并落到指定工作区。
-    private func openWorkspace(_ route: WorkspaceRoute) {
-        guard settings.isEnabled(route.toolID) else { return }
-        guard FeatureRegistry.shared.workspace(for: route) != nil else { return }
-        controller?.show()
-        NotificationCenter.default.post(name: .misckitOpenWorkspace, object: route.rawValue)
+        menuBar?.refresh()
     }
 
     /// 「功能」页的开关改动不落任何现有键的观察路径，所以这里自己盯：
@@ -545,7 +454,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 SettingsPaneIndex.shared.syncLanguage(self.settings.language)
                 self.rebuildStatusItem()
                 self.settingsWindow?.title = L10n.Settings.windowTitle
-                self.refreshCountdown()
                 self.observeLanguageChange()
             }
         }
@@ -553,7 +461,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     private func rebuildStatusItem() {
         guard let item = statusItem else { return }
-        reminders.onDisplayChanged = nil
+        if let statusButton { menuBar?.detach(button: statusButton) }
         NSStatusBar.system.removeStatusItem(item)
         statusItem = nil
         statusButton = nil
@@ -563,31 +471,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private func installStatusItem() {
         guard settings.showMenuBarItem else { return }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        let mark = menuBarMark()
         if let button = item.button {
-            button.image = menuBarMark()
+            button.image = mark
         }
         let menu = NSMenu()
         menu.delegate = self
         menu.addItem(withTitle: L10n.Menu.togglePanel, action: #selector(togglePanel), keyEquivalent: "")
             .target = self
         menu.addItem(.separator())
-        switchRows = []
-        // 「功能」页把提醒整件关掉时这两行一起消失：留着就是「关了还能开」。
-        if settings.isEnabled(.reminder) {
-            for (title, kind) in [(L10n.Menu.waterReminder, ReminderKind.water), (L10n.Menu.standReminder, .stand)] {
-                let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-                let row = MenuSwitchRow(kind: kind,
-                                        title: title,
-                                        isOn: reminderPreferences.plan(for: kind).enabled,
-                                        target: self,
-                                        action: #selector(menuSwitchToggled(_:)))
-                row.menuItem = item
-                item.view = row
-                menu.addItem(item)
-                switchRows.append(row)
-            }
-            menu.addItem(.separator())
+        // 统一菜单栏数据区：按注册顺序生成，所有可在菜单栏展示的数据源都在这里单选，全应用只能显示一项。
+        menuBarDisplayItems = []
+        let displayHeader = menu.addItem(withTitle: L10n.Menu.menuBarDisplay, action: nil, keyEquivalent: "")
+        displayHeader.isEnabled = false
+        let options = menuBar?.menuOptions
+            ?? [MenuBarOption(data: .none, title: L10n.Menu.menuBarNone, isAvailable: true)]
+        for option in options {
+            let item = menu.addItem(withTitle: option.title,
+                                    action: #selector(menuBarDataSelected(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = option.data.rawValue
+            item.state = settings.menuBarData == option.data ? .on : .off
+            item.isEnabled = option.isAvailable
+            menuBarDisplayItems.append(item)
         }
+        menu.addItem(.separator())
         let updateItem = menu.addItem(withTitle: L10n.Menu.checkUpdates, action: #selector(UpdateCenter.checkForUpdates), keyEquivalent: "")
         updateItem.target = UpdateCenter.shared
         let settingsItem = menu.addItem(withTitle: L10n.Menu.settings, action: #selector(openSettings), keyEquivalent: "")
@@ -602,26 +510,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
         item.menu = menu
         #if DEBUG
-        if let base = ProcessInfo.processInfo.environment["MISCKIT_DEBUG_MENU_CAPTURE"],
-           let row = switchRows.first {
-            row.debugCapture(to: base, highlighted: false)
-            row.debugCapture(to: base.replacingOccurrences(of: ".png", with: "-highlight.png"), highlighted: true)
-        }
         if ProcessInfo.processInfo.environment["MISCKIT_DEBUG"] != nil {
-            // 菜单栏看不见也测得了：把展开出来的条目与开关状态打出来
+            // 菜单栏看不见也测得了：把展开出来的条目打出来
             NSLog("[menu] %@", menu.items.map {
-                if $0.isSeparatorItem { return "—" }
-                if let row = $0.view as? MenuSwitchRow {
-                    return "\($0.title)[\(row.toggle.isOn ? "开" : "关")]"
-                }
-                return $0.title
+                $0.isSeparatorItem ? "—" : $0.title
             }.joined(separator: " / "))
         }
         #endif
         statusItem = item
         statusButton = item.button
-        reminders.onDisplayChanged = { [weak self] in self?.refreshCountdown() }
-        refreshCountdown()
+        menuBar?.attach(button: item.button, mark: mark)
     }
 
     /// logo 原图上不了菜单栏：Template 渲染会把整张图压成单色，白瓦片变成实心色块。
@@ -636,47 +534,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         return image
     }
 
-    /// 图标右侧挂下次触发倒计时；关掉开关或没有计划时只剩图标。
-    private func refreshCountdown() {
-        guard let statusButton else { return }
-        let text = reminders.isCountdownVisible ? reminders.countdownText : nil
-        statusButton.title = text.map { " \($0)" } ?? ""
+    @objc private func menuBarDataSelected(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String else { return }
+        settings.menuBarData = MenuBarData(rawValue: raw)
+        menuBar?.refresh()
+    }
+
+    /// 统一菜单栏选择落盘后立即重画；右键菜单里的状态在下次展开时同步。
+    private func observeMenuBarDataChange() {
+        withObservationTracking {
+            _ = settings.menuBarData
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                self.menuBar?.refresh()
+                self.observeMenuBarDataChange()
+            }
+        }
+    }
+
+    /// 首次启动统一菜单栏选择：旧版两个开关同时开时优先保留「实时流量」。
+    private func migrateMenuBarDataIfNeeded() {
+        guard !settings.hasStoredMenuBarData else { return }
+        settings.menuBarData = MenuBarData.migrated(
+            networkMenuBarEnabled: NetworkMonitorPreferences.shared.menuBarEnabled,
+            reminderCountdownEnabled: reminderPreferences.reminderCountdownInMenuBar)
+    }
+
+    /// 专注时段已从提醒功能提升为通用设置：先把旧提醒文件里的时段搬到 `AppSettings.focusWindows`，
+    /// 搬完清空旧字段；新键已存在时以新键为准，不覆盖用户后来在通用设置里的修改。
+    private func migrateFocusWindowsIfNeeded() {
+        let legacy = reminderPreferences.reminderFocusWindows
+        if !settings.hasStoredFocusWindows, !legacy.isEmpty {
+            settings.focusWindows = legacy
+        }
+        if !legacy.isEmpty {
+            reminderPreferences.reminderFocusWindows = []
+        }
     }
 
     @objc private func togglePanel() { controller.toggle() }
 
     /// 菜单栏直接开关两套提醒：与设置页走同一条路（改 plan → setPlan → 广播重排），
     /// 不然到点还会照弹，看起来就像开关是假的。
-    @objc private func menuSwitchToggled(_ sender: MenuToggle) {
-        guard let kind = switchRows.first(where: { $0.toggle === sender })?.kind else { return }
-        toggleReminder(kind)
-        // 点标题也能切（走的也是这条 action），所以状态以 plan 为准重新落一次
-        sender.isOn = reminderPreferences.plan(for: kind).enabled
-    }
-
-    private func toggleReminder(_ kind: ReminderKind) {
-        var plan = reminderPreferences.plan(for: kind)
-        plan.enabled.toggle()
-        reminderPreferences.setPlan(plan)
-        NotificationCenter.default.post(name: .misckitReminderSettingsChanged, object: nil)
-    }
-
-    // 开关状态每次展开菜单现读，别让它停留在打开菜单栏那一刻的值
+    // 可用性和选中状态每次展开菜单现读，别让它停留在打开菜单栏那一刻的值
     func menuNeedsUpdate(_ menu: NSMenu) {
-        for row in switchRows {
-            row.toggle.isOn = reminderPreferences.plan(for: row.kind).enabled
+        for item in menuBarDisplayItems {
+            guard let raw = item.representedObject as? String else { continue }
+            let data = MenuBarData(rawValue: raw)
+            item.state = settings.menuBarData == data ? .on : .off
+            item.isEnabled = menuBar?.isAvailable(data) ?? (data == .none)
         }
-    }
-
-    // 自定义 view 的行 AppKit 不画高亮，得自己跟着菜单的选中项走（鼠标和键盘都走这里）
-    func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) {
-        for row in switchRows {
-            row.isHighlighted = row.menuItem === item
-        }
-    }
-
-    func menuDidClose(_ menu: NSMenu) {
-        for row in switchRows { row.isHighlighted = false }
     }
 
     #if DEBUG

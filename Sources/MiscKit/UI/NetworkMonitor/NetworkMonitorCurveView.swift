@@ -7,11 +7,14 @@ import SwiftUI
 struct NetworkMonitorCurvePoint: Identifiable, Equatable, Sendable {
     let start: Int
     let bytes: TrafficBytes
+    /// 名义桶宽（60 / 120 / 600 秒），用于时间范围与 App 明细查询。
     let seconds: Int
+    /// 当前未结束的桶按实际经过秒数算速率，避免速率突然变低。
+    let effectiveSeconds: Int
 
     var id: Int { start }
     var date: Date { Date(timeIntervalSince1970: TimeInterval(start)) }
-    var rate: Double { Double(bytes.total) / Double(max(seconds, 1)) }
+    var rate: Double { Double(bytes.total) / Double(max(effectiveSeconds, 1)) }
 }
 
 struct NetworkMonitorCurveApp: Identifiable, Equatable, Sendable {
@@ -26,38 +29,47 @@ struct NetworkMonitorCurveApp: Identifiable, Equatable, Sendable {
 final class NetworkMonitorCurveModel {
     enum Window: String, CaseIterable {
         case hour
+        case sixHours
         case day
 
         var title: String {
             switch self {
             case .hour: return L10n.NetworkMonitor.Curve.hour
+            case .sixHours: return L10n.NetworkMonitor.Curve.sixHours
             case .day: return L10n.NetworkMonitor.Curve.day
             }
         }
 
-        var span: TimeInterval { self == .hour ? 3600 : 86_400 }
+        var span: TimeInterval {
+            switch self {
+            case .hour: return 3600
+            case .sixHours: return 6 * 3600
+            case .day: return 86_400
+            }
+        }
+
+        /// 每个聚合桶的秒数：1 小时 1 分钟、6 小时 2 分钟、24 小时 10 分钟。
+        var bucketSeconds: Int {
+            switch self {
+            case .hour: return 60
+            case .sixHours: return 120
+            case .day: return 600
+            }
+        }
     }
 
     var window: Window = .hour {
         didSet {
             guard oldValue != window else { return }
-            selectedStart = nil
-            didAutoSelect = false
-            points = []
-            chartPoints = []
-            hourApps = [:]
-            hourIdentities = [:]
-            selectedApps = []
-            loaded = false
+            reset()
             reload()
         }
     }
 
+    /// 曲线、点击选点、统计与下方 App 明细共用的聚合桶；画出来的每一格就是可点选单元。
     private(set) var points: [NetworkMonitorCurvePoint] = []
-    /// 画进 Chart 的降采样点：1 小时每 20 秒一个、24 小时每 5 分钟一个。
-    /// 统计与选中仍按全量 `points` 算，避免 1440 点 × 2 个 Mark 把主线程拖住。
-    private(set) var chartPoints: [NetworkMonitorCurvePoint] = []
     private(set) var loaded = false
+    /// 点击后固定选中的桶起点；鼠标移走不消失，滚出窗口后才回落到最新有流量的桶。
     private(set) var selectedStart: Int? {
         didSet {
             guard oldValue != selectedStart else { return }
@@ -65,20 +77,21 @@ final class NetworkMonitorCurveModel {
         }
     }
     private(set) var selectedApps: [NetworkMonitorCurveApp] = []
-    var chartSelection: Date? {
-        didSet { syncSelection() }
-    }
+    /// 鼠标在曲线上移动时的最近桶：只画悬浮态，不改变下方选中明细，点击后才固定选中。
+    private(set) var hoverStart: Int?
 
-    private var didAutoSelect = false
-    private var dayTick = 0
-    @ObservationIgnored private var appLoadTask: Task<Void, Never>?
-    /// 1 小时曲线直接用内存里 10 秒格的按 App 增量，和曲线点同源、不用查分钟表。
-    @ObservationIgnored private var hourApps: [Int: [String: TrafficBytes]] = [:]
-    @ObservationIgnored private var hourIdentities: [String: TrafficAppIdentity] = [:]
+    private var slowTick = 0
+    @ObservationIgnored private var appLoadGeneration = 0
+    @ObservationIgnored private var loadedAppStart: Int?
 
     var selectedPoint: NetworkMonitorCurvePoint? {
         guard let selectedStart else { return nil }
         return points.first { $0.start == selectedStart }
+    }
+
+    var hoverPoint: NetworkMonitorCurvePoint? {
+        guard let hoverStart else { return nil }
+        return points.first { $0.start == hoverStart }
     }
 
     var totalBytes: TrafficBytes {
@@ -101,79 +114,71 @@ final class NetworkMonitorCurveModel {
             points = []
             loaded = true
             selectedStart = nil
+            selectedApps = []
+            loadedAppStart = nil
             return
         }
-        if window == .hour {
-            runtime.buckets { [weak self] buckets, identities in
-                guard let self, self.window == .hour else { return }
-                let sorted = buckets.sorted { $0.start < $1.start }
-                var apps: [Int: [String: TrafficBytes]] = [:]
-                for bucket in sorted where !bucket.apps.isEmpty {
-                    apps[bucket.start] = bucket.apps
+        // 三档都从持久化分钟表读数：1 小时 1 分钟/格（60 点）、6 小时 2 分钟/格、24 小时 10 分钟/格。
+        // runtime.query 查询前会先把未落盘的增量写进库，所以当前这一分钟也是实时的。
+        let bucketSeconds = window.bucketSeconds
+        let now = Int(Date().timeIntervalSince1970)
+        let end = ((max(now, 1) - 1) / bucketSeconds + 1) * bucketSeconds
+        let start = end - Int(window.span)
+        let minutesPerBucket = max(1, bucketSeconds / 60)
+        runtime.query { db in
+            db.minuteSeries(from: start, to: end)
+        } completion: { [weak self] map in
+            guard let self, self.window == window else { return }
+            var pts: [NetworkMonitorCurvePoint] = []
+            pts.reserveCapacity(Int(window.span) / bucketSeconds)
+            var ts = start
+            while ts < end {
+                var bytes = TrafficBytes()
+                for offset in 0..<minutesPerBucket {
+                    if let slice = map[ts + offset * 60] { bytes += slice }
                 }
-                self.hourApps = apps
-                self.hourIdentities = identities
-                let pts = sorted.map { NetworkMonitorCurvePoint(start: $0.start, bytes: $0.iface, seconds: 10) }
-                self.apply(pts)
-                // 选中的若是还在长的最后一格，按 App 数也跟着刷新
-                if self.selectedStart != nil { self.loadSelectedApps() }
+                let effective = max(1, min(ts + bucketSeconds, now) - ts)
+                pts.append(NetworkMonitorCurvePoint(start: ts,
+                                                    bytes: bytes,
+                                                    seconds: bucketSeconds,
+                                                    effectiveSeconds: effective))
+                ts += bucketSeconds
             }
-        } else {
-            let end = (Int(Date().timeIntervalSince1970) / 60 + 1) * 60
-            let start = end - 24 * 3600
-            runtime.query { db in
-                db.minuteSeries(from: start, to: end)
-            } completion: { [weak self] map in
-                guard let self, self.window == .day else { return }
-                var pts: [NetworkMonitorCurvePoint] = []
-                var ts = start
-                while ts < end {
-                    pts.append(NetworkMonitorCurvePoint(start: ts, bytes: map[ts] ?? TrafficBytes(), seconds: 60))
-                    ts += 60
-                }
-                self.apply(pts)
-                if self.selectedStart != nil { self.loadSelectedApps() }
-            }
+            self.apply(pts)
         }
     }
 
-    /// 曲线页可见时的轻量刷新：1 小时每 5 秒补一次，24 小时约每分钟补一次。
+    /// 曲线页可见时的轻量刷新：1 小时每 5 秒补一次，6 小时 / 24 小时约每分钟补一次。
     func tick() {
-        if window == .hour {
+        switch window {
+        case .hour:
             reload()
-        } else {
-            dayTick += 1
-            if dayTick >= 12 {
-                dayTick = 0
+        case .sixHours, .day:
+            slowTick += 1
+            if slowTick >= 12 {
+                slowTick = 0
                 reload()
             }
         }
     }
 
-    private func apply(_ pts: [NetworkMonitorCurvePoint]) {
-        points = pts
-        chartPoints = Self.sample(pts, window: window)
-        loaded = true
-        if let selectedStart, pts.contains(where: { $0.start == selectedStart }) {
-            return
-        }
-        if !didAutoSelect {
-            didAutoSelect = true
-            let pick = pts.last(where: { $0.bytes.total > 0 }) ?? pts.last
-            selectedStart = pick?.start
-            if selectedStart == nil { selectedApps = [] }
-        } else {
-            selectedStart = nil
-        }
+    /// 点击曲线时选中离点击时间最近的桶；选中后固定，不随鼠标移走消失。
+    func selectNearest(to date: Date) {
+        guard let best = nearestPoint(to: date), selectedStart != best.start else { return }
+        selectedStart = best.start
     }
 
-    private func syncSelection() {
-        guard let date = chartSelection else {
-            guard didAutoSelect else { return }
-            selectedStart = nil
+    /// 悬浮只更新曲线上的悬浮态；鼠标移走后清掉。
+    func hover(at date: Date?) {
+        guard let date, let best = nearestPoint(to: date) else {
+            if hoverStart != nil { hoverStart = nil }
             return
         }
-        guard !points.isEmpty else { return }
+        if hoverStart != best.start { hoverStart = best.start }
+    }
+
+    private func nearestPoint(to date: Date) -> NetworkMonitorCurvePoint? {
+        guard !points.isEmpty else { return nil }
         let target = date.timeIntervalSince1970
         var best = points[0]
         var bestDelta = abs(Double(best.start) - target)
@@ -184,65 +189,73 @@ final class NetworkMonitorCurveModel {
                 bestDelta = delta
             }
         }
-        if selectedStart != best.start {
-            selectedStart = best.start
-        }
+        return best
     }
 
-    private static func sample(_ pts: [NetworkMonitorCurvePoint], window: Window) -> [NetworkMonitorCurvePoint] {
-        let step = window == .hour ? 2 : 5
-        guard pts.count > step else { return pts }
-        var out: [NetworkMonitorCurvePoint] = []
-        out.reserveCapacity(pts.count / step + 2)
-        var index = 0
-        while index < pts.count {
-            out.append(pts[index])
-            index += step
+    private func reset() {
+        appLoadGeneration += 1
+        points = []
+        slowTick = 0
+        selectedStart = nil
+        selectedApps = []
+        loadedAppStart = nil
+        hoverStart = nil
+        loaded = false
+    }
+
+    private func apply(_ pts: [NetworkMonitorCurvePoint]) {
+        points = pts
+        loaded = true
+        if let hoverStart, !pts.contains(where: { $0.start == hoverStart }) {
+            self.hoverStart = nil
         }
-        if let last = pts.last, out.last?.start != last.start {
-            out.append(last)
+        if let selectedStart, pts.contains(where: { $0.start == selectedStart }) {
+            // 选中的桶还在窗口内：保持选中；若是正在累计的桶，明细也跟着刷新。
+            loadSelectedApps()
+            return
         }
-        return out
+        let pick = pts.last(where: { $0.bytes.total > 0 }) ?? pts.last
+        if selectedStart != pick?.start {
+            selectedStart = pick?.start
+        } else if selectedStart == nil {
+            selectedApps = []
+            loadedAppStart = nil
+        }
     }
 
     private func loadSelectedApps() {
-        appLoadTask?.cancel()
+        appLoadGeneration += 1
+        let generation = appLoadGeneration
         guard let selectedStart, let point = points.first(where: { $0.start == selectedStart }),
               let runtime = NetworkMonitorRuntime.shared.takeIfRunning else {
             selectedApps = []
+            loadedAppStart = nil
             return
         }
-        if window == .hour {
-            // 曲线点是 10 秒格，按 App 明细落库是整分钟；1 小时内直接用同源的 10 秒格增量，选哪格就是哪 10 秒。
-            let ids = hourIdentities
-            let rows = (hourApps[selectedStart] ?? [:]).map { key, bytes in
-                let identity = ids[key] ?? TrafficAppIdentity(key: key, name: key, kind: .cli, bundleID: nil, path: "")
-                return NetworkMonitorCurveApp(identity: identity, bytes: bytes)
-            }.sorted { $0.bytes.total > $1.bytes.total }
-            if rows != selectedApps { selectedApps = rows }
-            return
+        let window = self.window
+        // 起止都对齐整分钟；按整个桶区间查 minute_app（1 分钟 / 2 分钟 / 10 分钟桶通用）。
+        let from = point.start
+        let to = point.start + point.seconds
+        if loadedAppStart != selectedStart {
+            selectedApps = []
+            loadedAppStart = selectedStart
         }
-        // 24 小时的点是整分钟格，查 minute_app 里这一分钟；分钟表 ts 是整分钟，不能拿 10 秒偏移去比。
-        let from = point.start / 60 * 60
-        let minuteEnd = from + 60
         let selected = selectedStart
-        // 拖选时选中点会连续变；等手指停 80ms 再查库，别让一串查询排队。
-        appLoadTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(80))
-            guard !Task.isCancelled else { return }
-            runtime.query { db in
-                let rows = db.appsBetween(from: from, to: minuteEnd)
-                guard !rows.isEmpty else { return [NetworkMonitorCurveApp]() }
-                let ids = db.identities()
-                return rows.map { row in
-                    let key = row.key
-                    let identity = ids[key] ?? TrafficAppIdentity(key: key, name: key, kind: .cli, bundleID: nil, path: "")
-                    return NetworkMonitorCurveApp(identity: identity, bytes: row.bytes)
-                }
-            } completion: { [weak self] rows in
-                guard let self, self.selectedStart == selected else { return }
-                if self.selectedApps != rows { self.selectedApps = rows }
+        runtime.query { db in
+            let rows = db.appsBetween(from: from, to: to)
+            guard !rows.isEmpty else { return [NetworkMonitorCurveApp]() }
+            let ids = db.identities()
+            return rows.map { row in
+                let key = row.key
+                let identity = ids[key] ?? TrafficAppIdentity(key: key, name: key, kind: .cli, bundleID: nil, path: "")
+                return NetworkMonitorCurveApp(identity: identity, bytes: row.bytes)
             }
+        } completion: { [weak self] rows in
+            guard let self,
+                  self.appLoadGeneration == generation,
+                  self.selectedStart == selected,
+                  self.window == window else { return }
+            if self.selectedApps != rows { self.selectedApps = rows }
         }
     }
 }
@@ -321,16 +334,39 @@ struct NetworkMonitorCurveView: View {
         .networkMonitorSurface()
     }
 
-    private var selectionBinding: Binding<Date?> {
-        Binding(get: { model.chartSelection }, set: { new in
-            guard model.chartSelection != new else { return }
-            model.chartSelection = new
-        })
+    private var xDomain: ClosedRange<Date> {
+        let first = model.points.first?.date ?? Date()
+        let fallbackEnd = first.addingTimeInterval(TimeInterval(model.window.bucketSeconds))
+        guard let last = model.points.last else { return first...fallbackEnd }
+        let end = last.date.addingTimeInterval(TimeInterval(model.window.bucketSeconds))
+        return end > first ? first...end : first...fallbackEnd
+    }
+
+    /// 动态 X 轴刻度：按当前数据跨度选步长，目标 6–8 个整点/整分刻度；数据刚开始少时自动收紧。
+    private var axisTicks: [Date] {
+        guard let first = model.points.first?.date, let last = model.points.last?.date else { return [] }
+        let span = last.timeIntervalSince(first)
+        guard span > 0 else { return [first] }
+        let rawStep = span / 6
+        let steps: [TimeInterval] = [60, 120, 300, 600, 900, 1200, 1800, 3600,
+                                     7200, 10800, 14400, 21600, 28800, 43200]
+        let step = steps.first { $0 >= rawStep } ?? 43_200
+        let offset = Double(TimeZone.current.secondsFromGMT(for: first))
+        var tick = ceil((first.timeIntervalSince1970 + offset) / step) * step - offset
+        let limit = last.timeIntervalSince1970 + 0.5
+        var ticks: [Date] = []
+        while tick <= limit {
+            ticks.append(Date(timeIntervalSince1970: tick))
+            tick += step
+        }
+        if ticks.count < 2 { ticks = [first, last] }
+        var seen = Set<String>()
+        return ticks.filter { seen.insert(NetworkMonitorText.clock($0)).inserted }
     }
 
     private var chartCard: some View {
         Chart {
-            ForEach(model.chartPoints) { point in
+            ForEach(model.points) { point in
                 AreaMark(
                     x: .value("Time", point.date),
                     y: .value("Rate", point.rate)
@@ -345,6 +381,23 @@ struct NetworkMonitorCurveView: View {
                 .lineStyle(StrokeStyle(lineWidth: 1.5))
                 .interpolationMethod(.monotone)
             }
+            if let hover = model.hoverPoint, hover.start != model.selectedStart {
+                RuleMark(x: .value("Time", hover.date))
+                    .foregroundStyle(Theme.hairline.opacity(0.8))
+                    .lineStyle(StrokeStyle(lineWidth: 0.5, dash: [3, 3]))
+                PointMark(
+                    x: .value("Time", hover.date),
+                    y: .value("Rate", hover.rate)
+                )
+                .symbol {
+                    Circle()
+                        .fill(Theme.inkInverted)
+                        .frame(width: 8, height: 8)
+                        .overlay {
+                            Circle().strokeBorder(Theme.trafficDownload, lineWidth: 1.5)
+                        }
+                }
+            }
             if let selected = model.selectedPoint {
                 RuleMark(x: .value("Time", selected.date))
                     .foregroundStyle(Theme.hairline)
@@ -358,7 +411,7 @@ struct NetworkMonitorCurveView: View {
             }
         }
         .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 4)) { value in
+            AxisMarks(values: axisTicks) { value in
                 AxisGridLine()
                     .foregroundStyle(Theme.hairline.opacity(0.4))
                 AxisValueLabel {
@@ -371,8 +424,31 @@ struct NetworkMonitorCurveView: View {
             }
         }
         .chartYAxis(.hidden)
-        .chartXSelection(value: selectionBinding)
-        .chartXScale(domain: (model.points.first?.date ?? Date())...(model.points.last?.date ?? Date().addingTimeInterval(60)))
+        .chartXScale(domain: xDomain)
+        .chartOverlay { proxy in
+            GeometryReader { geo in
+                Rectangle()
+                    .fill(Color.clear)
+                    .contentShape(Rectangle())
+                    .onContinuousHover { phase in
+                        switch phase {
+                        case .active(let location):
+                            if let date: Date = proxy.value(atX: location.x) {
+                                model.hover(at: date)
+                            }
+                        case .ended:
+                            model.hover(at: nil)
+                        }
+                    }
+                    .gesture(
+                        SpatialTapGesture()
+                            .onEnded { value in
+                                guard let date: Date = proxy.value(atX: value.location.x) else { return }
+                                model.selectNearest(to: date)
+                            }
+                    )
+            }
+        }
         .environment(\.locale, NetworkMonitorText.locale)
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
@@ -385,17 +461,22 @@ struct NetworkMonitorCurveView: View {
         if let point = model.selectedPoint {
             HStack(alignment: .firstTextBaseline, spacing: Layout.Spacing.s) {
                 Text(L10n.NetworkMonitor.Curve.selected(
-                    time: NetworkMonitorText.clock(point.date),
+                    time: NetworkMonitorText.rangeTitle(start: point.start, seconds: point.seconds),
                     total: TrafficFormat.bytes(Double(point.bytes.total))))
                     .font(Type.label.weight(.medium))
+                    .monospacedDigit()
                     .foregroundStyle(Theme.rowText)
-                Spacer(minLength: 0)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Spacer(minLength: 8)
                 Text(L10n.NetworkMonitor.Curve.selectedDetail(
                     down: TrafficFormat.bytes(Double(point.bytes.rx)),
                     up: TrafficFormat.bytes(Double(point.bytes.tx))))
                     .font(Type.meta)
                     .monospacedDigit()
                     .foregroundStyle(Theme.textBody)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
             .frame(height: 20)
         }
@@ -411,6 +492,7 @@ struct NetworkMonitorCurveView: View {
                     Text(L10n.NetworkMonitor.Curve.noAppDetail)
                         .font(Type.meta)
                         .foregroundStyle(Theme.textBody)
+                        .padding(.horizontal, 8)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 } else {
                     ScrollView {
@@ -431,12 +513,14 @@ struct NetworkMonitorCurveView: View {
                                 .frame(height: 22)
                             }
                         }
-                        .padding(.vertical, 2)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
                     }
+                    .scrollIndicators(.visible)
                 }
             }
-            .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipShape(RoundedRectangle(cornerRadius: Layout.Metric.innerCornerRadius, style: .continuous))
             .networkMonitorSurface()
         }
         .frame(maxHeight: .infinity, alignment: .top)

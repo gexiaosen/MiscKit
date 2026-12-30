@@ -4,10 +4,10 @@ import Observation
 import SwiftUI
 
 enum SettingsTab: String, CaseIterable, Identifiable {
-    case general, launcher, tools, shortcuts, data, about
+    case general, launcher, tools, data, about
 
     /// 关于作为最后一个普通分类紧跟数据与权限；功能详情不再扩张侧栏。
-    static let primary: [SettingsTab] = [.general, .launcher, .tools, .shortcuts, .data, .about]
+    static let primary: [SettingsTab] = [.general, .launcher, .tools, .data, .about]
 
     var id: String { rawValue }
 
@@ -16,7 +16,6 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .general: return L10n.Settings.Tab.general
         case .launcher: return L10n.Settings.Tab.launcher
         case .tools: return L10n.Settings.Tab.tools
-        case .shortcuts: return L10n.Settings.Tab.shortcuts
         case .data: return L10n.Settings.Tab.data
         case .about: return L10n.Settings.Tab.about
         }
@@ -26,7 +25,6 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         switch self {
         case .general: return "gearshape"
         case .launcher: return "menubar.rectangle"
-        case .shortcuts: return "command"
         case .tools: return "square.grid.2x2"
         case .data: return "externaldrive"
         case .about: return "info.circle"
@@ -249,8 +247,6 @@ struct SettingsRootView: View {
             LauncherPane(settings: settings)
         case .tools:
             FeaturesPane(settings: settings)
-        case .shortcuts:
-            ShortcutsPane(settings: settings)
         case .data:
             DataSettingsPane()
         case .about:
@@ -286,6 +282,12 @@ struct GeneralPane: View {
             Toggle(L10n.Settings.launchAtLogin, isOn: $settings.launchAtLogin)
             if let error = settings.loginItemError {
                 Text(error).font(Type.label).foregroundStyle(Theme.errorText)
+            }
+            Section(L10n.Shortcuts.Section.summon) {
+                SummonSettingsSection(settings: settings)
+            }
+            Section(L10n.Settings.Focus.section) {
+                FocusScheduleSettings(settings: settings)
             }
         }
         .formStyle(.grouped)

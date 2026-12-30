@@ -270,7 +270,7 @@ struct ReminderSuppressionTests {
                 context: ReminderContext(frontmostBundleID: "com.tencent.meeting"),
                 blacklist: ["com.tencent.meeting"], calendar: calendar))
         #expect(ReminderSuppression.isSuppressed(at: at14,
-                context: ReminderContext(focusWindows: [MinuteOfDay(minutes: 14 * 60)...MinuteOfDay(minutes: 15 * 60)]),
+                context: ReminderContext(focusWindows: [MinuteWindow(start: MinuteOfDay(minutes: 14 * 60), end: MinuteOfDay(minutes: 15 * 60))]),
                 blacklist: [], calendar: calendar))
     }
 
@@ -284,7 +284,7 @@ struct ReminderSuppressionTests {
                 context: ReminderContext(frontmostBundleID: "com.apple.finder"),
                 blacklist: ["com.tencent.meeting"], calendar: calendar))
         #expect(!ReminderSuppression.isSuppressed(at: at14,
-                context: ReminderContext(focusWindows: [MinuteOfDay(minutes: 20 * 60)...MinuteOfDay(minutes: 21 * 60)]),
+                context: ReminderContext(focusWindows: [MinuteWindow(start: MinuteOfDay(minutes: 20 * 60), end: MinuteOfDay(minutes: 21 * 60))]),
                 blacklist: [], calendar: calendar))
     }
 }

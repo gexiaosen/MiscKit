@@ -1,29 +1,28 @@
 import AppKit
 import MiscKitCore
-import os
 
 /// App 侧宿主：把需要 AppKit / 窗口系统的部分从内核与功能里分出来。
 ///
 /// 内核（MiscKitCore）只声明「功能是谁、从哪进、何时启停」；
-/// 这里负责把功能的外部入口（目前是流量监控的菜单栏速率状态项）接到启动器面板。
+/// 这里负责把需要菜单栏展示的功能数据源注册到统一菜单栏协调器。
 /// AppDelegate 只认这一个门面，不再出现按功能写死的字段与方法。
 @MainActor
 final class FeatureHosts {
-    private let networkMonitor = NetworkMonitorMenuBarHost()
-    private let openWorkspace: (WorkspaceRoute) -> Void
+    /// 全应用统一的菜单栏数据协调器；主状态项由 AppDelegate 创建并 attach 到这里。
+    let menuBar: MenuBarCoordinator
+    private let networkMonitor: NetworkMonitorMenuBarHost
     private let isFeatureEnabled: (ToolID) -> Bool
 
-    init(openWorkspace: @escaping (WorkspaceRoute) -> Void,
-         isFeatureEnabled: @escaping (ToolID) -> Bool) {
-        self.openWorkspace = openWorkspace
+    init(isFeatureEnabled: @escaping (ToolID) -> Bool) {
+        let coordinator = MenuBarCoordinator()
+        self.menuBar = coordinator
+        self.networkMonitor = NetworkMonitorMenuBarHost(coordinator: coordinator)
         self.isFeatureEnabled = isFeatureEnabled
     }
 
-    /// 启动时接线一次：实时速率回调 + 偏好变化观察 + 初始状态项。
+    /// 启动时接线一次：注册实时流量数据源并开始监听速率回调。
     func install() {
-        networkMonitor.install(
-            openWorkspace: { [openWorkspace] route in openWorkspace(route) },
-            isFeatureEnabled: { [isFeatureEnabled] id in isFeatureEnabled(id) })
+        networkMonitor.install(isFeatureEnabled: { [isFeatureEnabled] id in isFeatureEnabled(id) })
     }
 
     /// 把 App 侧才知道的生命周期挂到内核注册表里的功能运行时上：
@@ -32,7 +31,7 @@ final class FeatureHosts {
         FeatureRegistry.shared.runtime(for: .reminder)?.lifecycle = ReminderCenterLifecycle(center: reminders)
     }
 
-    /// 功能开关变化后重算外部入口（状态项增减/改样式）。
+    /// 功能开关变化后重算外部入口（菜单栏数据源可用性、图标重画）。
     func applyLifecycle() {
         networkMonitor.applyStatusItem()
     }
@@ -66,71 +65,33 @@ private final class ReminderCenterLifecycle: FeatureLifecycle {
     }
 }
 
-/// 流量监控的菜单栏速率状态项宿主：创建/移除 `NSStatusItem`、把运行时实时数值画上去、
-/// 点击后唤起面板并进工作区。它只消费内核暴露的东西（`NetworkMonitorPreferences.shared`、
-/// `NetworkMonitorRuntime.shared.liveModel`）与 `FeatureRegistry` 声明的路由。
+/// 流量监控的菜单栏数据源宿主：注册数据源、跟随功能开关与偏好重画主状态项；
+/// 不再单独创建 `NSStatusItem`，展示位置由统一协调器决定。
 @MainActor
 final class NetworkMonitorMenuBarHost {
-    private var statusItem: NetworkStatusItemController?
-    private var preferencesObserver: NSObjectProtocol?
-    private var openWorkspace: ((WorkspaceRoute) -> Void)?
-    private var isFeatureEnabled: ((ToolID) -> Bool)?
-    private let log = Logger(subsystem: "app.misckit.launcher", category: "network-monitor-host")
+    private let coordinator: MenuBarCoordinator
+    private var provider: NetworkRateMenuBarProvider?
 
-    func install(openWorkspace: @escaping (WorkspaceRoute) -> Void,
-                 isFeatureEnabled: @escaping (ToolID) -> Bool) {
-        self.openWorkspace = openWorkspace
-        self.isFeatureEnabled = isFeatureEnabled
-        NetworkMonitorRuntime.shared.onRateUpdate = { [weak self] up, down in
-            self?.statusItem?.update(up: up, down: down)
-        }
-        preferencesObserver = NotificationCenter.default.addObserver(
-            forName: NetworkMonitorPreferences.changed, object: nil, queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in self?.applyStatusItem() }
-        }
-        applyStatusItem()
+    init(coordinator: MenuBarCoordinator) {
+        self.coordinator = coordinator
     }
 
-    /// 设置页改了「菜单栏速率 / 箭头」或功能开关：当场增减/重画状态项。
+    func install(isFeatureEnabled: @escaping (ToolID) -> Bool) {
+        let provider = NetworkRateMenuBarProvider(isFeatureEnabled: isFeatureEnabled)
+        self.provider = provider
+        coordinator.register(provider)
+        provider.start()
+    }
+
+    /// 功能开关或偏好变化后刷新统一状态项。
     func applyStatusItem() {
-        let prefs = NetworkMonitorPreferences.shared
-        let enabled = isFeatureEnabled?(.networkMonitor) ?? false
-        let shouldShow = enabled && prefs.menuBarEnabled
-        if shouldShow {
-            if let controller = statusItem {
-                controller.setShowArrows(prefs.showArrows)
-            } else {
-                let controller = NetworkStatusItemController(showArrows: prefs.showArrows)
-                controller.onOpen = { [weak self] in
-                    self?.openNetworkMonitorWorkspace()
-                }
-                statusItem = controller
-                let latest = NetworkMonitorRuntime.shared.liveModel.latest
-                controller.update(up: latest.tx, down: latest.rx)
-            }
-        } else if let controller = statusItem {
-            controller.remove()
-            statusItem = nil
-        }
-    }
-
-    /// 点菜单栏速率：打开启动器面板并直接落在流量监控工作区。
-    private func openNetworkMonitorWorkspace() {
-        guard isFeatureEnabled?(.networkMonitor) ?? false else { return }
-        guard FeatureRegistry.shared.workspace(for: .networkMonitor) != nil else {
-            log.error("networkMonitor workspace not registered")
-            return
-        }
-        openWorkspace?(.networkMonitor)
+        coordinator.refresh()
     }
 
     func stop() {
-        if let preferencesObserver {
-            NotificationCenter.default.removeObserver(preferencesObserver)
-        }
-        preferencesObserver = nil
-        statusItem?.remove()
-        statusItem = nil
+        guard let provider else { return }
+        provider.stop()
+        coordinator.unregister(provider.kind)
+        self.provider = nil
     }
 }

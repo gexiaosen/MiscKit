@@ -16133,6 +16133,91 @@
         }
       }
     },
+    "menu.menuBarDisplay": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menu Bar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "菜单栏显示"
+          }
+        }
+      }
+    },
+    "menu.menuBarDisplay.networkRate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live Traffic"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实时流量"
+          }
+        }
+      }
+    },
+    "menu.menuBarDisplay.none": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Icon Only"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅图标"
+          }
+        }
+      }
+    },
+    "menu.menuBarDisplay.standReminder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stand Reminder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "站立提醒"
+          }
+        }
+      }
+    },
+    "menu.menuBarDisplay.waterReminder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Water Reminder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "喝水提醒"
+          }
+        }
+      }
+    },
     "menu.quit": {
       "extractionState": "manual",
       "localizations": {
@@ -16456,6 +16541,23 @@
         }
       }
     },
+    "networkMonitor.curve.sixHours": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last 6 hours"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "近 6 小时"
+          }
+        }
+      }
+    },
     "networkMonitor.curve.total": {
       "extractionState": "manual",
       "localizations": {
@@ -16656,6 +16758,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "最近 60 秒速率"
+          }
+        }
+      }
+    },
+    "networkMonitor.header.todayTotal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today's total"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日累计"
           }
         }
       }
@@ -17421,6 +17540,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "数据库占用"
+          }
+        }
+      }
+    },
+    "networkMonitor.settings.menuBarHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch what appears next to the menu bar icon from its right-click menu; only one item can be shown."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在菜单栏图标右键菜单里切换显示内容，只能选一个。"
           }
         }
       }
@@ -21216,6 +21352,40 @@
         }
       }
     },
+    "permissions.notifications.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used for alerts when a new app first goes online."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用于新程序首次联网时的系统通知。"
+          }
+        }
+      }
+    },
+    "permissions.notifications.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通知"
+          }
+        }
+      }
+    },
     "permissions.openSettingsButton": {
       "extractionState": "manual",
       "localizations": {
@@ -22185,23 +22355,6 @@
         }
       }
     },
-    "reminder.settings.addFocus": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add Focus Window"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "新增专注时段"
-          }
-        }
-      }
-    },
     "reminder.settings.blacklistPlaceholder": {
       "extractionState": "manual",
       "localizations": {
@@ -22225,13 +22378,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When in full screen, a blacklisted app is frontmost, or inside a focus window, reminders defer silently."
+            "value": "When an app is full screen or a blacklisted app is frontmost, reminders defer silently."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "全屏、黑名单 App 在前台、或落在专注时段里时，到点只顺延不弹提醒。"
+            "value": "全屏或黑名单 App 在前台时，到点只顺延不弹提醒。"
           }
         }
       }
@@ -22287,57 +22440,6 @@
         }
       }
     },
-    "reminder.settings.focusDuplicate": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ is already in the list."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ 已经在列表里了。"
-          }
-        }
-      }
-    },
-    "reminder.settings.focusInvalid": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Start must be earlier than end."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "开始必须早于结束，没有添加。"
-          }
-        }
-      }
-    },
-    "reminder.settings.focusRow": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Focus Window %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "专注时段 %@"
-          }
-        }
-      }
-    },
     "reminder.settings.interval": {
       "extractionState": "manual",
       "localizations": {
@@ -22368,6 +22470,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "时段开始必须早于结束，当前配置不会触发。"
+          }
+        }
+      }
+    },
+    "reminder.settings.menuBarHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Reminder Countdown from the menu bar icon’s right-click menu."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在菜单栏图标右键菜单的「菜单栏显示」里选择提醒倒计时。"
           }
         }
       }
@@ -22797,6 +22916,125 @@
         }
       }
     },
+    "settings.focus.add": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Focus Period"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增专注时段"
+          }
+        }
+      }
+    },
+    "settings.focus.duplicate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is already in the list."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 已经在列表里了。"
+          }
+        }
+      }
+    },
+    "settings.focus.hour": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hour"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "小时"
+          }
+        }
+      }
+    },
+    "settings.focus.invalid": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start must be earlier than end."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始必须早于结束，没有添加。"
+          }
+        }
+      }
+    },
+    "settings.focus.minute": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minute"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分钟"
+          }
+        }
+      }
+    },
+    "settings.focus.pickTime": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick time"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择时间"
+          }
+        }
+      }
+    },
+    "settings.focus.section": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Focus Hours"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "专注时段"
+          }
+        }
+      }
+    },
     "settings.hideOnBlur": {
       "extractionState": "manual",
       "localizations": {
@@ -23167,23 +23405,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "提醒"
-          }
-        }
-      }
-    },
-    "settings.tab.shortcuts": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shortcuts"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "快捷键"
           }
         }
       }

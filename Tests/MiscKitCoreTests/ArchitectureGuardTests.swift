@@ -152,7 +152,6 @@ struct ArchitectureGuardTests {
         "Sources/MiscKitCore/Hosts/HostsStore.swift": 1,
         "Sources/MiscKitCore/Hotkey/DoubleTapMonitor.swift": 1,
         "Sources/MiscKitCore/Hotkey/HotkeyCenter.swift": 1,
-        "Sources/MiscKitCore/Hotkey/HotkeyDispatcher.swift": 1,
         "Sources/MiscKitCore/Memos/MemoStore.swift": 1,
         "Sources/MiscKitCore/NetworkMonitor/Engine/TrafficInterfaceCounters.swift": 1,
         "Sources/MiscKitCore/NetworkMonitor/NetworkMonitorPreferences.swift": 1,

@@ -1,6 +1,7 @@
 import AppKit
 import IOKit.hid
 import Observation
+import UserNotifications
 
 public enum PermissionState: String, Sendable {
     case granted
@@ -27,6 +28,7 @@ public enum PermissionState: String, Sendable {
 public enum PermissionPane: String, Sendable {
     case inputMonitoring
     case screenRecording
+    case notifications
     case filesAndFolders
 
     var settingsURL: String {
@@ -35,6 +37,9 @@ public enum PermissionPane: String, Sendable {
             return "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
         case .screenRecording:
             return "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+        case .notifications:
+            let bundleID = Bundle.main.bundleIdentifier ?? "app.misckit.MiscKit"
+            return "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(bundleID)"
         case .filesAndFolders:
             return "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders"
         }
@@ -52,6 +57,9 @@ public final class PermissionCenter {
     /// 屏幕录制：没有公开 API 能区分「没问过」和「已拒绝」，所以首次保持 notDetermined，
     /// 用户点过授权且仍失败后才记为 denied；去系统设置打开后 refresh 会变回 granted。
     public private(set) var screenRecording: PermissionState = .notDetermined
+    /// 系统通知权限（新程序首次联网通知等使用）。`getNotificationSettings` 异步读，
+    /// refresh 后状态在主线程回填。
+    public private(set) var notifications: PermissionState = .notDetermined
 
     private init() {}
 
@@ -72,6 +80,24 @@ public final class PermissionCenter {
         } else if screenRecording == .granted {
             screenRecording = .denied
         }
+
+        UNUserNotificationCenter.current().getNotificationSettings { [weak self] settings in
+            let state: PermissionState
+            switch settings.authorizationStatus {
+            case .authorized, .provisional, .ephemeral:
+                state = .granted
+            case .denied:
+                state = .denied
+            case .notDetermined:
+                state = .notDetermined
+            @unknown default:
+                state = .notDetermined
+            }
+            Task { @MainActor in
+                guard let self else { return }
+                if self.notifications != state { self.notifications = state }
+            }
+        }
     }
 
     /// 弹系统授权窗。注意：授予后进程需重启才能完全生效。
@@ -86,6 +112,18 @@ public final class PermissionCenter {
             screenRecording = .granted
         } else {
             screenRecording = .denied
+        }
+    }
+
+    /// 弹系统通知授权窗。系统只在首次询问；拒绝后需要去系统设置里打开。
+    public func promptNotifications() {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { [weak self] granted, _ in
+            Task { @MainActor in
+                guard let self else { return }
+                let state: PermissionState = granted ? .granted : .denied
+                if self.notifications != state { self.notifications = state }
+                self.refresh()
+            }
         }
     }
 

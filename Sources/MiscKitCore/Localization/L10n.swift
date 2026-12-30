@@ -209,6 +209,11 @@ public enum L10n {
 
     public enum Menu {
         public static var togglePanel: String { L10n.tr("menu.togglePanel") }
+        public static var menuBarDisplay: String { L10n.tr("menu.menuBarDisplay") }
+        public static var menuBarNone: String { L10n.tr("menu.menuBarDisplay.none") }
+        public static var menuBarNetworkRate: String { L10n.tr("menu.menuBarDisplay.networkRate") }
+        public static var menuBarWaterReminder: String { L10n.tr("menu.menuBarDisplay.waterReminder") }
+        public static var menuBarStandReminder: String { L10n.tr("menu.menuBarDisplay.standReminder") }
         public static var waterReminder: String { L10n.tr("menu.waterReminder") }
         public static var standReminder: String { L10n.tr("menu.standReminder") }
         public static var checkUpdates: String { L10n.tr("menu.checkUpdates") }
@@ -225,7 +230,6 @@ public enum L10n {
             public static var general: String { L10n.tr("settings.tab.general") }
             public static var launcher: String { L10n.tr("settings.tab.launcher") }
             public static var data: String { L10n.tr("settings.tab.data") }
-            public static var shortcuts: String { L10n.tr("settings.tab.shortcuts") }
             public static var tools: String { L10n.tr("settings.tab.tools") }
             public static var reminders: String { L10n.tr("settings.tab.reminders") }
             public static var quicklinks: String { L10n.tr("settings.tab.quicklinks") }
@@ -250,6 +254,18 @@ public enum L10n {
         public enum Summon {
             public static var combo: String { L10n.tr("settings.summon.combo") }
             public static var doubleTap: String { L10n.tr("settings.summon.doubleTap") }
+        }
+
+        public enum Focus {
+            public static var section: String { L10n.tr("settings.focus.section") }
+            public static var add: String { L10n.tr("settings.focus.add") }
+            public static var hour: String { L10n.tr("settings.focus.hour") }
+            public static var minute: String { L10n.tr("settings.focus.minute") }
+            public static var pickTime: String { L10n.tr("settings.focus.pickTime") }
+            public static var invalid: String { L10n.tr("settings.focus.invalid") }
+            public static func duplicate(_ text: String) -> String {
+                L10n.format("settings.focus.duplicate", text)
+            }
         }
 
         public enum Motion {
@@ -1481,6 +1497,11 @@ public enum L10n {
             public static var title: String { L10n.tr("permissions.inputMonitoring.title") }
             public static var detail: String { L10n.tr("permissions.inputMonitoring.detail") }
         }
+
+        public enum Notifications {
+            public static var title: String { L10n.tr("permissions.notifications.title") }
+            public static var detail: String { L10n.tr("permissions.notifications.detail") }
+        }
     }
 
     // MARK: - JSON
@@ -1678,7 +1699,6 @@ public enum L10n {
         }
 
         public enum Settings {
-            public static var addFocus: String { L10n.tr("reminder.settings.addFocus") }
             public static var blacklistPlaceholder: String { L10n.tr("reminder.settings.blacklistPlaceholder") }
             public static var dndFooter: String { L10n.tr("reminder.settings.dndFooter") }
             public static var dndSection: String { L10n.tr("reminder.settings.dndSection") }
@@ -1686,12 +1706,10 @@ public enum L10n {
                 L10n.format("reminder.settings.duplicateBlacklist", id)
             }
             public static var emptyBlacklist: String { L10n.tr("reminder.settings.emptyBlacklist") }
-            public static func focusDuplicate(_ text: String) -> String { L10n.format("reminder.settings.focusDuplicate", text) }
-            public static var focusInvalid: String { L10n.tr("reminder.settings.focusInvalid") }
-            public static func focusRow(_ range: String) -> String { L10n.format("reminder.settings.focusRow", range) }
             public static var interval: String { L10n.tr("reminder.settings.interval") }
             public static var invalidWindow: String { L10n.tr("reminder.settings.invalidWindow") }
             public static var menuCountdown: String { L10n.tr("reminder.settings.menuCountdown") }
+            public static var menuBarHint: String { L10n.tr("reminder.settings.menuBarHint") }
             public static var preview: String { L10n.tr("reminder.settings.preview") }
             public static var screenDesc: String { L10n.tr("reminder.settings.screenDesc") }
             public static var screenSection: String { L10n.tr("reminder.settings.screenSection") }

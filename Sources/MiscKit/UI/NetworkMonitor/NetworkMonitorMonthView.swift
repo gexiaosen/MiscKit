@@ -30,6 +30,14 @@ final class NetworkMonitorMonthModel {
         NetworkMonitorText.monthTitle(anchor)
     }
 
+    /// 每日柱图的悬浮标题，和 `daily` 同源同序。
+    var dayTitles: [String] {
+        let calendar = Calendar.current
+        return daily.indices.compactMap { offset in
+            calendar.date(byAdding: .day, value: offset, to: anchor).map { NetworkMonitorText.dayTitle($0) }
+        }
+    }
+
     var canGoNext: Bool {
         anchor < Self.monthStart(Date())
     }
@@ -195,8 +203,8 @@ struct NetworkMonitorMonthView: View {
             Text(L10n.NetworkMonitor.Month.perDay)
                 .font(Type.meta)
                 .foregroundStyle(Theme.textBody)
-            NetworkMonitorBars(values: model.daily, spacing: 3, cornerRadius: 1.5)
-                .frame(height: 126)
+            NetworkMonitorBars(values: model.daily, spacing: 3, cornerRadius: 1.5, titles: model.dayTitles)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             HStack {
                 Text("1")
                 Spacer()
@@ -206,7 +214,6 @@ struct NetworkMonitorMonthView: View {
             }
             .font(Type.micro)
             .foregroundStyle(Theme.textBody)
-            Spacer(minLength: 0)
         }
         .padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

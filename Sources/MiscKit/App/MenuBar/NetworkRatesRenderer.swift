@@ -1,63 +1,6 @@
 import AppKit
 import MiscKitCore
 
-/// 菜单栏速率状态项：上下两行（上传在上、下载在下），点一下打开启动器里的流量监控工作区。
-/// 与 AppDelegate 里那个主菜单状态项相互独立；功能关闭或偏好关掉时由 AppDelegate 移除。
-@MainActor
-final class NetworkStatusItemController: NSObject {
-    private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-    private var renderer: NetworkRatesRenderer
-    private var lastText = ""
-    private var lastRates: (up: Double, down: Double) = (0, 0)
-
-    /// 点击状态项：由 AppDelegate 打开面板并切到流量监控工作区。
-    var onOpen: (() -> Void)?
-
-    init(showArrows: Bool) {
-        renderer = NetworkRatesRenderer(showArrows: showArrows)
-        super.init()
-        statusItem.length = renderer.width + 8
-        if let button = statusItem.button {
-            button.image = renderer.image(up: 0, down: 0)
-            button.imagePosition = .imageOnly
-            button.target = self
-            button.action = #selector(handleClick(_:))
-            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
-            button.setAccessibilityLabel(L10n.NetworkMonitor.MenuBar.accessibility)
-        }
-    }
-
-    /// 设置里切换「显示箭头」：换画法、改宽度、立刻重画。
-    func setShowArrows(_ show: Bool) {
-        renderer = NetworkRatesRenderer(showArrows: show)
-        statusItem.length = renderer.width + 8
-        lastText = ""
-        update(up: lastRates.up, down: lastRates.down)
-    }
-
-    /// 每秒一帧的读数（up = 上传 / tx，down = 下载 / rx）。
-    /// 显示文本没变就不换图：每换一次图，系统要给菜单栏重拍一张快照。
-    func update(up: Double, down: Double) {
-        lastRates = (up, down)
-        let tip = L10n.NetworkMonitor.MenuBar.tooltip(down: TrafficFormat.rate(down),
-                                                      up: TrafficFormat.rate(up))
-        statusItem.button?.toolTip = tip
-        statusItem.button?.setAccessibilityLabel("\(L10n.NetworkMonitor.MenuBar.accessibility) \(tip)")
-        let text = TrafficFormat.rate(up) + "|" + TrafficFormat.rate(down)
-        guard text != lastText else { return }
-        lastText = text
-        statusItem.button?.image = renderer.image(up: up, down: down)
-    }
-
-    func remove() {
-        NSStatusBar.system.removeStatusItem(statusItem)
-    }
-
-    @objc private func handleClick(_ sender: Any?) {
-        onOpen?()
-    }
-}
-
 /// 画菜单栏那张两行速率的模板图。
 /// 三列对齐：箭头靠左、数字靠右、单位靠左；宽度固定，数字跳动时不挤动旁边的图标。
 @MainActor

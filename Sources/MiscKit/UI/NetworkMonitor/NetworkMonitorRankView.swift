@@ -66,6 +66,18 @@ final class NetworkMonitorRankModel {
         }
     }
 
+    func choose(_ preset: NetworkMonitorPeriod) {
+        switch preset {
+        case .yesterday:
+            selectedDate = Calendar.current.date(byAdding: .day, value: -1, to: Date()) ?? Date()
+        default:
+            selectedDate = Date()
+        }
+        if period != preset {
+            period = preset
+        }
+    }
+
     func select(_ key: String) {
         guard selectedKey != key else { return }
         selectedKey = key
@@ -239,31 +251,21 @@ struct NetworkMonitorRankView: View {
             HStack(spacing: 2) {
                 ForEach(NetworkMonitorPeriod.presets, id: \.self) { preset in
                     ChipSegment(title: preset.title, isOn: model.period == preset) {
-                        model.period = preset
+                        model.choose(preset)
                     }
-                }
-                if case .day = model.period {
-                    ChipSegment(title: model.period.title, isOn: true) {}
                 }
             }
             Spacer(minLength: 0)
-            HStack(spacing: 4) {
-                Image(systemName: "calendar")
-                    .font(Type.meta)
-                    .foregroundStyle(Theme.textBody)
-                DatePicker("", selection: dateBinding, displayedComponents: .date)
-                    .labelsHidden()
-                    .datePickerStyle(.compact)
-                    .environment(\.locale, NetworkMonitorText.locale)
-                    .accessibilityLabel(L10n.NetworkMonitor.Rank.dateLabel)
+            NetworkMonitorDatePicker(date: model.selectedDate, isOn: isCustomDay) { date in
+                model.pick(date)
             }
-            .fixedSize()
         }
         .frame(height: 24)
     }
 
-    private var dateBinding: Binding<Date> {
-        Binding(get: { model.selectedDate }, set: { model.pick($0) })
+    private var isCustomDay: Bool {
+        if case .day = model.period { return true }
+        return false
     }
 
     // MARK: 内容
@@ -370,7 +372,7 @@ struct NetworkMonitorRankView: View {
             }
         }
         .padding(10)
-        .frame(maxHeight: .infinity, alignment: .top)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .networkMonitorSurface()
     }
 
@@ -401,11 +403,14 @@ struct NetworkMonitorRankView: View {
     }
 
     private func chartSection(title: String, values: [TrafficBytes]) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        let titles: [String] = model.period.isSingleDay
+            ? (0..<values.count).map { NetworkMonitorText.hourRange($0) }
+            : model.dailyDays.map { NetworkMonitorText.dayTitle(key: $0) }
+        return VStack(alignment: .leading, spacing: 3) {
             Text(title)
                 .font(Type.meta)
                 .foregroundStyle(Theme.textBody)
-            NetworkMonitorBars(values: values, spacing: 2, cornerRadius: 1.5)
+            NetworkMonitorBars(values: values, spacing: 2, cornerRadius: 1.5, titles: titles)
                 .frame(height: 52)
             if model.period.isSingleDay {
                 HStack {

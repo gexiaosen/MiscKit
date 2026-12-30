@@ -26,7 +26,6 @@ public final class NetworkMonitorNotifier: NSObject, UNUserNotificationCenterDel
         guard id.kind == .app || id.kind == .cli else { return }
         let content = UNMutableNotificationContent()
         content.title = L10n.NetworkMonitor.Notify.title(id.displayName)
-        content.body = id.path.isEmpty ? id.displayName : id.path
         let request = UNNotificationRequest(identifier: "network-monitor-new-app-" + id.key,
                                             content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request) { error in

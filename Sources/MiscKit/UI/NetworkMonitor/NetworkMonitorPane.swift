@@ -1,7 +1,7 @@
 import MiscKitCore
 import SwiftUI
 
-/// 流量监控工作区：顶部实时条（上下行速率 / 60 秒曲线 / 累计切换 / 正在用网三槽位）+ 排行 / 曲线 / 月报三页。
+/// 流量监控工作区：顶部实时条（上下行速率 / 60 秒曲线 / 今日累计 / 正在用网三槽位）+ 排行 / 曲线 / 月报三页。
 struct NetworkMonitorPane: View {
     static let contentHeight: CGFloat = 520
 
@@ -65,7 +65,6 @@ struct NetworkMonitorPane: View {
 struct NetworkMonitorLiveHeader: View {
     @Environment(\.appLanguage) private var appLanguage
     @State private var liveModel = NetworkMonitorRuntime.shared.liveModel
-    @State private var totalsTab: TrafficTotalsTab = .today
 
     var body: some View {
         let _ = appLanguage
@@ -115,24 +114,17 @@ struct NetworkMonitorLiveHeader: View {
     }
 
     private func totalsBlock(_ live: TrafficLive) -> some View {
-        let bytes = totals(for: live)
+        let bytes = live.todayTotal
         return VStack(alignment: .trailing, spacing: 2) {
-            ChipGroup(items: TrafficTotalsTab.allCases, title: { $0.title }, isOn: { $0 == totalsTab },
-                      action: { totalsTab = $0 })
+            Text(L10n.NetworkMonitor.Header.todayTotal)
+                .font(Type.meta)
+                .foregroundStyle(Theme.textBody)
             Text(TrafficFormat.bytes(Double(bytes.total)))
                 .font(Type.row.weight(.semibold))
                 .monospacedDigit()
                 .foregroundStyle(Theme.rowText)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-        }
-    }
-
-    private func totals(for live: TrafficLive) -> TrafficBytes {
-        switch totalsTab {
-        case .today: return NetworkMonitorText.sum(live.today)
-        case .sinceBoot: return NetworkMonitorText.sum(live.sinceBoot)
-        case .all: return NetworkMonitorText.sum(live.allTime)
         }
     }
 

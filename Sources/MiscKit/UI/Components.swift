@@ -524,3 +524,34 @@ extension View {
         modifier(ChromeGlass(cornerRadius: cornerRadius))
     }
 }
+
+/// 弹出面板（popover）自己的玻璃：直接作用在面板内容上，和启动器面板同一种做法，
+/// 不垫任何底衬颜色；配合 `.presentationBackground(.clear)` 才能让玻璃透出背后的设置页。
+/// 26 以上用 `.regular`，14/15 回退系统材质；留在本文件继续受对比度门禁约束。
+private struct PopoverGlassSurface: ViewModifier {
+    var cornerRadius: CGFloat = 14
+
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+    }
+
+    func body(content: Content) -> some View {
+        if #available(macOS 26.0, *) {
+            content
+                .glassEffect(Theme.panelGlass.swiftUI, in: shape)
+                .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 0.5))
+                .clipShape(shape)
+        } else {
+            content
+                .background(.ultraThinMaterial, in: shape)
+                .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 0.5))
+                .clipShape(shape)
+        }
+    }
+}
+
+extension View {
+    func popoverGlass(cornerRadius: CGFloat = 14) -> some View {
+        modifier(PopoverGlassSurface(cornerRadius: cornerRadius))
+    }
+}

@@ -22,16 +22,22 @@ final class ReminderCenter {
     private(set) var remainingSeconds: [ReminderKind: Int] = [:]
     private var timer: Timer?
     private var observers: [any NSObjectProtocol] = []
-    private var lastPublishedCountdown: String?
+    private var lastPublishedCountdowns: [ReminderKind: String] = [:]
 
-    /// 菜单栏标题的唯一取数入口：由 AppDelegate 挂上，避免两处各起一个计时器。
+    /// 菜单栏倒计时数据的唯一取数入口：由 AppDelegate 挂到统一菜单栏协调器，避免两处各起一个计时器。
     var onDisplayChanged: (() -> Void)?
 
     /// 上一次见过的计划快照：字段没动的 kind 不改它的排程，
     /// 动了的从「此刻」重计——把已排好的未来时刻再喂给调度器会每次往后滑一个间隔。
     private var planSnapshots: [ReminderKind: ReminderPlan] = [:]
 
-    /// 菜单栏倒计时的取数口：优先显示更早到期的那个计划，且只到分钟。
+    /// 某个提醒计划自己的分钟级倒计时，供菜单栏对应数据源直接取用。
+    func countdownText(for kind: ReminderKind) -> String? {
+        guard let next = nextFireDates[kind] else { return nil }
+        return ReminderDisplay.menuBarValue(now: Date(), next: next, calendar: calendar)
+    }
+
+    /// 所有提醒里更早到期的那个倒计时（调试/旧入口用）；菜单栏按种类分别读取。
     var countdownText: String? {
         let now = Date()
         var nearest: Date?
@@ -44,12 +50,9 @@ final class ReminderCenter {
     }
 
     /// 看的是**生效**计划而不是已写盘的字典：没动过设置时 reminderPlans 是空的，
-    /// 但两种默认计划照样在跑。
-    /// 「功能」页整件关掉时这一样为假 —— 菜单栏倒计时和到点浮层都读它，断一处就全断。
-    var isCountdownVisible: Bool {
-        reminderPreferences.reminderCountdownInMenuBar
-            && settings.isEnabled(.reminder)
-            && ReminderKind.allCases.contains { reminderPreferences.plan(for: $0).enabled }
+    /// 但两种默认计划照样在跑。是否在菜单栏展示由统一菜单栏选择控制。
+    func isCountdownVisible(for kind: ReminderKind) -> Bool {
+        settings.isEnabled(.reminder) && reminderPreferences.plan(for: kind).enabled
     }
 
     // MARK: 生命周期
@@ -102,7 +105,7 @@ final class ReminderCenter {
         planSnapshots.removeAll()
         nextFireDates.removeAll()
         remainingSeconds.removeAll()
-        lastPublishedCountdown = nil
+        lastPublishedCountdowns.removeAll()
     }
 
     // MARK: 调度
@@ -150,11 +153,15 @@ final class ReminderCenter {
         for kind in ReminderKind.allCases {
             remainingSeconds[kind] = ReminderScheduler.remaining(now: now, next: nextFireDates[kind])
         }
-        let text = countdownText
-        if text != lastPublishedCountdown {
-            lastPublishedCountdown = text
-            onDisplayChanged?()
+        var changed = false
+        for kind in ReminderKind.allCases {
+            let text = countdownText(for: kind)
+            if text != lastPublishedCountdowns[kind] {
+                lastPublishedCountdowns[kind] = text
+                changed = true
+            }
         }
+        if changed { onDisplayChanged?() }
     }
 
     /// 到点：先判打扰，再弹。被抑制时静默顺延，不记完成也不记稍后。
@@ -230,7 +237,7 @@ final class ReminderCenter {
         return ReminderContext(
             frontmostBundleID: front?.bundleIdentifier,
             hasFullscreenWindow: hasFullscreenWindow(ownerPID: front?.processIdentifier),
-            focusWindows: ReminderPreferences.shared.reminderFocusWindows.filter(\.isValid).map(\.range))
+            focusWindows: settings.focusWindows)
     }
 
     /// 前台 App 是否有一个铺满整块屏幕的普通层窗口。只读窗口几何，不需要屏幕录制权限。

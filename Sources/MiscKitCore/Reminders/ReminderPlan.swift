@@ -40,24 +40,6 @@ public enum ReminderKind: String, CaseIterable, Codable, Sendable, Identifiable 
     }
 }
 
-/// 一天内的分钟数。调度只用它，不用字符串，避免时区/格式化歧义。
-public struct MinuteOfDay: Codable, Equatable, Hashable, Sendable, Comparable {
-    public var minutes: Int
-
-    public init(minutes: Int) {
-        self.minutes = min(max(minutes, 0), 24 * 60 - 1)
-    }
-
-    public init(hour: Int, minute: Int) { self.init(minutes: hour * 60 + minute) }
-
-    public var hour: Int { minutes / 60 }
-    public var minute: Int { minutes % 60 }
-
-    public var display: String { String(format: "%02d:%02d", hour, minute) }
-
-    public static func < (lhs: MinuteOfDay, rhs: MinuteOfDay) -> Bool { lhs.minutes < rhs.minutes }
-}
-
 /// 单个提醒计划。`enabled == false` 时不参与调度，其余字段仍保留用户设定。
 public struct ReminderPlan: Codable, Equatable, Sendable {
     public var kind: ReminderKind
@@ -91,21 +73,6 @@ public struct ReminderPlan: Codable, Equatable, Sendable {
             && windowStart == other.windowStart && windowEnd == other.windowEnd
             && skipWeekends == other.skipWeekends
     }
-}
-
-/// 免打扰时段。`ClosedRange` 本身不是 Codable，所以自己带一个壳。
-public struct MinuteWindow: Codable, Equatable, Sendable, Hashable {
-    public var start: MinuteOfDay
-    public var end: MinuteOfDay
-
-    public init(start: MinuteOfDay, end: MinuteOfDay) {
-        self.start = start
-        self.end = end
-    }
-
-    public var range: ClosedRange<MinuteOfDay> { start...end }
-    public var isValid: Bool { start <= end }
-    public var display: String { "\(start.display)–\(end.display)" }
 }
 
 /// 提醒时机的唯一裁决者：纯函数，可注入 now / calendar，所有跨天与周末分支都有单测。
@@ -308,15 +275,15 @@ public final class ReminderLogStore: @unchecked Sendable {
     }
 }
 
-/// 不打扰判定要的状态。由 App 层采集（前台 App、全屏、专注时段），判定本身是纯函数。
+/// 不打扰判定要的状态。由 App 层采集（前台 App、全屏、通用专注时段），判定本身是纯函数。
 public struct ReminderContext: Equatable, Sendable {
     public var frontmostBundleID: String?
     public var hasFullscreenWindow: Bool
-    /// 用户自设的免打扰时段，可多段
-    public var focusWindows: [ClosedRange<MinuteOfDay>]
+    /// 来自通用 `AppSettings.focusWindows` 的专注时段，可多段
+    public var focusWindows: [MinuteWindow]
 
     public init(frontmostBundleID: String? = nil, hasFullscreenWindow: Bool = false,
-                focusWindows: [ClosedRange<MinuteOfDay>] = []) {
+                focusWindows: [MinuteWindow] = []) {
         self.frontmostBundleID = frontmostBundleID
         self.hasFullscreenWindow = hasFullscreenWindow
         self.focusWindows = focusWindows
@@ -324,7 +291,7 @@ public struct ReminderContext: Equatable, Sendable {
 }
 
 public enum ReminderSuppression {
-    /// 命中任一条件就不该弹提醒：全屏、黑名单前台 App、自设专注时段。
+    /// 命中任一条件就不该弹提醒：全屏、黑名单前台 App、通用专注时段。
     public static func isSuppressed(at date: Date, context: ReminderContext,
                                     blacklist: [String], calendar: Calendar = .current) -> Bool {
         if context.hasFullscreenWindow { return true }
@@ -332,8 +299,6 @@ public enum ReminderSuppression {
            blacklist.contains(where: { $0.caseInsensitiveCompare(bundleID) == .orderedSame }) {
             return true
         }
-        let minute = MinuteOfDay(minutes: calendar.component(.hour, from: date) * 60
-                                        + calendar.component(.minute, from: date))
-        return context.focusWindows.contains { $0.contains(minute) }
+        return FocusSchedule.isActive(at: date, windows: context.focusWindows, calendar: calendar)
     }
 }

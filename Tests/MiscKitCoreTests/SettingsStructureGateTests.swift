@@ -11,11 +11,12 @@ struct SettingsStructureGateTests {
         return try String(contentsOfFile: "\(root)/Sources/MiscKit/\(relative)", encoding: .utf8)
     }
 
-    @Test("六个分类顺序排列，关于紧跟数据，侧栏图标无底色")
+    @Test("五个分类顺序排列，关于紧跟数据，侧栏图标无底色")
     func navigationStructure() throws {
         let root = try source("UI/Settings/SettingsRootView.swift")
-        #expect(root.contains("case general, launcher, tools, shortcuts, data, about"))
-        #expect(root.contains("static let primary: [SettingsTab] = [.general, .launcher, .tools, .shortcuts, .data, .about]"))
+        #expect(root.contains("case general, launcher, tools, data, about"))
+        #expect(root.contains("static let primary: [SettingsTab] = [.general, .launcher, .tools, .data, .about]"))
+        #expect(!root.contains("case shortcuts") && !root.contains("ShortcutsPane"))
         #expect(root.contains("ForEach(SettingsTab.primary)"))
         #expect(!root.contains("tabRow(.about)"), "关于不再作为固定底部的独立行")
         #expect(!root.contains("var tint:") && !root.contains(".fill(tab.tint)"))
@@ -112,6 +113,7 @@ struct SettingsStructureGateTests {
             .components(separatedBy: "struct AboutPane: View {").first ?? ""
         #expect(general.contains("settings.language") && general.contains("settings.appearance"))
         #expect(general.contains("settings.launchAtLogin") && general.contains("settings.showMenuBarItem"))
+        #expect(general.contains("SummonSettingsSection(settings: settings)"), "唤起方式归属于通用页")
         #expect(!general.contains("settings.position") && !general.contains("settings.placeholderText"))
         #expect(!general.contains("UserContentBackupSettingsContent"))
 
@@ -146,11 +148,8 @@ struct SettingsStructureGateTests {
         #expect(app.contains("windowDidResize"), "窗口尺寸变化后重新对齐红绿灯")
     }
 
-    @Test("快捷键诊断默认收起，减少动态效果继续覆盖详情切页")
-    func diagnosticsAndMotion() throws {
-        let shortcuts = try source("UI/Settings/SettingsPanes.swift")
-        #expect(shortcuts.contains("diagnosticsExpanded = false"))
-        #expect(shortcuts.contains("DisclosureGroup(L10n.Shortcuts.Section.diagnostics"))
+    @Test("减少动态效果继续覆盖详情切页")
+    func detailMotion() throws {
         let root = try source("UI/Settings/SettingsRootView.swift")
         #expect(root.contains(".animation(tabAnimation, value: route.featureDetail)"))
     }

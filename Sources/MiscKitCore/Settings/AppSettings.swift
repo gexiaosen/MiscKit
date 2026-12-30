@@ -28,6 +28,40 @@ public enum AppearanceMode: String, CaseIterable, Codable, Sendable {
     }
 }
 
+/// 菜单栏图标右侧选中的数据源标识；具体可选项由 `MenuBarCoordinator` 里已注册的数据源决定，
+/// 后续新增需要上菜单栏的数据时，只要注册一个 provider 就会自动出现在右键菜单里。
+public struct MenuBarData: RawRepresentable, Hashable, Codable, Sendable {
+    public let rawValue: String
+
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    public static let none = MenuBarData(rawValue: "none")
+    public static let networkRate = MenuBarData(rawValue: "networkRate")
+    public static let waterReminder = MenuBarData(rawValue: "waterReminder")
+    public static let standReminder = MenuBarData(rawValue: "standReminder")
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(String.self)
+        // 开发过渡版本里唯一的倒计时项叫 reminderCountdown，升级后归到喝水提醒。
+        self.init(rawValue: raw == "reminderCountdown" ? Self.waterReminder.rawValue : raw)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+
+    /// 旧版有两个独立开关：流量菜单栏速率优先，其次提醒倒计时，都关则仅图标。
+    public static func migrated(networkMenuBarEnabled: Bool, reminderCountdownEnabled: Bool) -> MenuBarData {
+        if networkMenuBarEnabled { return .networkRate }
+        if reminderCountdownEnabled { return .waterReminder }
+        return .none
+    }
+}
+
 public enum SummonMode: String, CaseIterable, Codable, Sendable {
     case combo
     case doubleTap
@@ -68,11 +102,6 @@ public final class AppSettings {
     public var summonDoubleTapModifier: ModifierKey {
         didSet { persist(summonDoubleTapModifier, key: .summonDoubleTapModifier) }
     }
-    /// 动作键 → 全局快捷键。键名一律走 `HotkeyKeys`（`app.` / `hosts.` / `otp.` / summon），
-    /// 所以这一张表能容纳任何功能报上来的可绑目标，不需要为新功能加字段。
-    public var hotkeys: [String: HotkeyCombo] {
-        didSet { persist(hotkeys, key: .hotkeys) }
-    }
     public var placeholderText: String {
         get { storedPlaceholder ?? L10n.Defaults.placeholder(for: language) }
         set {
@@ -96,6 +125,18 @@ public final class AppSettings {
     public var showMenuBarItem: Bool {
         didSet { defaults.set(showMenuBarItem, forKey: .showMenuBar) }
     }
+    /// 菜单栏图标右侧展示哪一项数据（只能选一个）。
+    public var menuBarData: MenuBarData {
+        didSet { persist(menuBarData, key: .menuBarData) }
+    }
+    /// 是否已有统一选择的新键；没有时 App 启动阶段按旧版两个开关迁移一次。
+    @ObservationIgnored public let hasStoredMenuBarData: Bool
+    /// 通用专注时段：任何需要避开用户专注时间的能力共用；提醒等按需读取。
+    public var focusWindows: [MinuteWindow] {
+        didSet { persist(focusWindows, key: .focusWindows) }
+    }
+    /// 是否已有通用专注时段的新键；没有时 App 启动阶段从旧版提醒设置迁移一次。
+    @ObservationIgnored public let hasStoredFocusWindows: Bool
     public var hideOnBlur: Bool {
         didSet { defaults.set(hideOnBlur, forKey: .hideOnBlur) }
     }
@@ -134,16 +175,6 @@ public final class AppSettings {
         self.summonCombo = store.decode(HotkeyCombo.self, key: .summonCombo) ?? .defaultSummon
         self.summonMode = store.decode(SummonMode.self, key: .summonMode) ?? .combo
         self.summonDoubleTapModifier = store.decode(ModifierKey.self, key: .summonDoubleTapModifier) ?? .option
-        // 旧键里存的是裸 bundleID，迁移成带前缀的键名。
-        // 迁移结果必须当场落盘再删旧键：只改内存的话下次启动又回到旧键名，
-        // 而"全部解绑"后新键是空的，会被旧键复活。
-        var loaded = store.decode([String: HotkeyCombo].self, key: .hotkeys) ?? [:]
-        if loaded.isEmpty, let legacy = store.decode([String: HotkeyCombo].self, key: .appHotkeys) {
-            for (key, combo) in legacy { loaded[HotkeyKeys.normalized(key: key)] = combo }
-            if let data = try? JSONEncoder().encode(loaded) { store.set(data, forKey: .hotkeys) }
-            store.removeObject(forKey: .appHotkeys)
-        }
-        self.hotkeys = loaded
         let savedPlaceholder = store.string(forKey: .placeholder)
         if let savedPlaceholder, !Self.isBuiltInDefaultPlaceholder(savedPlaceholder) {
             self.storedPlaceholder = savedPlaceholder
@@ -156,6 +187,12 @@ public final class AppSettings {
         self.position = store.decode(PanelPosition.self, key: .position) ?? .cursorScreen
         self.appearance = store.decode(AppearanceMode.self, key: .appearance) ?? .system
         self.showMenuBarItem = store.object(forKey: .showMenuBar) as? Bool ?? true
+        let storedMenuBarData = store.decode(MenuBarData.self, key: .menuBarData)
+        self.hasStoredMenuBarData = storedMenuBarData != nil
+        self.menuBarData = storedMenuBarData ?? .networkRate
+        let storedFocusWindows = store.decode([MinuteWindow].self, key: .focusWindows)
+        self.hasStoredFocusWindows = storedFocusWindows != nil
+        self.focusWindows = storedFocusWindows ?? []
         self.hideOnBlur = store.object(forKey: .hideOnBlur) as? Bool ?? true
         self.prefillFromClipboard = store.object(forKey: .prefillFromClipboard) as? Bool ?? true
         store.removeObject(forKey: .glassDim)   // 功能已删，旧值留在域里只会等着被复活
@@ -163,6 +200,9 @@ public final class AppSettings {
         self.disabledTools = store.decode([String].self, key: .disabledTools) ?? []
         store.removeObject(forKey: .otpKeyReminderDays)
         store.removeObject(forKey: .otpSiteBadgesEnabled)
+        // 应用 / Hosts 段 / 验证码动作键已整条删除，旧绑定一起清掉。
+        store.removeObject(forKey: .appHotkeys)
+        store.removeObject(forKey: .hotkeys)
         self.launchAtLogin = SMAppService.mainApp.status == .enabled
     }
 
@@ -231,12 +271,15 @@ private extension String {
     static let summonCombo = "settings.summonCombo"
     static let summonMode = "settings.summonMode"
     static let summonDoubleTapModifier = "settings.summonDoubleTapModifier"
+    /// 动作快捷键已删，只留着这两条是为了 init 里清掉旧绑定
     static let appHotkeys = "settings.appHotkeys"
     static let hotkeys = "settings.hotkeys.v1"
     static let placeholder = "settings.placeholderText"
     static let position = "settings.panelPosition"
     static let appearance = "settings.appearance"
     static let showMenuBar = "settings.showMenuBarItem"
+    static let menuBarData = "settings.menuBarData.v1"
+    static let focusWindows = "settings.focusWindows.v1"
     static let hideOnBlur = "settings.hideOnBlur"
     static let prefillFromClipboard = "settings.prefillFromClipboard"
     /// 「额外压暗」已删，只留着这一条是为了 init 里把旧值清干净

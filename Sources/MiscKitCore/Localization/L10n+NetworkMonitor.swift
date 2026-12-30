@@ -59,6 +59,7 @@ public extension L10n {
             public static var active: String { L10n.tr("networkMonitor.header.active") }
             public static var activeEmpty: String { L10n.tr("networkMonitor.header.activeEmpty") }
             public static var sparkline: String { L10n.tr("networkMonitor.header.sparkline") }
+            public static var todayTotal: String { L10n.tr("networkMonitor.header.todayTotal") }
             public static var unavailable: String { L10n.tr("networkMonitor.header.unavailable") }
         }
 
@@ -86,6 +87,7 @@ public extension L10n {
 
         public enum Curve {
             public static var hour: String { L10n.tr("networkMonitor.curve.hour") }
+            public static var sixHours: String { L10n.tr("networkMonitor.curve.sixHours") }
             public static var day: String { L10n.tr("networkMonitor.curve.day") }
             public static var peak: String { L10n.tr("networkMonitor.curve.peak") }
             public static var average: String { L10n.tr("networkMonitor.curve.average") }
@@ -117,6 +119,7 @@ public extension L10n {
         public enum Settings {
             public static var menuBarSection: String { L10n.tr("networkMonitor.settings.menuBarSection") }
             public static var menuBarToggle: String { L10n.tr("networkMonitor.settings.menuBarToggle") }
+            public static var menuBarHint: String { L10n.tr("networkMonitor.settings.menuBarHint") }
             public static var arrowsToggle: String { L10n.tr("networkMonitor.settings.arrowsToggle") }
             public static var notifySection: String { L10n.tr("networkMonitor.settings.notifySection") }
             public static var notifyToggle: String { L10n.tr("networkMonitor.settings.notifyToggle") }
