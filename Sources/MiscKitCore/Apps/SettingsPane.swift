@@ -37,16 +37,28 @@ public struct SettingsPaneFileCache: SettingsPaneCaching {
     }
 
     private let fileURL: URL
+    private let legacyFileURL: URL?
 
-    public init(fileURL: URL = SettingsPaneFileCache.defaultFileURL) {
+    public init(fileURL: URL = SettingsPaneFileCache.defaultFileURL,
+                legacyFileURL: URL? = nil) {
         self.fileURL = fileURL
+        self.legacyFileURL = legacyFileURL
     }
 
+    /// 设置面板缓存归属「设置」功能目录。
     public static var defaultFileURL: URL {
+        FeatureStorage.standard(for: .settings).file("settings-panes.json")
+    }
+
+    /// 旧版放在支持目录根部的 `settings-panes.json`：只读一次迁入，旧文件保留。
+    public static var legacyFileURL: URL {
         AppStoragePaths.file("settings-panes.json")
     }
 
     public func load(key: String) -> [SettingsPane]? {
+        if let legacyFileURL {
+            FeatureBlob(fileURL: fileURL).migrateLegacyFile(legacyURL: legacyFileURL)
+        }
         guard let data = try? Data(contentsOf: fileURL),
               let snapshot = try? JSONDecoder().decode(Snapshot.self, from: data),
               snapshot.key == key

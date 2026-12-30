@@ -1,0 +1,8 @@
+time: 2026-12-30 12:36:49 +0800
+label: prod-1.5.0-idle
+pid: 51561
+executable: /Applications/MiscKit.app/Contents/MacOS/MiscKit
+samples: 2 (interval 1s, span 2s)
+footprint_mb: min=113 avg=113 max=113
+rss_mb: min=191 avg=191 max=191
+raw: /var/folders/qb/26mmkft55pn1632_5g0ky13w0000gn/T//misckit-memory/20261230-123647-prod-150-idle

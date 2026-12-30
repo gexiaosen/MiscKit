@@ -30,7 +30,9 @@ public struct SettingsPaneScanner: Sendable {
     private let preferredLanguages: [String]
 
     public init(root: URL = SettingsPaneScanner.extensionsRoot,
-                cache: any SettingsPaneCaching = SettingsPaneFileCache(),
+                cache: any SettingsPaneCaching = SettingsPaneFileCache(
+                    fileURL: SettingsPaneFileCache.defaultFileURL,
+                    legacyFileURL: SettingsPaneFileCache.legacyFileURL),
                 preferredLanguages: [String] = Locale.preferredLanguages) {
         self.root = root
         self.cache = cache

@@ -209,7 +209,7 @@ struct GitHubStarsExtendedStoreTests {
                          userURL: env.root.appendingPathComponent("user.json"),
                          tokenStore: env.tokenStore,
                          client: GitHubStarsClient(transport: transport ?? ExtraGitHubTransport([])),
-                         defaults: env.defaults,
+                         legacyDefaults: env.defaults,
                          aiKeyStore: aiKeyStore ?? GitHubAIKeyStore(secrets: InMemorySecretStore(synchronizesToCloud: false)),
                          aiClient: aiClient)
     }
@@ -635,7 +635,7 @@ struct GitHubUnstarStoreTests {
                          userURL: env.root.appendingPathComponent("user.json"),
                          tokenStore: env.tokenStore,
                          client: GitHubStarsClient(transport: transport),
-                         defaults: env.defaults,
+                         legacyDefaults: env.defaults,
                          aiKeyStore: GitHubAIKeyStore(secrets: InMemorySecretStore(synchronizesToCloud: false)),
                          aiClient: GitHubAIClient())
     }

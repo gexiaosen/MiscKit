@@ -113,8 +113,10 @@ struct ColorTests {
     @Test("收藏只认色值本身，重复收藏不再叠一条")
     @MainActor
     func favoritesDoNotDuplicate() throws {
-        let defaults = try #require(UserDefaults(suiteName: "color.tests.\(UUID().uuidString)"))
-        let store = ColorStore(defaults: defaults)
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("misckit-color-tests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = ColorStore(storage: FeatureStorage(id: .color, directory: dir))
         let value = try #require(ColorValue(hex: "#3A7BD5"))
 
         #expect(store.toggle(value) == true)
@@ -126,6 +128,30 @@ struct ColorTests {
         #expect(store.contains(same))
         #expect(store.toggle(same) == false)
         #expect(!store.contains(value))
+    }
+
+    @Test("旧 UserDefaults 收藏一次性迁入 Features/color 并删旧键")
+    @MainActor
+    func favoritesMigrateFromLegacyDefaults() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("misckit-color-tests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let suite = "misckit-color-tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(["#3A7BD5", "#123456"], forKey: "color.favorites.v1")
+
+        let storage = FeatureStorage(id: .color, directory: dir)
+        let store = ColorStore(storage: storage, legacyDefaults: defaults)
+        #expect(store.favorites.map(\.hexString) == ["#3A7BD5", "#123456"])
+        #expect(defaults.object(forKey: "color.favorites.v1") == nil)
+        #expect(FileManager.default.fileExists(atPath: storage.file("favorites.json").path))
+
+        // 文件已存在：旧键再来也不覆盖，也不会被删。
+        defaults.set(["#FFFFFF"], forKey: "color.favorites.v1")
+        let reopened = ColorStore(storage: storage, legacyDefaults: defaults)
+        #expect(reopened.favorites.map(\.hexString) == ["#3A7BD5", "#123456"])
+        #expect(defaults.object(forKey: "color.favorites.v1") != nil)
     }
 
     @Test("节气：今天落在哪一格，跨年也不出错")

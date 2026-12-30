@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import MiscKitCore
 import SwiftUI
 
@@ -19,32 +20,24 @@ struct LauncherView: View {
     @State private var model: PanelModel
     @State private var selection: Int = 0
     @State private var commandHeld = false
-    @State private var fileModel = FileSearchModel()
+    @State private var workspaceState = WorkspaceUIState()
     @FocusState private var searchFocused: Bool
 
     private let panelHandle: PanelHandle
     private var panel: (any PanelControlling)? { panelHandle.panel }
     @State private var settings: AppSettings
+    @State private var translationPreferences = TranslationPreferences.shared
     /// 系统的减少透明度 / 减少动态效果 / 增加对比度三个开关，见 Core 的 AccessibilityPreferences
     @State private var a11y = AccessibilityPreferences.shared
     @Environment(\.colorScheme) private var colorScheme
 
     /// 点了功能入口行后钉在对应工作区，Esc 返回命令列表。
     @State private var pinnedWorkspace: WorkspaceRoute?
-    /// 点了稿纸动作行后钉在计算工作区。↑↓ 与 ⌘D/⌘R 都要经它转给稿纸。
-    @State private var calcModel = CalcModel()
-    /// JSON 工作区的输入 / 模式 / 输出，跨面板重绘保留。
-    @State private var jsonModel = JSONWorkspaceModel()
-    /// 翻译页状态由启动器持有：页内按钮与 ⌘↩ 共用同一份；剪贴板译文行也有自己的状态机。
-    @State private var translateModel = TranslatePageModel()
+    /// 各工作区模型与临时状态的唯一持有者（稿纸 / JSON / 翻译 / hosts / OTP / 文件搜索），
+    /// 生命周期与改造前逐个 @State 相同；具体行为见 `WorkspaceUICatalog`。
     @State private var clipboardTranslation = ClipboardTranslationModel()
     @State private var clipboardPrefillText: String?
     @State private var clipboardTranslateSource: String?
-    @State private var translateSeed: String?
-    /// hosts 工作区的选中状态（段 / 行 / 页签），由这里持有好让 ↑↓ 能路由
-    @State private var hostsModel = HostsPaneModel()
-    /// OTP 工作区的选中状态，同上：`↵` 复制、`⌘↵` 编辑备注
-    @State private var otpModel = OTPWorkspaceModel()
     @State private var actionError: String?
     @State private var aliasTarget: AliasTarget?
     @State private var aliasText = ""
@@ -65,12 +58,50 @@ struct LauncherView: View {
         model.query.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    // 工作区模型访问器：与改造前的 @State 字段同名，调用点不用改。
+    private var fileModel: FileSearchModel { workspaceState.fileModel }
+    private var calcModel: CalcModel { workspaceState.calcModel }
+    private var jsonModel: JSONWorkspaceModel { workspaceState.jsonModel }
+    private var translateModel: TranslatePageModel { workspaceState.translateModel }
+    private var hostsModel: HostsPaneModel { workspaceState.hostsModel }
+    private var otpModel: OTPWorkspaceModel { workspaceState.otpModel }
+    private var translateSeed: String? {
+        get { workspaceState.translateSeed }
+        nonmutating set { workspaceState.translateSeed = newValue }
+    }
+
+    /// 工作区 UI 目录：内容、高度、焦点与键盘语义全部由 `WorkspaceUI` 协议描述。
+    private var workspaceSpecs: [any WorkspaceUI] {
+        WorkspaceUICatalog.specs(host: workspaceHost)
+    }
+
+    private var workspaceHost: WorkspaceUIHost {
+        WorkspaceUIHost(
+            state: workspaceState,
+            pinned: { self.pinnedWorkspace },
+            isExpanded: { self.isExpanded },
+            query: { self.query },
+            panelWidth: { self.model.panelWidth },
+            isEnabled: { self.on($0) },
+            deactivateFileSearch: { self.fileModel.deactivate() },
+            unpinFile: { self.pinnedWorkspace = nil },
+            copyWithTextPriority: { self.copyWithTextPriority() },
+            selectAllWithTextPriority: { self.selectAllWithTextPriority() },
+            execute: { self.execute($0) }
+        )
+    }
+
+    private func workspaceSpec(for route: WorkspaceRoute?) -> (any WorkspaceUI)? {
+        guard let route else { return nil }
+        return workspaceSpecs.first { $0.route == route }
+    }
+
     /// 剪贴板长文本展开时输入条可以保持空，但内容区仍然展开。
     private var isExpanded: Bool { !query.isEmpty || activeClipboardSource != nil }
 
     /// 剪贴板自动翻译的三道闸：功能开着、当前引擎可用（本地模型已下载或系统翻译可用）、功能详情里的开关开着。
     private var clipboardTranslationAllowed: Bool {
-        on(.translate) && TranslationService.shared.isReadyForAutomaticTranslation && settings.translateClipboardAuto
+        on(.translate) && TranslationService.shared.isReadyForAutomaticTranslation && translationPreferences.clipboardAuto
     }
 
     /// 只有开关都开着、且长文本来自刚复制的剪贴板时才成立。
@@ -79,59 +110,12 @@ struct LauncherView: View {
         return clipboardTranslateSource
     }
 
-    private var isHostsMode: Bool {
-        isExpanded && pinnedWorkspace == .hosts
-    }
-
-    private var isReminderMode: Bool {
-        isExpanded && pinnedWorkspace == .reminder
-    }
-
-    private var isOTPMode: Bool {
-        isExpanded && pinnedWorkspace == .otp
-    }
-
-    private var isCalcMode: Bool {
-        isExpanded && pinnedWorkspace == .calc
-    }
-
-    private var isColorMode: Bool {
-        isExpanded && pinnedWorkspace == .color
-    }
-
-    private var isJSONMode: Bool {
-        isExpanded && pinnedWorkspace == .json
-    }
-
-    private var isMemoMode: Bool {
-        isExpanded && pinnedWorkspace == .memo
-    }
-
-    private var isGitHubStarsMode: Bool {
-        isExpanded && pinnedWorkspace == .githubStars
-    }
-
-    private var isTranslateMode: Bool {
-        isExpanded && pinnedWorkspace == .translate
-    }
-
     /// 功能开关的唯一取数点。闸在 `ToolRegistry`，视图不许自己读 `disabledTools` 数组 ——
     /// 那样「关没关」就有了两处判，改一处另一处还当它开着。
     private func on(_ tool: ToolID) -> Bool { ToolRegistry.shared.isEnabled(tool) }
 
-    /// 文件模式：关键词 `file`/`文件`、路径样式输入、目录别名，或用户点了「搜索文件」行。
-    /// 功能被关掉时整条不成立 —— 路径输入和别名是注册表管不到的旁路，只能在这里断。
-    private var isFileMode: Bool {
-        let allowFiles = pinnedWorkspace == nil || pinnedWorkspace == .file
-        return isExpanded && allowFiles
-            && on(ToolID.files)
-            && (pinnedWorkspace == .file || fileModel.isFileQuery(query))
-    }
-
-    private var results: [ToolResult] {
-        guard isExpanded, !isFileMode, !isHostsMode, !isReminderMode, !isOTPMode,
-              !isCalcMode, !isColorMode, !isJSONMode, !isMemoMode, !isGitHubStarsMode,
-              !isTranslateMode else { return [] }
+    private func results(active: (any WorkspaceUI)?) -> [ToolResult] {
+        guard isExpanded, active == nil else { return [] }
         if query.isEmpty {
             guard let source = activeClipboardSource,
                   let row = clipboardTranslation.row(uiLanguage: settings.language.resolved),
@@ -155,14 +139,16 @@ struct LauncherView: View {
     var body: some View {
         @Bindable var model = model
         let _ = settings.language
-        // 同一轮渲染只聚合一次，内容形态、列表、行高、日志共用同一份快照。
-        let currentResults = results
+        // 同一轮渲染只聚合一次：工作区目录、内容形态、列表、行高、日志共用同一份快照。
+        let specs = workspaceSpecs
+        let active = specs.first { $0.isActive() }
+        let currentResults = results(active: active)
 
         ZStack(alignment: .top) {
             VStack(alignment: .leading, spacing: isExpanded ? Layout.Metric.panelGap : 0) {
-                searchField($model.query)
+                searchField($model.query, active: active)
                 if isExpanded {
-                    contentArea(rows: currentResults)
+                    contentArea(rows: currentResults, active: active)
                 }
             }
             // 固定顶边、只长下沿：窗口先一次到位，可见形状在窗口内缓动展开。
@@ -185,6 +171,8 @@ struct LauncherView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .task(id: model.isVisible) {
+            // 面板收起时视图还挂在启动器里，onDisappear 不会来：流量工作区的「可见」要跟着面板显隐走。
+            workspaceSpecs.forEach { $0.panelVisibilityChanged(model.isVisible) }
             if model.isVisible {
                 prefillFromClipboardIfNeeded()
                 searchFocused = true
@@ -218,8 +206,8 @@ struct LauncherView: View {
                 }
             }
         }
-        .task(id: settings.translateClipboardAuto) {
-            if !settings.translateClipboardAuto, clipboardTranslateSource != nil {
+        .task(id: translationPreferences.clipboardAuto) {
+            if !translationPreferences.clipboardAuto, clipboardTranslateSource != nil {
                 clipboardTranslateSource = nil
                 clipboardTranslation.reset()
             }
@@ -288,25 +276,35 @@ struct LauncherView: View {
                 clipboardTranslation.reset()
             }
             selection = 0
-            syncFileMode(model.query)
+            workspaceSpec(for: .file)?.queryDidChange(model.query)
         }
         .onAppear {
-            panel?.setContentHeight(measuredHeight(rows: currentResults))
+            panel?.setContentHeight(measuredHeight(rows: currentResults, active: active))
             searchFocused = true
             commandHeld = NSEvent.modifierFlags.contains(.command)
             openDebugPaneIfNeeded()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .misckitOpenWorkspace)) { note in
+            // 外部入口唤起工作区：只认 `FeatureRegistry` 里声明过的工作区，入口本身不写死任何功能。
+            guard let raw = note.object as? String,
+                  let route = WorkspaceRoute(rawValue: raw),
+                  let workspace = FeatureRegistry.shared.workspace(for: route),
+                  on(workspace.toolID) else { return }
+            model.query = workspace.openQuery
+            enterWorkspace(route)
+            searchFocused = false
         }
         .modifier(CommandKeyHint(isHeld: $commandHeld))
         .environment(\.showsShortcutHints, commandHeld)
         .environment(\.appLanguage, settings.language)
         .environment(\.locale, settings.language.locale)
         // 同一轮输入会连着改几次高度；等 40ms 合并，窗口只拉伸一次。
-        .task(id: measuredHeight(rows: currentResults)) {
+        .task(id: measuredHeight(rows: currentResults, active: active)) {
             try? await Task.sleep(for: .milliseconds(40))
             guard !Task.isCancelled else { return }
-            panel?.setContentHeight(measuredHeight(rows: currentResults))
+            panel?.setContentHeight(measuredHeight(rows: currentResults, active: active))
         }
-        .background(arrowNavigation)
+        .background(arrowNavigation(active: active))
         .background(TranslationTaskHost())
         .alert(L10n.Common.actionFailed, isPresented: Binding(
             get: { actionError != nil },
@@ -362,7 +360,7 @@ struct LauncherView: View {
     /// 固定尺寸、无前后图标、文字左对齐且垂直居中；左边距让开半圆端头。
     /// 自定义绘制提示词：避免系统 TextField placeholder 随视口滚动被移出可见范围。
     /// 字号放在容器上：两层共用同一个字号，提示词与输入文字之间不会错位。
-    private func searchField(_ binding: Binding<String>) -> some View {
+    private func searchField(_ binding: Binding<String>, active: (any WorkspaceUI)?) -> some View {
         ZStack(alignment: .leading) {
             TextField("", text: binding)
                 .textFieldStyle(.plain)
@@ -370,7 +368,7 @@ struct LauncherView: View {
                 .padding(.leading, Layout.Metric.barTextInset)
                 .padding(.trailing, Layout.Metric.barTextInset)
                 .focused($searchFocused)
-                .onSubmit { performCurrentSelection() }
+                .onSubmit { performCurrentSelection(active: active) }
                 .accessibilityLabel(settings.placeholderText)
             if binding.wrappedValue.isEmpty {
                 hintLayer
@@ -401,22 +399,10 @@ struct LauncherView: View {
     // MARK: 结果区
 
     /// 内容区形态：只用来给"换工作区"一个共同节拍，不参与路由判断。
-    private enum ContentMode: Equatable {
-        case results, empty, hosts, reminder, otp, calc, color, json, memo, githubStars, translate, files
-    }
-
-    private func contentMode(rows: [ToolResult]) -> ContentMode {
-        if isTranslateMode { return .translate }
-        if isHostsMode { return .hosts }
-        if isReminderMode { return .reminder }
-        if isOTPMode { return .otp }
-        if isCalcMode { return .calc }
-        if isColorMode { return .color }
-        if isJSONMode { return .json }
-        if isMemoMode { return .memo }
-        if isGitHubStarsMode { return .githubStars }
-        if isFileMode { return .files }
-        return rows.isEmpty ? .empty : .results
+    /// 工作区取它登记的 `modeID`（日志里的名字与改造前一致），其余是结果列表 / 空结果。
+    private func contentMode(rows: [ToolResult], active: (any WorkspaceUI)?) -> String {
+        if let active { return active.modeID }
+        return rows.isEmpty ? "empty" : "results"
     }
 
     private var workspaceAnimation: Animation? {
@@ -425,13 +411,13 @@ struct LauncherView: View {
     }
 
     @ViewBuilder
-    private func contentArea(rows: [ToolResult]) -> some View {
-        let mode = contentMode(rows: rows)
-        contentBody(rows: rows)
+    private func contentArea(rows: [ToolResult], active: (any WorkspaceUI)?) -> some View {
+        let mode = contentMode(rows: rows, active: active)
+        contentBody(rows: rows, active: active)
             // 面包屑：换内容形态时留一条状态快照（频率低，只在真正换页时触发）
             .task(id: mode) {
                 Breadcrumbs.event("panel.mode", [
-                    "mode": String(describing: mode),
+                    "mode": mode,
                     "queryLen": String(query.count),
                     "results": String(rows.count),
                     "selection": String(selection),
@@ -448,29 +434,9 @@ struct LauncherView: View {
     }
 
     @ViewBuilder
-    private func contentBody(rows: [ToolResult]) -> some View {
-        if isTranslateMode {
-            TranslatePane(model: translateModel, seed: translateSeed ?? "")
-        } else if isHostsMode {
-            HostsPane(store: HostsStore.shared, model: hostsModel)
-        } else if isReminderMode {
-            ReminderPane()
-        } else if isOTPMode {
-            OTPPane(model: otpModel)
-        } else if isCalcMode {
-            CalcPane(model: calcModel)
-        } else if isColorMode {
-            ColorPane(seed: query)
-        } else if isJSONMode {
-            JsonPane(seed: JSONTool.payload(from: query))
-        } else if isMemoMode {
-            MemoPane(seed: MemoTool.seed(from: query))
-        } else if isGitHubStarsMode {
-            GitHubStarsPane()
-        } else if isFileMode {
-            FileSearchPane(model: fileModel,
-                           panelWidth: model.panelWidth,
-                           onAction: { action in execute(action) })
+    private func contentBody(rows: [ToolResult], active: (any WorkspaceUI)?) -> some View {
+        if let active {
+            active.content()
         } else if rows.isEmpty {
             Text(L10n.Launcher.noMatch)
                 .font(Type.label)
@@ -573,30 +539,21 @@ struct LauncherView: View {
     }
 
     /// 方向键走无修饰键的按钮绑定：TextField 会吃掉 ↑↓，按钮不会。
-    private var arrowNavigation: some View {
+    private func arrowNavigation(active: (any WorkspaceUI)?) -> some View {
         VStack(spacing: 0) {
-            Button("") { move(-1) }
+            Button("") { move(-1, active: active) }
                 .keyboardShortcut(.upArrow, modifiers: [])
                 .accessibilityHidden(true)
-            Button("") { move(1) }
+            Button("") { move(1, active: active) }
                 .keyboardShortcut(.downArrow, modifiers: [])
                 .accessibilityHidden(true)
-            Button("") { revealSelection() }
+            Button("") { revealSelection(active: active) }
                 .keyboardShortcut(.return, modifiers: .command)
                 .accessibilityHidden(true)
-            if isFileMode {
-                // ⌘C / ⌘A 先让给输入框：有选中文字时是"复制文字"，有输入文字时是"全选文字"；
-                // 没有可作用的文字才落到文件上。否则这两个键会被隐藏按钮全局劫持，
-                // 文件搜索时连选中输入框里的字都做不到。
-                Button("") { copyWithTextPriority() }
-                    .keyboardShortcut("c", modifiers: .command)
-                    .accessibilityHidden(true)
-                Button("") { selectAllWithTextPriority() }
-                    .keyboardShortcut("a", modifiers: .command)
-                    .accessibilityHidden(true)
-                // 输入框里永远可能有字，文件全选需要一个专属出口
-                Button("") { fileModel.selectAll() }
-                    .keyboardShortcut("a", modifiers: [.command, .shift])
+            // 工作区追加的快捷键（文件模式的 ⌘C / ⌘A / ⇧⌘A）由目录登记，视图只负责挂上去。
+            ForEach(Array((active?.shortcuts ?? []).enumerated()), id: \.offset) { _, shortcut in
+                Button("") { shortcut.action() }
+                    .keyboardShortcut(shortcut.key, modifiers: shortcut.modifiers)
                     .accessibilityHidden(true)
             }
         }
@@ -604,34 +561,12 @@ struct LauncherView: View {
         .opacity(0)
     }
 
-    private func revealSelection() {
-        if isTranslateMode {
-            _ = translateModel.copyResult()
+    private func revealSelection(active: (any WorkspaceUI)?) {
+        if let active {
+            active.commandSubmit()
             return
         }
-        if isJSONMode {
-            _ = jsonModel.copyResult()
-            return
-        }
-        if isMemoMode { return }
-        if isGitHubStarsMode { return }
-        if isHostsMode {
-            // ⌘↵ = 勾选/取消该段，或临时禁用/恢复该行。关基座仍走视图里的二次确认。
-            // 关基座要二次确认：模型挂 requestBaseOff，HostsPane 复用它已有的确认框
-            _ = hostsModel.toggleFocused(store: HostsStore.shared)
-            return
-        }
-        if isOTPMode {
-            // ⌘↵ = 编辑备注（无害）。**删除不挂任何快捷键**：它要连钥匙串一起抹掉、
-            // 且不可恢复，不该挂在最顺手的组合键上 —— 与 hosts「应用」同一条原则。
-            _ = otpModel.requestNote(in: OTPStore.shared)
-            return
-        }
-        if isFileMode {
-            guard let item = fileModel.selectedItem else { return }
-            execute(.openInTerminal(item.url))
-            return
-        }
+        let results = results(active: active)
         guard results.indices.contains(selection), let url = results[selection].iconURL else { return }
         Task { @MainActor in
             do {
@@ -672,88 +607,31 @@ struct LauncherView: View {
         execute(.copyItems(targets.map(\.url)))
     }
 
-    private func move(_ delta: Int) {
-        if isCalcMode {
-            calcModel.move(delta)
+    private func move(_ delta: Int, active: (any WorkspaceUI)?) {
+        if let active {
+            active.move(delta)
             return
         }
-        if isColorMode { return }
-        if isJSONMode || isMemoMode || isGitHubStarsMode || isTranslateMode { return }
-        if isHostsMode {
-            // 段列表走行选段、段内容页走行选行；跳过空行，否则 ↑↓ 会停在没信息的位置
-            hostsModel.move(by: delta, store: HostsStore.shared)
-            return
-        }
-        if isReminderMode { return }
-        if isOTPMode {
-            otpModel.move(by: delta, in: OTPStore.shared)
-            return
-        }
-        if isFileMode {
-            fileModel.move(delta)
-            return
-        }
-        selection = ListSelection.move(current: selection, delta: delta, count: results.count)
-    }
-
-    private func syncFileMode(_ raw: String) {
-        if let pinnedWorkspace, pinnedWorkspace != .file {
-            fileModel.deactivate()
-            return
-        }
-        // 「文件」关掉后连查询都不该再发：界面看不见它，索引却在每次击键后跑一遍，
-        // 那既不是"关掉了"，也白占 130ms 防抖后的那次搜索。
-        guard on(ToolID.files) else {
-            fileModel.deactivate()
-            return
-        }
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            if pinnedWorkspace == .file { pinnedWorkspace = nil }
-            fileModel.deactivate()
-            return
-        }
-        if pinnedWorkspace == .file || fileModel.isFileQuery(trimmed) {
-            fileModel.update(query: trimmed)
-        } else {
-            fileModel.deactivate()
-        }
+        selection = ListSelection.move(current: selection, delta: delta, count: results(active: active).count)
     }
 
     private func enterWorkspace(_ target: WorkspaceRoute) {
         debugTrace("enter \(target)")
         pinnedWorkspace = target
         selection = 0
-        if target == .file {
-            fileModel.update(query: query)
-        } else {
-            fileModel.deactivate()
-        }
-        // 点击按钮后把焦点还给输入框，用户不用再点一次才能继续输入；
-        // JSON / 备忘工作区自带编辑框，稿纸要直接落到计算行，焦点交给内容区。
-        if target != .json && target != .memo && target != .calc
-            && target != .githubStars && target != .translate {
-            searchFocused = true
+        if let spec = workspaceSpec(for: target) {
+            spec.didEnter()
+            // 自带编辑框 / 计算行的内容区接管焦点；其余工作区把焦点还给顶部输入框。
+            if spec.takesSearchFocusOnEnter { searchFocused = true }
         }
     }
 
     private func exitWorkspace() {
         debugTrace("exit \(String(describing: pinnedWorkspace))")
         let leaving = pinnedWorkspace
-        if leaving == .file {
-            fileModel.deactivate()
-        } else if leaving == .otp {
-            // 下次进来从第一条开始，不停在已经不存在或看不见的选中项上
-            otpModel.clear()
-        }
+        workspaceSpec(for: leaving)?.didExit()
         pinnedWorkspace = nil
         selection = 0
-        // 离开 JSON 工作区就清空，下次进来是干净的一张纸；备忘是持久数据，不动 store。
-        if leaving == .json { jsonModel.reset() }
-        if leaving == .translate {
-            translateModel.reset()
-            translateSeed = nil
-        }
     }
 
     /// 把键盘焦点还给顶部输入框。立即设一次，下一拍再补一次：
@@ -816,6 +694,9 @@ struct LauncherView: View {
         case "memo":
             model.query = MemoTool.openQuery
             pinnedWorkspace = .memo
+        case "network":
+            model.query = NetworkMonitorTool.openQuery
+            pinnedWorkspace = .networkMonitor
         default:
             break
         }
@@ -836,70 +717,19 @@ struct LauncherView: View {
 
     /// 输入框恒为 barHeight；展开只是往下长，不改输入框本身。
     /// 列表内容自带 8pt 底边，面板不再额外加下半段间距，选中态才能和四角同心。
-    private func measuredHeight(rows: [ToolResult]) -> CGFloat {
+    private func measuredHeight(rows: [ToolResult], active: (any WorkspaceUI)?) -> CGFloat {
         guard isExpanded else { return Layout.Metric.barHeight }
-        if isHostsMode {
-            return Layout.Metric.barHeight + Layout.Metric.panelGap + HostsPane.contentHeight
-        }
-        if isReminderMode {
-            return Layout.Metric.barHeight + Layout.Metric.panelGap + ReminderPane.contentHeight
-        }
-        if isOTPMode {
-            return Layout.Metric.barHeight + Layout.Metric.panelGap + OTPPane.contentHeight
-        }
-        if isCalcMode {
-            return Layout.Metric.barHeight + Layout.Metric.panelGap + CalcPane.contentHeight
-        }
-        if isColorMode {
-            return Layout.Metric.barHeight + Layout.Metric.panelGap + ColorPane.contentHeight
-        }
-        if isJSONMode {
-            return Layout.Metric.barHeight + Layout.Metric.panelGap + JsonPane.contentHeight
-        }
-        if isTranslateMode {
-            return Layout.Metric.barHeight + Layout.Metric.panelGap + TranslatePane.contentHeight
-        }
-        if isMemoMode {
-            return Layout.Metric.barHeight + Layout.Metric.panelGap + MemoPane.contentHeight
-        }
-        if isGitHubStarsMode {
-            return Layout.Metric.barHeight + Layout.Metric.panelGap + GitHubStarsPane.contentHeight
-        }
-        let content = isFileMode ? fileModel.contentHeight(panelWidth: model.panelWidth) : rowAreaHeight(rows: rows)
+        let content = active?.contentHeight(panelWidth: model.panelWidth)
+            ?? rowAreaHeight(rows: rows)
         return Layout.Metric.barHeight + Layout.Metric.panelGap + content
     }
 
-    private func performCurrentSelection() {
-        if isHostsMode {
-            // ↵ = 进入下一层：段列表里展开该段，段内容页里编辑该行。
-            // 「应用 hosts」不挂任何快捷键 —— 它要管理员授权，不该是最顺手的那个键。
-            // 要开编辑框的情况由模型自己挂 requestLineEditor，HostsPane 观察后弹窗
-            _ = hostsModel.activate(store: HostsStore.shared)
+    private func performCurrentSelection(active: (any WorkspaceUI)?) {
+        if let active {
+            active.submit()
             return
         }
-        if isReminderMode { return }
-        if isOTPMode {
-            // ↵ = 执行 = 复制选中那条的验证码（与点一下同一动作）
-            _ = otpModel.requestCopy(in: OTPStore.shared)
-            return
-        }
-        if isCalcMode {
-            _ = calcModel.submitFocused()
-            return
-        }
-        if isColorMode { return }
-        if isTranslateMode { return }
-        if isJSONMode {
-            _ = jsonModel.copyResult()
-            return
-        }
-        if isMemoMode { return }
-        if isGitHubStarsMode { return }
-        if isFileMode {
-            guard let item = fileModel.selectedItem else { return }
-            execute(fileModel.primaryAction(for: item))
-            return
-        }
+        let results = results(active: active)
         guard results.indices.contains(selection) else { return }
         perform(results[selection])
     }

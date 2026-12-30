@@ -1,0 +1,8 @@
+time: 2026-12-30 12:37:46 +0800
+label: dev-1.5.0b-idle
+pid: 32257
+executable: ~/.cache/misckit-build/product-arm64/MiscKit.app/Contents/MacOS/MiscKit
+samples: 3 (interval 2s, span 5s)
+footprint_mb: min=29 avg=29 max=29
+rss_mb: min=95 avg=96 max=97
+raw: /var/folders/qb/26mmkft55pn1632_5g0ky13w0000gn/T//misckit-memory/20261230-123741-dev-150b-idle

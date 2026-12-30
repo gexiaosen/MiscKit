@@ -18,15 +18,10 @@ private func p0Entry(issuer: String, account: String, secret: Data = p0Secret,
 }
 
 @MainActor
-private func makeP0Store() -> (OTPStore, InMemorySecretStore, UserDefaults, String) {
-    let suite = "misckit-otp-p0-\(UUID().uuidString)"
-    let defaults = UserDefaults(suiteName: suite)!
+private func makeP0Store() -> (OTPStore, InMemorySecretStore, OTPTestEnv) {
+    let env = OTPTestEnv(prefix: "misckit-otp-p0")
     let secrets = InMemorySecretStore()
-    return (OTPStore(defaults: defaults, secrets: secrets), secrets, defaults, suite)
-}
-
-private func cleanupP0(_ defaults: UserDefaults, _ suite: String) {
-    defaults.removePersistentDomain(forName: suite)
+    return (env.makeStore(secrets: secrets), secrets, env)
 }
 
 @Suite("OTP：Steam Guard 与 Battle.net")
@@ -66,8 +61,8 @@ struct OTPExtraKindsTests {
         #expect(entry.account.effectiveAlgorithm == .sha1)
         #expect(entry.account.effectivePeriod == 30)
 
-        let (store, _, defaults, suite) = makeP0Store()
-        defer { cleanupP0(defaults, suite) }
+        let (store, _, env) = makeP0Store()
+        defer { env.cleanup() }
         #expect(store.add(OTPEntry(account: entry.account, secret: p0Secret)))
         let date = Date(timeIntervalSince1970: 59)
         let expected = TOTP.code(secret: p0Secret, date: date, digits: 8, algorithm: .sha1)
@@ -81,8 +76,8 @@ struct OTPExtraKindsTests {
 struct OTPDedupTests {
     @Test("同一条账户第二次添加只报重复，不再写第二条密钥")
     func duplicateSkipsKeychain() {
-        let (store, secrets, defaults, suite) = makeP0Store()
-        defer { cleanupP0(defaults, suite) }
+        let (store, secrets, env) = makeP0Store()
+        defer { env.cleanup() }
 
         #expect(store.add(p0Entry(issuer: "GitHub", account: "octocat")))
         let again = p0Entry(issuer: " github ", account: "OCTOCAT",
@@ -98,8 +93,8 @@ struct OTPDedupTests {
 
     @Test("同 issuer/account 但密钥不同是换钥，不是重复")
     func rotatedSecretIsNotDuplicate() {
-        let (store, secrets, defaults, suite) = makeP0Store()
-        defer { cleanupP0(defaults, suite) }
+        let (store, secrets, env) = makeP0Store()
+        defer { env.cleanup() }
 
         #expect(store.add(p0Entry(issuer: "GitHub", account: "octocat")))
         #expect(store.add(p0Entry(issuer: "GitHub", account: "octocat",
@@ -110,8 +105,8 @@ struct OTPDedupTests {
 
     @Test("批量导入把重复数单独报出来")
     func importReportsDuplicates() {
-        let (store, _, defaults, suite) = makeP0Store()
-        defer { cleanupP0(defaults, suite) }
+        let (store, _, env) = makeP0Store()
+        defer { env.cleanup() }
 
         let entry = p0Entry(issuer: "A", account: "me")
         let result = store.importEntries([entry, entry])
@@ -146,8 +141,8 @@ struct OTPDedupTests {
 struct OTPTrashTests {
     @Test("删除只打标记，密钥还在；恢复后回到列表")
     func trashKeepsSecretAndRestores() {
-        let (store, secrets, defaults, suite) = makeP0Store()
-        defer { cleanupP0(defaults, suite) }
+        let (store, secrets, env) = makeP0Store()
+        defer { env.cleanup() }
 
         #expect(store.add(p0Entry(issuer: "A", account: "me")))
         let account = store.accounts[0]
@@ -164,8 +159,8 @@ struct OTPTrashTests {
 
     @Test("到期清理：30 天前删除的条目连密钥一起移除")
     func purgeExpiredRemovesSecret() {
-        let (store, secrets, defaults, suite) = makeP0Store()
-        defer { cleanupP0(defaults, suite) }
+        let (store, secrets, env) = makeP0Store()
+        defer { env.cleanup() }
 
         #expect(store.add(p0Entry(issuer: "A", account: "me")))
         let account = store.accounts[0]
@@ -178,8 +173,8 @@ struct OTPTrashTests {
 
     @Test("清空回收站失败时保留元数据，下次还能重试")
     func emptyTrashFailureKeepsMetadata() {
-        let (store, secrets, defaults, suite) = makeP0Store()
-        defer { cleanupP0(defaults, suite) }
+        let (store, secrets, env) = makeP0Store()
+        defer { env.cleanup() }
 
         #expect(store.add(p0Entry(issuer: "A", account: "me")))
         let account = store.accounts[0]

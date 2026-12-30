@@ -40,11 +40,11 @@ public final class FileIndex {
 
     @ObservationIgnored private let database: FileIndexDatabase
     /// 查询专用连接：与写连接分离，增量更新/子树重扫再忙也不会把按键的查询堵在后面。
-    @ObservationIgnored private let reader: FileIndexDatabase
+    @ObservationIgnored let reader: FileIndexDatabase
     /// 补全段与计数段各自一条只读连接：包含段（最长 45ms）和计数（最长 189ms）
     /// 都不能排在快段后面，否则“先出结果”只是把等待挪了个位置。
-    @ObservationIgnored private let bodyReader: FileIndexDatabase
-    @ObservationIgnored private let countReader: FileIndexDatabase
+    @ObservationIgnored let bodyReader: FileIndexDatabase
+    @ObservationIgnored let countReader: FileIndexDatabase
     @ObservationIgnored private let databaseURL: URL
     @ObservationIgnored private let overrideRoots: [URL]
     @ObservationIgnored private let isDisabled: Bool
@@ -72,7 +72,45 @@ public final class FileIndex {
     @ObservationIgnored private var countReaderFailed = false
     @ObservationIgnored private var ftsTask: Task<Void, Never>?
     @ObservationIgnored private var maintenanceTask: Task<Void, Never>?
+    @ObservationIgnored private var idleCloseTask: Task<Void, Never>?
     @ObservationIgnored private var lastQueryAt: ContinuousClock.Instant?
+    /// 只读连接闲置多久后关闭（页缓存与 mmap 挂在连接上，关掉才真正还给进程）。
+    /// 测试可注入短超时；生产 5 分钟。
+    @ObservationIgnored private let readConnectionIdleTimeout: Duration
+    @ObservationIgnored private let idleSweepInterval: Duration
+
+    /// 文件搜索自己的索引库：随 Files 功能目录走 `Features/files/index.sqlite3`。
+    static var defaultDatabaseURL: URL {
+        FeatureStorage.standard(for: .files).file("index.sqlite3")
+    }
+
+    /// 旧版放在支持目录根部的索引库：只读来源，迁移成功后保留一个版本做回退。
+    static var legacyDatabaseURL: URL {
+        AppStoragePaths.file("index.sqlite3")
+    }
+
+    /// 旧根目录索引库一次性复制到功能目录（主文件 + WAL 原样复制，旧文件保留）。
+    /// 目标已存在时什么都不做；复制失败时回退到旧路径，不阻塞文件搜索。
+    static func resolveDatabaseURL(legacy: URL = FileIndex.legacyDatabaseURL,
+                                  destination: URL = FileIndex.defaultDatabaseURL) -> URL {
+        let fm = FileManager.default
+        guard !fm.fileExists(atPath: destination.path),
+              fm.fileExists(atPath: legacy.path) else { return destination }
+        let destinationWAL = URL(fileURLWithPath: destination.path + "-wal")
+        do {
+            try fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try fm.copyItem(at: legacy, to: destination)
+            let legacyWAL = URL(fileURLWithPath: legacy.path + "-wal")
+            if fm.fileExists(atPath: legacyWAL.path) {
+                try fm.copyItem(at: legacyWAL, to: destinationWAL)
+            }
+            return destination
+        } catch {
+            try? fm.removeItem(at: destination)
+            try? fm.removeItem(at: destinationWAL)
+            return legacy
+        }
+    }
 
     private convenience init() {
         #if DEBUG
@@ -80,22 +118,28 @@ public final class FileIndex {
         let disabled = env["MISCKIT_DEBUG_NO_FILE_INDEX"] == "1"
         let roots = Self.parseRoots(env["MISCKIT_FILE_INDEX_ROOTS"])
         let url = env["MISCKIT_FILE_INDEX_DB"].flatMap { $0.isEmpty ? nil : $0 }
-            .map { URL(fileURLWithPath: $0) } ?? AppStoragePaths.file("index.sqlite3")
+            .map { URL(fileURLWithPath: $0) } ?? Self.resolveDatabaseURL()
         self.init(databaseURL: url, overrideRoots: roots, isDisabled: disabled)
         #else
-        self.init(databaseURL: AppStoragePaths.file("index.sqlite3"), overrideRoots: [], isDisabled: false)
+        self.init(databaseURL: Self.resolveDatabaseURL(), overrideRoots: [], isDisabled: false)
         #endif
     }
 
-    /// 测试可注入独立目录；生产仍统一走上面的 shared 实例。
-    init(databaseURL: URL, overrideRoots: [URL], isDisabled: Bool = false) {
+    /// 测试可注入独立目录与短超时；生产仍统一走上面的 shared 实例。
+    init(databaseURL: URL, overrideRoots: [URL], isDisabled: Bool = false,
+         readConnectionIdleTimeout: Duration = .seconds(300),
+         idleSweepInterval: Duration = .seconds(30)) {
         self.databaseURL = databaseURL
         self.overrideRoots = overrideRoots
         self.isDisabled = isDisabled
+        self.readConnectionIdleTimeout = readConnectionIdleTimeout
+        self.idleSweepInterval = idleSweepInterval
         database = FileIndexDatabase(url: databaseURL)
-        reader = FileIndexDatabase(url: databaseURL, readOnly: true)
-        bodyReader = FileIndexDatabase(url: databaseURL, readOnly: true, cacheSizeKB: 16 * 1024)
-        countReader = FileIndexDatabase(url: databaseURL, readOnly: true, cacheSizeKB: 8 * 1024)
+        // 三条只读连接各自的页缓存上限：原来 32/16/8MB 合计上限 56MB，且一开就一直挂着；
+        // 降到 16/8/4MB，再配合闲置关闭（见 scheduleReadConnectionIdleSweep）。
+        reader = FileIndexDatabase(url: databaseURL, readOnly: true, cacheSizeKB: 16 * 1024)
+        bodyReader = FileIndexDatabase(url: databaseURL, readOnly: true, cacheSizeKB: 8 * 1024)
+        countReader = FileIndexDatabase(url: databaseURL, readOnly: true, cacheSizeKB: 4 * 1024)
     }
 
     // MARK: 状态
@@ -159,6 +203,8 @@ public final class FileIndex {
         applyTask?.cancel()
         ftsTask?.cancel()
         maintenanceTask?.cancel()
+        idleCloseTask?.cancel()
+        idleCloseTask = nil
         stopEvents()
         pendingEvents.removeAll()
         pendingBuckets.removeAll()
@@ -171,7 +217,7 @@ public final class FileIndex {
 
     private func resumeAfterSuspension() {
         guard resumeTask == nil else { return }
-        let oldTasks = [startTask, fullScanTask, rootWatchTask, applyTask, ftsTask, maintenanceTask]
+        let oldTasks = [startTask, fullScanTask, rootWatchTask, applyTask, ftsTask, maintenanceTask, idleCloseTask]
         resumeTask = Task { [weak self] in
             // 取消是协作式的：旧扫描真正收尾前不恢复，避免两代任务同时写同一个库。
             for task in oldTasks { await task?.value }
@@ -182,6 +228,7 @@ public final class FileIndex {
             self.applyTask = nil
             self.ftsTask = nil
             self.maintenanceTask = nil
+            self.idleCloseTask = nil
             self.isApplying = false
             self.isRebuilding = false
             self.lastError = nil
@@ -266,6 +313,7 @@ public final class FileIndex {
                 }
                 if !isFTSReady { scheduleFTSRebuild() }
                 scheduleMaintenance()
+                scheduleReadConnectionIdleSweep()
                 let saved = try await database.meta(FileIndexMetaKey.lastEventID).flatMap(UInt64.init)
                 startEvents(since: saved ?? FSEventsGetCurrentEventId())
                 debugLog("index ready entries=\(entries) roots=\(roots.count)")
@@ -376,6 +424,7 @@ public final class FileIndex {
             if !keepServing { phase = .ready }
             scheduleFTSRebuild()
             scheduleMaintenance()
+            scheduleReadConnectionIdleSweep()
             debugLog("full scan done entries=\(indexedCount) inserted=\(result.inserted) "
                      + "unreadable=\(result.unreadable) serving=\(keepServing)")
 
@@ -807,6 +856,36 @@ public final class FileIndex {
                     self.log.error("reclaim failed: \(error.localizedDescription, privacy: .public)")
                 }
                 return
+            }
+        }
+    }
+
+    /// 只读连接闲置回收：SQLite 的页缓存与 256MB mmap 都挂在连接上，闲置时关掉才真正还给进程。
+    /// 下次搜索会按需重开（`readConnection` 每次都先 `open()`），代价只是重开连接后的冷页。
+    /// 只关三条只读连接；写连接不归这里管。
+    private func scheduleReadConnectionIdleSweep() {
+        guard featureEnabled else { return }
+        idleCloseTask?.cancel()
+        // 只在每轮循环里短暂持有 self：无限循环 + 常持有会变成 self → task → self 的循环引用。
+        idleCloseTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let interval = self?.idleSweepInterval else { return }
+                try? await Task.sleep(for: interval)
+                if Task.isCancelled { return }
+                guard let self else { return }
+                guard self.featureEnabled, self.phase == .ready else { continue }
+                if let last = self.lastQueryAt,
+                   ContinuousClock.now - last < self.readConnectionIdleTimeout {
+                    continue
+                }
+                // 正在执行的查询会先把该 actor 的队列走完；本次 close 排在它后面，
+                // 下一次搜索的 open 又排在 close 后面，不会出现「刚打开就被关」。
+                let reader = self.reader
+                let bodyReader = self.bodyReader
+                let countReader = self.countReader
+                await reader.close()
+                await bodyReader.close()
+                await countReader.close()
             }
         }
     }

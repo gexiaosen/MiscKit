@@ -170,12 +170,20 @@ struct HotkeyDispatcherTests {
         return dispatcher
     }
 
-    private func makeOTPStore() -> (store: OTPStore, secrets: InMemorySecretStore,
-                                    defaults: UserDefaults, suite: String) {
-        let suite = "misckit-hotkey-otp-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
+    @MainActor
+    private struct OTPHotkeyFixture {
+        let store: OTPStore
+        let secrets: InMemorySecretStore
+        let env: OTPTestEnv
+        var defaults: UserDefaults { env.defaults }
+        var suite: String { env.suite }
+        func cleanup() { env.cleanup() }
+    }
+
+    private func makeOTPStore() -> OTPHotkeyFixture {
+        let env = OTPTestEnv(prefix: "misckit-hotkey-otp")
         let secrets = InMemorySecretStore()
-        return (OTPStore(defaults: defaults, secrets: secrets), secrets, defaults, suite)
+        return OTPHotkeyFixture(store: env.makeStore(secrets: secrets), secrets: secrets, env: env)
     }
 
     private func makeAccount(kind: OTPKind = .totp, issuer: String, account: String,
@@ -283,7 +291,7 @@ struct HotkeyDispatcherTests {
     @Test("OTP issuer 键复制当前码，提示里不含码本身")
     func otpCopiesCode() throws {
         let fixture = makeOTPStore()
-        defer { cleanup(fixture.defaults, fixture.suite) }
+        defer { fixture.cleanup() }
         #expect(fixture.store.add(makeAccount(issuer: "GitHub", account: "octocat")))
         let recorder = Recorder()
         let dispatcher = makeDispatcher(otp: fixture.store, recorder: recorder)
@@ -301,7 +309,7 @@ struct HotkeyDispatcherTests {
     @Test("同 issuer 多个账户时复制排在最前的那个")
     func otpCopiesFirstAccountOfIssuer() {
         let fixture = makeOTPStore()
-        defer { cleanup(fixture.defaults, fixture.suite) }
+        defer { fixture.cleanup() }
         #expect(fixture.store.add(makeAccount(issuer: "GitHub", account: "octocat")))
         #expect(fixture.store.add(makeAccount(issuer: "GitHub", account: "another")))
         let recorder = Recorder()
@@ -316,7 +324,7 @@ struct HotkeyDispatcherTests {
     @Test("issuer 大小写不同也能命中")
     func otpIssuerIsCaseInsensitive() {
         let fixture = makeOTPStore()
-        defer { cleanup(fixture.defaults, fixture.suite) }
+        defer { fixture.cleanup() }
         #expect(fixture.store.add(makeAccount(issuer: "Acme", account: "a@b.test")))
         let recorder = Recorder()
         let dispatcher = makeDispatcher(otp: fixture.store, recorder: recorder)
@@ -328,7 +336,7 @@ struct HotkeyDispatcherTests {
     @Test("issuer 没了 / 密钥不在本机 / 剪贴板写不进，三种失败各有说法")
     func otpFailures() {
         let fixture = makeOTPStore()
-        defer { cleanup(fixture.defaults, fixture.suite) }
+        defer { fixture.cleanup() }
         #expect(fixture.store.add(makeAccount(issuer: "GitHub", account: "octocat")))
 
         let missingIssuer = Recorder()
@@ -339,7 +347,7 @@ struct HotkeyDispatcherTests {
 
         // 元数据还在、密钥不在本机（iCloud 钥匙串还没同步过来）：出不了码也要说得清
         let noSecret = Recorder()
-        let downgraded = OTPStore(defaults: fixture.defaults, secrets: InMemorySecretStore())
+        let downgraded = fixture.env.makeStore(secrets: InMemorySecretStore())
         L10n.withLanguage(.zhHans) {
             let noCode = makeDispatcher(otp: downgraded, recorder: noSecret)
                 .dispatch(key: HotkeyKeys.otpIssuer("GitHub"))
@@ -373,7 +381,7 @@ struct HotkeyDispatcherTests {
     @Test("HOTP 键每按一次推进一次计数器")
     func otpAdvancesHotpCounter() {
         let fixture = makeOTPStore()
-        defer { cleanup(fixture.defaults, fixture.suite) }
+        defer { fixture.cleanup() }
         #expect(fixture.store.add(makeAccount(kind: .hotp, issuer: "Old", account: "user", counter: 5)))
         let recorder = Recorder()
         let dispatcher = makeDispatcher(otp: fixture.store, recorder: recorder)
@@ -403,7 +411,7 @@ struct HotkeyDispatcherTests {
         #expect(dispatcher.dispatch(key: HotkeyKeys.summon).status == .done)
         // 剪贴板出口没接上 → 必须报失败，不能说"已复制"
         let fixture = makeOTPStore()
-        defer { cleanup(fixture.defaults, fixture.suite) }
+        defer { fixture.cleanup() }
         #expect(fixture.store.add(makeAccount(issuer: "GitHub", account: "octocat")))
         dispatcher.otp = fixture.store
         #expect(dispatcher.dispatch(key: HotkeyKeys.otpIssuer("GitHub")).isFailure)

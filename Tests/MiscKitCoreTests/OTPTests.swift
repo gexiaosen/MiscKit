@@ -332,17 +332,12 @@ struct OtpAuthURITests {
     }
 }
 
-/// 每个用例一套独立 UserDefaults + 内存密钥仓，不碰真钥匙串。
+/// 每个用例一套临时功能目录（含旧版 UserDefaults 域）+ 内存密钥仓，不碰真钥匙串。
 @MainActor
-private func makeOTPStore() -> (OTPStore, InMemorySecretStore, UserDefaults, String) {
-    let suite = "misckit-otp-tests-\(UUID().uuidString)"
-    let defaults = UserDefaults(suiteName: suite)!
+private func makeOTPStore() -> (OTPStore, InMemorySecretStore, OTPTestEnv) {
+    let env = OTPTestEnv(prefix: "misckit-otp-tests")
     let secrets = InMemorySecretStore()
-    return (OTPStore(defaults: defaults, secrets: secrets), secrets, defaults, suite)
-}
-
-private func cleanupOTP(_ defaults: UserDefaults, _ suite: String) {
-    defaults.removePersistentDomain(forName: suite)
+    return (env.makeStore(secrets: secrets), secrets, env)
 }
 
 private func otpEntry(issuer: String, account: String, secret: Data = sha1Secret,
@@ -359,13 +354,13 @@ private func otpEntry(issuer: String, account: String, secret: Data = sha1Secret
 struct OTPStoreTests {
     @Test("导入后元数据与密钥都在，重开还能读回来")
     func persistsAcrossReload() {
-        let (store, secrets, defaults, suite) = makeOTPStore()
-        defer { cleanupOTP(defaults, suite) }
+        let (store, secrets, env) = makeOTPStore()
+        defer { env.cleanup() }
         #expect(store.add(otpEntry(issuer: "GitHub", account: "octocat")))
         #expect(secrets.items["GitHub/octocat"] == sha1Secret)
         #expect(store.accounts.count == 1)
 
-        let reopened = OTPStore(defaults: defaults, secrets: secrets)
+        let reopened = env.makeStore(secrets: secrets)
         #expect(reopened.accounts.first?.displayName == "GitHub (octocat)")
         #expect(reopened.code(for: reopened.accounts[0],
                              date: Date(timeIntervalSince1970: 59)) != nil)
@@ -373,8 +368,8 @@ struct OTPStoreTests {
 
     @Test("密钥写不进去时不留幽灵条目")
     func writeFailureLeavesNoMetadata() {
-        let (store, secrets, defaults, suite) = makeOTPStore()
-        defer { cleanupOTP(defaults, suite) }
+        let (store, secrets, env) = makeOTPStore()
+        defer { env.cleanup() }
         L10n.withLanguage(.zhHans) {
             secrets.failNextWrite = true
             #expect(!store.add(otpEntry(issuer: "A", account: "me")))
@@ -391,8 +386,8 @@ struct OTPStoreTests {
 
     @Test("删除同时清掉密钥；密钥删不掉就不动列表")
     func deleteRemovesBothOrNeither() {
-        let (store, secrets, defaults, suite) = makeOTPStore()
-        defer { cleanupOTP(defaults, suite) }
+        let (store, secrets, env) = makeOTPStore()
+        defer { env.cleanup() }
         store.add(otpEntry(issuer: "A", account: "me"))
         store.add(otpEntry(issuer: "B", account: "me"))
         #expect(store.delete(store.accounts[0]))
@@ -414,8 +409,8 @@ struct OTPStoreTests {
 
     @Test("deleteWithStatus 区分已删 / 密钥不存在 / 失败，仅在明确确认后清理缺失密钥的元数据")
     func deleteWithStatusHandlesMissingSecretSafely() {
-        let (store, secrets, defaults, suite) = makeOTPStore()
-        defer { cleanupOTP(defaults, suite) }
+        let (store, secrets, env) = makeOTPStore()
+        defer { env.cleanup() }
         #expect(store.add(otpEntry(issuer: "Keep", account: "me")))
         #expect(store.add(otpEntry(issuer: "Gone", account: "me")))
 
@@ -445,8 +440,8 @@ struct OTPStoreTests {
 
     @Test("清空所有账户后不留孤儿密钥")
     func noOrphansAfterClearAll() {
-        let (store, secrets, defaults, suite) = makeOTPStore()
-        defer { cleanupOTP(defaults, suite) }
+        let (store, secrets, env) = makeOTPStore()
+        defer { env.cleanup() }
         for index in 0..<5 { store.add(otpEntry(issuer: "S\(index)", account: "me")) }
         #expect(secrets.items.count == 5)
         for account in store.accounts { #expect(store.delete(account)) }
@@ -456,8 +451,8 @@ struct OTPStoreTests {
 
     @Test("TOTP 出码与 RFC 向量一致，偏移等于平移时间")
     func totpCodesAndDrift() {
-        let (store, _, defaults, suite) = makeOTPStore()
-        defer { cleanupOTP(defaults, suite) }
+        let (store, _, env) = makeOTPStore()
+        defer { env.cleanup() }
         store.add(otpEntry(issuer: "RFC", account: "me", secret: sha1Secret, digits: 8))
         let account = store.accounts[0]
         #expect(store.code(for: account, date: Date(timeIntervalSince1970: 59)) == "94287082")
@@ -471,17 +466,17 @@ struct OTPStoreTests {
 
     @Test("偏移落盘，重开还在")
     func driftPersists() {
-        let (store, secrets, defaults, suite) = makeOTPStore()
-        defer { cleanupOTP(defaults, suite) }
+        let (store, secrets, env) = makeOTPStore()
+        defer { env.cleanup() }
         store.driftOffset = -12
-        let reopened = OTPStore(defaults: defaults, secrets: secrets)
+        let reopened = env.makeStore(secrets: secrets)
         #expect(reopened.driftOffset == -12)
     }
 
     @Test("周期剩余秒数按账户自己的 period 算")
     func remainingUsesAccountPeriod() {
-        let (store, _, defaults, suite) = makeOTPStore()
-        defer { cleanupOTP(defaults, suite) }
+        let (store, _, env) = makeOTPStore()
+        defer { env.cleanup() }
         store.add(otpEntry(issuer: "P30", account: "me", period: 30))
         store.add(otpEntry(issuer: "P60", account: "me", period: 60))
         let date = Date(timeIntervalSince1970: 61)
@@ -491,21 +486,21 @@ struct OTPStoreTests {
 
     @Test("HOTP 出码后计数器推进并落盘")
     func hotpCounterAdvances() {
-        let (store, secrets, defaults, suite) = makeOTPStore()
-        defer { cleanupOTP(defaults, suite) }
+        let (store, secrets, env) = makeOTPStore()
+        defer { env.cleanup() }
         store.add(otpEntry(issuer: "H", account: "me", kind: .hotp))
         let account = store.accounts[0]
         #expect(store.code(for: account) == "755224")
         store.advanceCounter(account)
-        let reopened = OTPStore(defaults: defaults, secrets: secrets)
+        let reopened = env.makeStore(secrets: secrets)
         #expect(reopened.accounts[0].counter == 1)
         #expect(reopened.code(for: reopened.accounts[0]) == "287082")
     }
 
     @Test("分组按首次出现排序，组内保持手动顺序")
     func grouping() {
-        let (store, _, defaults, suite) = makeOTPStore()
-        defer { cleanupOTP(defaults, suite) }
+        let (store, _, env) = makeOTPStore()
+        defer { env.cleanup() }
         store.add(otpEntry(issuer: "B", account: "1"))
         store.add(otpEntry(issuer: "A", account: "1"))
         store.add(otpEntry(issuer: "B", account: "2"))
@@ -517,8 +512,8 @@ struct OTPStoreTests {
 
     @Test("搜索跨组命中 issuer 与 account，⌘ 序号按扁平顺序")
     func searchFlattens() {
-        let (store, _, defaults, suite) = makeOTPStore()
-        defer { cleanupOTP(defaults, suite) }
+        let (store, _, env) = makeOTPStore()
+        defer { env.cleanup() }
         store.add(otpEntry(issuer: "GitHub", account: "octocat"))
         store.add(otpEntry(issuer: "GitLab", account: "eason"))
         store.add(otpEntry(issuer: "AWS", account: "root"))
@@ -529,8 +524,8 @@ struct OTPStoreTests {
 
     @Test("密钥缺失给出提示，同步降级不再占横幅")
     func healthNotices() {
-        let (store, secrets, defaults, suite) = makeOTPStore()
-        defer { cleanupOTP(defaults, suite) }
+        let (store, secrets, env) = makeOTPStore()
+        defer { env.cleanup() }
         store.add(otpEntry(issuer: "A", account: "me"))
         #expect(store.healthNotice == nil)
 
@@ -545,14 +540,14 @@ struct OTPStoreTests {
         // 降级只影响同步能力，不应再变成常驻警告；账户密钥齐时没有任何 healthNotice。
         let local = InMemorySecretStore(synchronizesToCloud: false)
         local.items = ["A/me": Data("test".utf8)]
-        let downgraded = OTPStore(defaults: defaults, secrets: local)
+        let downgraded = env.makeStore(secrets: local)
         #expect(downgraded.healthNotice == nil)
     }
 
     @Test("批量导入文本一次报清成功与失败")
     func batchImportReportsBoth() {
-        let (store, _, defaults, suite) = makeOTPStore()
-        defer { cleanupOTP(defaults, suite) }
+        let (store, _, env) = makeOTPStore()
+        defer { env.cleanup() }
         let text = """
         otpauth://totp/One:me?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ
         otpauth://totp/Two:me?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ
@@ -567,8 +562,8 @@ struct OTPStoreTests {
 
     @Test("密钥写不进去时，失败条目带账户名和真正的失败原因")
     func keychainFailureReportsReason() {
-        let (store, secrets, defaults, suite) = makeOTPStore()
-        defer { cleanupOTP(defaults, suite) }
+        let (store, secrets, env) = makeOTPStore()
+        defer { env.cleanup() }
         secrets.failNextWrite = true
         let text = "otpauth://totp/Three:me?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
         let result = store.importText(text)
@@ -638,8 +633,8 @@ struct OTPManualEntryTests {
 
     @Test("两条同名账户不互相覆盖 —— 密钥条目名各走各的 UUID")
     func sameLabelDifferentSlots() {
-        let (store, secrets, defaults, suite) = makeOTPStore()
-        defer { cleanupOTP(defaults, suite) }
+        let (store, secrets, env) = makeOTPStore()
+        defer { env.cleanup() }
         guard case .success(let first) = OTPManualEntry.entry(issuer: "GitHub", account: "octocat",
                                                               secret: "GEZDGNBVGY3TQOJQ"),
                 case .success(let second) = OTPManualEntry.entry(issuer: "GitHub", account: "octocat",
@@ -675,8 +670,8 @@ struct OTPNoteAndReorderTests {
 
     @Test("备注可搜索、空白归一成 nil、重开还在")
     func noteRoundTrips() {
-        let (store, _, defaults, suite) = makeOTPStore()
-        defer { cleanupOTP(defaults, suite) }
+        let (store, _, env) = makeOTPStore()
+        defer { env.cleanup() }
         store.add(otpEntry(issuer: "GitHub", account: "octocat"))
         let id = store.accounts[0].id
         #expect(store.visibleAccounts(matching: "公司那个").isEmpty)
@@ -690,14 +685,14 @@ struct OTPNoteAndReorderTests {
         #expect(store.accounts[0].note == nil, "全空白等于没备注，不留 \"\" 这种第二状态")
 
         store.updateNote("备用", for: id)
-        let reopened = OTPStore(defaults: defaults, secrets: InMemorySecretStore())
+        let reopened = env.makeStore(secrets: InMemorySecretStore())
         #expect(reopened.accounts[0].note == "备用")
     }
 
     @Test("move(before:) 按目标落位，sortIndex 始终连续")
     func moveBeforeKeepsOrderDense() {
-        let (store, _, defaults, suite) = makeOTPStore()
-        defer { cleanupOTP(defaults, suite) }
+        let (store, _, env) = makeOTPStore()
+        defer { env.cleanup() }
         for name in ["A", "B", "C", "D"] { store.add(otpEntry(issuer: name, account: "me")) }
         let ids = store.accounts.map(\.id)  // [A, B, C, D]
 
@@ -818,5 +813,48 @@ struct OTPMatchScoreTests {
     @Test("空白不命中，避免空查询把所有账户捞出来")
     func emptyDoesNotMatch() {
         #expect(account.matchScore("   ") == 0)
+    }
+}
+
+@MainActor
+@Suite("OTP：旧 UserDefaults 键一次性迁移")
+struct OTPLegacyDefaultsMigrationTests {
+    @Test("旧元数据与漂移偏移迁入 OTP/ 目录并删旧键，密钥仍在原 SecretStoring")
+    func migratesLegacyMetadataAndOffset() throws {
+        let env = OTPTestEnv(prefix: "misckit-otp-migrate")
+        defer { env.cleanup() }
+        let account = OTPAccount(issuer: "GitHub", account: "octocat",
+                                 keychainAccount: "GitHub/octocat")
+        env.defaults.set(try JSONEncoder().encode([account]), forKey: "otp.accounts.v1")
+        env.defaults.set(90.0, forKey: "otp.driftOffset.v1")
+
+        let secrets = InMemorySecretStore()
+        secrets.items["GitHub/octocat"] = sha1Secret
+        let store = env.makeStore(secrets: secrets)
+
+        #expect(store.accounts.map(\.displayName) == ["GitHub (octocat)"])
+        #expect(store.driftOffset == 90)
+        #expect(env.defaults.object(forKey: "otp.accounts.v1") == nil)
+        #expect(env.defaults.object(forKey: "otp.driftOffset.v1") == nil)
+        #expect(FileManager.default.fileExists(atPath: env.directory.appendingPathComponent("accounts.json").path))
+        #expect(FileManager.default.fileExists(atPath: env.directory.appendingPathComponent("settings.json").path))
+
+        // 文件已存在后再来旧键：不覆盖新数据，也不删旧键。
+        let other = OTPAccount(issuer: "Notion", account: "x", keychainAccount: "Notion/x")
+        env.defaults.set(try JSONEncoder().encode([other]), forKey: "otp.accounts.v1")
+        env.defaults.set(-30.0, forKey: "otp.driftOffset.v1")
+        let reopened = env.makeStore(secrets: secrets)
+        #expect(reopened.accounts.map(\.displayName) == ["GitHub (octocat)"])
+        #expect(reopened.driftOffset == 90)
+        #expect(env.defaults.object(forKey: "otp.accounts.v1") != nil)
+
+        // 新写入落到文件：改偏移、加一条账户后重开都能读回。
+        reopened.driftOffset = 12
+        _ = reopened.add(OTPEntry(account: OTPAccount(issuer: "Acme", account: "me",
+                                                      keychainAccount: "Acme/me"),
+                                  secret: sha1Secret))
+        let third = env.makeStore(secrets: secrets)
+        #expect(third.driftOffset == 12)
+        #expect(third.accounts.count == 2)
     }
 }

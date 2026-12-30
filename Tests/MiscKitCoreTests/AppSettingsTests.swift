@@ -30,10 +30,6 @@ struct AppSettingsTests {
             #expect(settings.hideOnBlur)
             #expect(settings.prefillFromClipboard)
             #expect(settings.motionScale == 1.0)
-            #expect(settings.reminderCountdownInMenuBar)
-            #expect(settings.reminderSuppressionBlacklist == ["com.tencent.meeting"])
-            #expect(settings.reminderPlans.isEmpty)
-            #expect(settings.reminderFocusWindows.isEmpty)
         }
 
         L10n.withLanguage(.en) {

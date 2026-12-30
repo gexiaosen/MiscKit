@@ -12,12 +12,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var controller: PanelController<LauncherView>!
     private var statusItem: NSStatusItem?
     private var statusButton: NSStatusBarButton?
+    private var featureHosts: FeatureHosts?
     private var switchRows: [MenuSwitchRow] = []
     private var settingsWindow: NSWindow?
+    /// 设置窗上一次关闭时的位置：重建窗口时沿用，体验上跟「同一个窗口」一致。
+    private var lastSettingsFrame: NSRect?
     private var permissionTimer: Timer?
     private var wakePermissionObserver: NSObjectProtocol?
     private let reminders = ReminderCenter.shared
-    private let backup = OTPBackupManager.shared
+    private let reminderPreferences = ReminderPreferences.shared
     private let log = Logger(subsystem: "app.misckit.launcher", category: "app")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -47,10 +50,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             Task { @MainActor in Breadcrumbs.event("app.sleep") }
         }
         NSApp.setActivationPolicy(.accessory)
+        let hosts = FeatureHosts(
+            openWorkspace: { [weak self] route in self?.openWorkspace(route) },
+            isFeatureEnabled: { [weak self] id in self?.settings.isEnabled(id) ?? false })
+        hosts.install()
+        featureHosts = hosts
         prewarmMainExecutor()
-        applyFeatureLifecycle()
         FileSearchService.shared.prewarmSpotlightAvailability()
+        // 先注册功能，再按开关起生命周期：FeatureRegistry 里没有注册项时 applyLifecycle 不会做任何事。
         BuiltinTools.registerAll()
+        // 提醒中枢在 App 侧，生命周期挂到注册表后与其它功能同一条起停路径。
+        hosts.attachLifecycles(reminders: reminders)
+        applyFeatureLifecycle()
         PermissionCenter.shared.refresh()
         // 剪贴板"几秒前复制的"只能靠盯 changeCount 得知（见 ClipboardWatch 的查证注释）
         if settings.prefillFromClipboard { ClipboardWatch.shared.start() }
@@ -96,18 +107,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         #if DEBUG
         installDebugTrigger()
         #endif
-        startReminders()
-        // 备份调度挂在 OTPStore 的变更回调上；启动时补一份，覆盖上次异常退出留下的空窗。
-        OTPStore.shared.onBackupNeeded = { [weak self] in self?.backup.scheduleSnapshot() }
-        backup.start()
+        observeOpenSettings()
         // Sparkle 要求启动完成后再起 updater：菜单/绑定就绪，首次调度也才安全。
         // 静默策略（每日一查、发现新版只标红点）见 UpdateCenter。
         UpdateCenter.shared.start()
     }
 
-    /// 提醒中枢要在状态项装好之后启动：倒计时标题是挂在状态项按钮上的。
-    private func startReminders() {
-        reminders.start()
+    /// 设置页里其它入口（如快捷指令）发来的「打开设置」通知。
+    /// 提醒中枢的启动/停止已归 `ReminderFeature` 生命周期，不再在这里手动 start。
+    private func observeOpenSettings() {
         NotificationCenter.default.addObserver(
             forName: .misckitOpenSettings, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.openSettings() }
@@ -379,6 +387,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        FeatureRegistry.shared.stopAll()
+        featureHosts?.stop()
         Breadcrumbs.event("app.terminate")
     }
 
@@ -468,7 +478,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     /// 「菜单栏显示倒计时」改了要当场生效；分钟级标题不会每秒刷新，不能靠下一次 tick 兜底。
     private func observeCountdownSettingChange() {
         withObservationTracking {
-            _ = settings.reminderCountdownInMenuBar
+            _ = reminderPreferences.reminderCountdownInMenuBar
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
@@ -497,7 +507,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let debugAllowsApps = true
         #endif
         AppIndex.shared.setEnabled(settings.isEnabled(.apps) && debugAllowsApps)
-        FileIndex.shared.setEnabled(settings.isEnabled(.files))
+        // 已接入内核契约的功能（流量监控 / 文件搜索 / 翻译 / Hosts）在这里按开关统一起停。
+        FeatureRegistry.shared.applyLifecycle()
+        // App 侧外部入口（菜单栏速率状态项等）跟着开关与偏好重算。
+        featureHosts?.applyLifecycle()
+    }
+
+    /// 外部入口（菜单栏状态项等）唤起启动器并落到指定工作区。
+    private func openWorkspace(_ route: WorkspaceRoute) {
+        guard settings.isEnabled(route.toolID) else { return }
+        guard FeatureRegistry.shared.workspace(for: route) != nil else { return }
+        controller?.show()
+        NotificationCenter.default.post(name: .misckitOpenWorkspace, object: route.rawValue)
     }
 
     /// 「功能」页的开关改动不落任何现有键的观察路径，所以这里自己盯：
@@ -557,7 +578,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
                 let row = MenuSwitchRow(kind: kind,
                                         title: title,
-                                        isOn: settings.plan(for: kind).enabled,
+                                        isOn: reminderPreferences.plan(for: kind).enabled,
                                         target: self,
                                         action: #selector(menuSwitchToggled(_:)))
                 row.menuItem = item
@@ -630,20 +651,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         guard let kind = switchRows.first(where: { $0.toggle === sender })?.kind else { return }
         toggleReminder(kind)
         // 点标题也能切（走的也是这条 action），所以状态以 plan 为准重新落一次
-        sender.isOn = settings.plan(for: kind).enabled
+        sender.isOn = reminderPreferences.plan(for: kind).enabled
     }
 
     private func toggleReminder(_ kind: ReminderKind) {
-        var plan = settings.plan(for: kind)
+        var plan = reminderPreferences.plan(for: kind)
         plan.enabled.toggle()
-        settings.setPlan(plan)
+        reminderPreferences.setPlan(plan)
         NotificationCenter.default.post(name: .misckitReminderSettingsChanged, object: nil)
     }
 
     // 开关状态每次展开菜单现读，别让它停留在打开菜单栏那一刻的值
     func menuNeedsUpdate(_ menu: NSMenu) {
         for row in switchRows {
-            row.toggle.isOn = settings.plan(for: row.kind).enabled
+            row.toggle.isOn = reminderPreferences.plan(for: row.kind).enabled
         }
     }
 
@@ -740,7 +761,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             window.contentView = hosting
             window.delegate = self
             window.contentMinSize = NSSize(width: SettingsChrome.minWidth, height: SettingsChrome.minHeight)
-            window.center()
+            if let lastSettingsFrame, NSScreen.screens.contains(where: { $0.visibleFrame.intersects(lastSettingsFrame) }) {
+                window.setFrame(lastSettingsFrame, display: false)
+            } else {
+                window.center()
+            }
             alignTrafficLights(in: window)
             #if DEBUG
             if ProcessInfo.processInfo.environment["MISCKIT_DEBUG"] != nil {
@@ -800,11 +825,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         alignTrafficLights(in: window)
     }
 
-    /// 设置窗关掉时预览的钉住必须一起退：否则面板从此不再响应失焦隐藏，
-    /// `stateIsStale` 也永远不算过期。（切页签那条路由由 GeneralPane.onDisappear 管）
+    /// 设置窗关掉时做两件事：
+    /// 1. 预览的钉住必须一起退：否则面板从此不再响应失焦隐藏，`stateIsStale` 也永远不算过期。
+    ///    （切页签那条路由由 GeneralPane.onDisappear 管）
+    /// 2. 放掉窗口本身：`isReleasedWhenClosed = false` 时我们持有它，不置 nil 的话整棵设置页
+    ///    SwiftUI 树会跟着进程常驻。下次打开按上次的窗口位置重建（屏幕已不在就回到居中）。
     func windowWillClose(_ notification: Notification) {
-        guard controller.model.previewPinned else { return }
-        controller.model.previewPinned = false
-        controller.hide()
+        if controller.model.previewPinned {
+            controller.model.previewPinned = false
+            controller.hide()
+        }
+        guard let window = notification.object as? NSWindow, window === settingsWindow else { return }
+        lastSettingsFrame = window.frame
+        settingsWindow = nil
     }
 }

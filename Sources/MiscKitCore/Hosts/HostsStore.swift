@@ -27,7 +27,7 @@ public struct HostsPaths: Sendable {
            !override.isEmpty {
             return URL(fileURLWithPath: override, isDirectory: true)
         }
-        return AppStoragePaths.subdirectory("Hosts")
+        return FeatureStorage.standard(for: .hosts, legacyDirectoryName: "Hosts").directory
     }
 
     public var stateFile: URL { supportDirectory.appendingPathComponent("state.json") }

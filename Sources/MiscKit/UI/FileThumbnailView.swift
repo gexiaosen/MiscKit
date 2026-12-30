@@ -10,6 +10,9 @@ private enum ThumbnailCache {
     private static let images: NSCache<NSString, NSImage> = {
         let cache = NSCache<NSString, NSImage>()
         cache.countLimit = 256
+        // Quick Look 缩略图比图标大得多，按像素成本封顶（32MB）比按张数靠谱。
+        cache.totalCostLimit = 32 * 1024 * 1024
+        CachePressureCenter.shared.register { cache.removeAllObjects() }
         return cache
     }()
 
@@ -36,7 +39,7 @@ private enum ThumbnailCache {
             }.value
             image = box.image
         }
-        if let image { images.setObject(image, forKey: cacheKey) }
+        if let image { images.setObject(image, forKey: cacheKey, cost: imagePixelCost(image)) }
         return image
     }
 

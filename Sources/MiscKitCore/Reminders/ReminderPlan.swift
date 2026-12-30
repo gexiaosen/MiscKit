@@ -212,26 +212,33 @@ public struct ReminderRecord: Codable, Equatable, Sendable {
     }
 }
 
-/// 完成/稍后的流水。存 UserDefaults 的 JSON，只保留最近 30 天，供设置页统计。
+/// 完成/稍后的流水，只保留最近 30 天，供设置页统计。
+/// 存储：功能自己的目录 `Features/reminder/reminder-log.json`（`FeatureBlob`）；
+/// 旧版存在标准 `UserDefaults` 的 `reminder.log.v1` 首次加载时一次性迁入并删除旧键。
 public final class ReminderLogStore: @unchecked Sendable {
-    public static let shared = ReminderLogStore()
+    public static let shared = ReminderLogStore(
+        blob: FeatureBlob(fileURL: FeatureStorage.standard(for: .reminder).file("reminder-log.json")),
+        legacyDefaults: .standard)
 
-    private let defaults: UserDefaults
-    private let key = "reminder.log.v1"
+    private static let legacyKey = "reminder.log.v1"
+    private let blob: FeatureBlob
     private let retentionDays = 30
     private let calendar: Calendar
     private let cache = OSAllocatedUnfairLock<[ReminderRecord]?>(initialState: nil)
 
-    public init(store: UserDefaults = .standard, calendar: Calendar = .current) {
-        self.defaults = store
+    public init(blob: FeatureBlob, legacyDefaults: UserDefaults? = nil, calendar: Calendar = .current) {
+        self.blob = blob
         self.calendar = calendar
+        if let legacyDefaults {
+            blob.migrateLegacyData(defaults: legacyDefaults, key: Self.legacyKey)
+        }
     }
 
     public var records: [ReminderRecord] { cachedRecords() }
 
     public func record(_ record: ReminderRecord) {
         cache.withLock { cached in
-            var all = cached ?? loadFromDefaults()
+            var all = cached ?? loadFromBlob()
             all.append(record)
             let kept = pruned(all, now: record.date)
             cached = kept
@@ -266,7 +273,7 @@ public final class ReminderLogStore: @unchecked Sendable {
 
     public func prune(now: Date) {
         cache.withLock { cached in
-            let current = cached ?? loadFromDefaults()
+            let current = cached ?? loadFromBlob()
             let kept = pruned(current, now: now)
             cached = kept
             persist(kept)
@@ -283,21 +290,21 @@ public final class ReminderLogStore: @unchecked Sendable {
     private func cachedRecords() -> [ReminderRecord] {
         cache.withLock { cached in
             if let cached { return cached }
-            let loaded = loadFromDefaults()
+            let loaded = loadFromBlob()
             cached = loaded
             return loaded
         }
     }
 
-    private func loadFromDefaults() -> [ReminderRecord] {
-        guard let data = defaults.data(forKey: key),
+    private func loadFromBlob() -> [ReminderRecord] {
+        guard let data = blob.load(),
               let decoded = try? JSONDecoder().decode([ReminderRecord].self, from: data) else { return [] }
         return decoded
     }
 
     private func persist(_ records: [ReminderRecord]) {
         guard let data = try? JSONEncoder().encode(records) else { return }
-        defaults.set(data, forKey: key)
+        blob.save(data)
     }
 }
 

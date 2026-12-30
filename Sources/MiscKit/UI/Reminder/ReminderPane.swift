@@ -6,7 +6,7 @@ struct ReminderPane: View {
     static let contentHeight: CGFloat = 262
 
     @State private var center = ReminderCenter.shared
-    @State private var settings = AppSettings.shared
+    @State private var settings = ReminderPreferences.shared
     @Environment(\.colorScheme) private var scheme
     @Environment(\.appLanguage) private var appLanguage
 

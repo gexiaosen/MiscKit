@@ -293,20 +293,44 @@ struct ReminderSuppressionTests {
 struct ReminderLogTests {
     private let calendar = fixedCalendar()
 
-    private func makeStore() -> (ReminderLogStore, UserDefaults, String) {
-        let suite = "misckit-reminder-tests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        return (ReminderLogStore(store: defaults, calendar: calendar), defaults, suite)
+    private final class Fixture {
+        let directory: URL
+        let legacyDefaults: UserDefaults
+        private let suite: String
+
+        init(calendar: Calendar) {
+            directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("misckit-reminder-tests-\(UUID().uuidString)", isDirectory: true)
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            suite = "misckit-reminder-tests-\(UUID().uuidString)"
+            legacyDefaults = UserDefaults(suiteName: suite)!
+            self.calendar = calendar
+        }
+
+        private let calendar: Calendar
+        var blob: FeatureBlob {
+            FeatureBlob(fileURL: directory.appendingPathComponent("reminder-log.json"))
+        }
+
+        func makeStore() -> ReminderLogStore {
+            ReminderLogStore(blob: blob, legacyDefaults: legacyDefaults, calendar: calendar)
+        }
+
+        func cleanup() {
+            legacyDefaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
-    private func cleanup(_ defaults: UserDefaults, _ suite: String) {
-        defaults.removePersistentDomain(forName: suite)
+    private func makeStore() -> (ReminderLogStore, Fixture) {
+        let fixture = Fixture(calendar: calendar)
+        return (fixture.makeStore(), fixture)
     }
 
     @Test("按天与种类统计完成次数，稍后不计入")
     func countsCompletedOnly() {
-        let (store, defaults, suite) = makeStore()
-        defer { cleanup(defaults, suite) }
+        let (store, fixture) = makeStore()
+        defer { fixture.cleanup() }
         let day = date(calendar, 2026, 10, 20, 10)
         store.record(ReminderRecord(kind: .water, date: day, outcome: .completed))
         store.record(ReminderRecord(kind: .water, date: day.addingTimeInterval(3600), outcome: .completed))
@@ -320,8 +344,8 @@ struct ReminderLogTests {
 
     @Test("7 天统计缺日补 0，末尾是今天")
     func dailyCountsFillGaps() {
-        let (store, defaults, suite) = makeStore()
-        defer { cleanup(defaults, suite) }
+        let (store, fixture) = makeStore()
+        defer { fixture.cleanup() }
         let today = date(calendar, 2026, 10, 20, 12)
         store.record(ReminderRecord(kind: .water, date: today, outcome: .completed))
         let older = today.addingTimeInterval(-2 * 86_400)
@@ -337,8 +361,8 @@ struct ReminderLogTests {
 
     @Test("超过保留期的流水被裁掉")
     func prunesOldRecords() {
-        let (store, defaults, suite) = makeStore()
-        defer { cleanup(defaults, suite) }
+        let (store, fixture) = makeStore()
+        defer { fixture.cleanup() }
         let today = date(calendar, 2026, 10, 20, 12)
         store.record(ReminderRecord(kind: .water, date: today.addingTimeInterval(-60 * 86_400),
                                    outcome: .completed))

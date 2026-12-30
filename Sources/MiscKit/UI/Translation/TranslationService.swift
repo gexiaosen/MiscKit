@@ -35,7 +35,7 @@ final class TranslationService {
     private init() {}
 
     var engine: TranslationEngineKind {
-        TranslationEngineKind.effective(for: AppSettings.shared.translateEngine)
+        TranslationEngineKind.effective(for: TranslationPreferences.shared.engine)
     }
 
     /// 自动翻译（剪贴板译文行）是否具备直接出结果的条件；本地引擎需要模型已下载。

@@ -8,22 +8,21 @@ import Testing
 @MainActor
 @Suite("OTP 键盘导航")
 struct OTPKeyboardTests {
-    private func makeStore(_ entries: [(String, String)]) -> (OTPStore, UserDefaults, String) {
-        let suite = "misckit-otp-nav-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        let store = OTPStore(defaults: defaults, secrets: InMemorySecretStore())
+    private func makeStore(_ entries: [(String, String)]) -> (OTPStore, OTPTestEnv) {
+        let env = OTPTestEnv(prefix: "misckit-otp-nav")
+        let store = env.makeStore(secrets: InMemorySecretStore())
         for (issuer, account) in entries {
             let meta = OTPAccount(issuer: issuer, account: account,
                                   keychainAccount: "\(issuer)/\(account)")
             store.add(OTPEntry(account: meta, secret: Data("JBSWY3DPEHPK3PXP".utf8)))
         }
-        return (store, defaults, suite)
+        return (store, env)
     }
 
     @Test("空列表：不动、不选中、也不发请求")
     func emptyListIsInert() {
-        let (store, defaults, suite) = makeStore([])
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let (store, env) = makeStore([])
+        defer { env.cleanup() }
         let model = OTPWorkspaceModel()
         #expect(!model.move(by: 1, in: store))
         #expect(model.selected(in: store) == nil)
@@ -35,8 +34,8 @@ struct OTPKeyboardTests {
     @Test("没搜索时按界面的分组顺序走，不是按存储顺序")
     func walksGroupedOrder() {
         // 两条 GitHub + 一条 Notion：分组顺序 = GitHub, Notion；组内保持加入顺序
-        let (store, defaults, suite) = makeStore([("GitHub", "a"), ("Notion", "n"), ("GitHub", "b")])
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let (store, env) = makeStore([("GitHub", "a"), ("Notion", "n"), ("GitHub", "b")])
+        defer { env.cleanup() }
         let model = OTPWorkspaceModel()
         let order = model.displayed(in: store).map(\.account)
         #expect(order == ["a", "b", "n"], "可见顺序应为分组展开，实得 \(order)")
@@ -54,8 +53,8 @@ struct OTPKeyboardTests {
 
     @Test("搜索态只在这几条过滤结果里走")
     func searchNarrowsNavigation() {
-        let (store, defaults, suite) = makeStore([("GitHub", "a"), ("Notion", "n")])
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let (store, env) = makeStore([("GitHub", "a"), ("Notion", "n")])
+        defer { env.cleanup() }
         let model = OTPWorkspaceModel()
         _ = model.move(by: 1, in: store)
         model.query = "notion"
@@ -68,8 +67,8 @@ struct OTPKeyboardTests {
 
     @Test("鼠标点一条之后，↑↓ 从那条接着走")
     func clickAlignsKeyboard() {
-        let (store, defaults, suite) = makeStore([("GitHub", "a"), ("GitHub", "b"), ("GitHub", "c")])
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let (store, env) = makeStore([("GitHub", "a"), ("GitHub", "b"), ("GitHub", "c")])
+        defer { env.cleanup() }
         let model = OTPWorkspaceModel()
         guard let third = store.accounts.last else { Issue.record("没建出账户"); return }
         model.select(third)
@@ -80,8 +79,8 @@ struct OTPKeyboardTests {
 
     @Test("复制与备注各是一个请求信号，不互相串")
     func requestsAreSeparate() {
-        let (store, defaults, suite) = makeStore([("GitHub", "a")])
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let (store, env) = makeStore([("GitHub", "a")])
+        defer { env.cleanup() }
         let model = OTPWorkspaceModel()
         _ = model.requestCopy(in: store)
         _ = model.requestCopy(in: store)
@@ -93,8 +92,8 @@ struct OTPKeyboardTests {
 
     @Test("退出 OTP 页要清掉选中与搜索词")
     func clearResets() {
-        let (store, defaults, suite) = makeStore([("GitHub", "a")])
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let (store, env) = makeStore([("GitHub", "a")])
+        defer { env.cleanup() }
         let model = OTPWorkspaceModel()
         _ = model.move(by: 1, in: store)
         model.query = "git"

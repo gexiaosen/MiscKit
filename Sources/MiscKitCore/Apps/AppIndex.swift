@@ -224,24 +224,38 @@ public final class AppIndex {
         static let usage = "apps.usage.v1"
     }
 
+    /// 旧版存在标准设置域里的键：只在功能文件不存在时一次性迁入，写盘成功后删旧键。
+    private static let legacyDefaults: UserDefaults? = .standard
+
+    private static let aliasesBlob = FeatureBlob(
+        fileURL: FeatureStorage.standard(for: .apps).file("aliases.json"))
+    private static let usageBlob = FeatureBlob(
+        fileURL: FeatureStorage.standard(for: .apps).file("usage.json"))
+
     private static func loadAliases() -> [String: [String]] {
-        guard let data = UserDefaults.standard.data(forKey: StoreKey.aliases) else { return [:] }
+        if let legacyDefaults {
+            aliasesBlob.migrateLegacyData(defaults: legacyDefaults, key: StoreKey.aliases)
+        }
+        guard let data = aliasesBlob.load() else { return [:] }
         return (try? JSONDecoder().decode([String: [String]].self, from: data)) ?? [:]
     }
 
     private static func saveAliases(_ value: [String: [String]]) {
         guard let data = try? JSONEncoder().encode(value) else { return }
-        UserDefaults.standard.set(data, forKey: StoreKey.aliases)
+        _ = aliasesBlob.save(data)
     }
 
     private static func loadUsage() -> [String: AppUsageRecord] {
-        guard let data = UserDefaults.standard.data(forKey: StoreKey.usage) else { return [:] }
+        if let legacyDefaults {
+            usageBlob.migrateLegacyData(defaults: legacyDefaults, key: StoreKey.usage)
+        }
+        guard let data = usageBlob.load() else { return [:] }
         return (try? JSONDecoder().decode([String: AppUsageRecord].self, from: data)) ?? [:]
     }
 
     private static func saveUsage(_ value: [String: AppUsageRecord]) {
         guard let data = try? JSONEncoder().encode(value) else { return }
-        UserDefaults.standard.set(data, forKey: StoreKey.usage)
+        _ = usageBlob.save(data)
     }
 }
 
@@ -249,10 +263,19 @@ enum AppSnapshot {
     private static let logger = Logger(subsystem: "app.misckit.launcher", category: "appindex")
 
     static var fileURL: URL {
+        FeatureStorage.standard(for: .apps).file("apps.json")
+    }
+
+    /// 旧版放在支持目录根部的 `apps.json`：只读一次迁入新位置，旧文件保留一个版本。
+    static var legacyFileURL: URL {
         AppStoragePaths.file("apps.json")
     }
 
-    static func load() -> [InstalledApp]? {
+    static func load(fileURL: URL = AppSnapshot.fileURL,
+                     legacyFileURL: URL? = AppSnapshot.legacyFileURL) -> [InstalledApp]? {
+        if let legacyFileURL {
+            FeatureBlob(fileURL: fileURL).migrateLegacyFile(legacyURL: legacyFileURL)
+        }
         guard let data = try? Data(contentsOf: fileURL) else { return nil }
         do {
             return try JSONDecoder().decode([InstalledApp].self, from: data)
@@ -262,7 +285,7 @@ enum AppSnapshot {
         }
     }
 
-    static func save(_ apps: [InstalledApp]) {
+    static func save(_ apps: [InstalledApp], fileURL: URL = AppSnapshot.fileURL) {
         do {
             let url = fileURL
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),

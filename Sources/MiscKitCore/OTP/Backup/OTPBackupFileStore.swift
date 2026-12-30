@@ -14,7 +14,8 @@ public struct OTPBackupFileStore: Sendable {
     }
 
     public static var defaultDirectory: URL {
-        AppStoragePaths.subdirectory("OTP").appendingPathComponent("Backups", isDirectory: true)
+        FeatureStorage.standard(for: .otp, legacyDirectoryName: "OTP").directory
+            .appendingPathComponent("Backups", isDirectory: true)
     }
 
     public var snapshotURL: URL {

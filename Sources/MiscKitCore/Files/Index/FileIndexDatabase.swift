@@ -198,6 +198,9 @@ actor FileIndexDatabase {
         self.db = nil
     }
 
+    /// 仅供测试核对闲置回收：连接当前是否打开。
+    func isOpen() -> Bool { db != nil }
+
     // MARK: schema
 
     /// 语义 v2：多出拼音列、去掉三张复合排序索引、新增 FTS5 trigram 表。

@@ -28,15 +28,16 @@ The OTP subsystem has a separate architecture note: [docs/otp-architecture.md](d
 |---|---|---|
 | OTP secrets | macOS Keychain (`SecItem*`) | Keychain ACL; no secret in UserDefaults or logs |
 | GitHub personal access token | macOS Keychain, independent service `app.misckit.github-stars` (`.dev` / `.cli` variants for non-release bundles) | Keychain ACL; never written to cache, backups, logs or error messages |
-| OTP account metadata (issuer, account name, note, order, drift, trash timestamp) | `UserDefaults` key `otp.accounts.v1` | **Plaintext JSON**. It does not contain secrets, but it does reveal service/account names. Moving this to an encrypted file is a planned hardening item. |
-| OTP local snapshots | `~/Library/Application Support/MiscKit/OTP/Backups/otp-snapshot.mkbak` | AES-256-GCM under a random 32-byte key in Keychain; `0600` file, `0700` directory; `last-good` copy |
+| OTP account metadata (issuer, account name, note, order, drift, trash timestamp) | `~/Library/Application Support/MiscKit/Features/otp/accounts.json` | **Plaintext JSON**. It does not contain secrets, but it does reveal service/account names. |
+| OTP local snapshots | `~/Library/Application Support/MiscKit/Features/otp/Backups/otp-snapshot.mkbak` | AES-256-GCM under a random 32-byte key in Keychain; `0600` file, `0700` directory; `last-good` copy |
 | OTP portable exports | User-selected path | Argon2id (`t=3`, `m=64 MiB`, `p=1`) + AES-256-GCM; user password required |
-| Hosts backups | `~/Library/Application Support/MiscKit/` | Local files created before privileged writes |
-| File index, app snapshot, settings-pane cache, Hosts state | `~/Library/Application Support/MiscKit/` | Local app data; not part of OTP backups |
-| Memos, text snippets, quicklinks | `~/Library/Application Support/MiscKit/` | **Plaintext JSON**; failed writes do not commit in-memory changes |
-| GitHub stars cache (`cache.json`), user data (`user.json`: tags, aliases, notes, release subscriptions and read states) and release cache (`releases.json`: release history/latest anchors) | `~/Library/Application Support/MiscKit/GitHubStars/` | **Plaintext JSON**; repository cache, user data and release cache are separate files; token is never included |
-| Preferences, scratchpad, app aliases, recents | `UserDefaults` | Local app data |
-| GitHub Stars preferences | `UserDefaults` key `githubStars.preferences.v1` | Local app data (sync/display/release preferences; no secrets) |
+| Hosts backups | `~/Library/Application Support/MiscKit/Features/hosts/` | Local files created before privileged writes |
+| File index, app snapshot, settings-pane cache, Hosts state | `~/Library/Application Support/MiscKit/Features/<feature-id>/` | Local app data; not part of OTP backups |
+| Memos, text snippets, quicklinks | `~/Library/Application Support/MiscKit/Features/memo/`, `Features/snippet/`, `Features/quicklink/` | **Plaintext JSON**; failed writes do not commit in-memory changes |
+| GitHub stars cache (`cache.json`), user data (`user.json`: tags, aliases, notes, release subscriptions and read states) and release cache (`releases.json`: release history/latest anchors) | `~/Library/Application Support/MiscKit/Features/githubStars/` | **Plaintext JSON**; repository cache, user data and release cache are separate files; token is never included |
+| Global preferences, panel settings and hotkeys | `UserDefaults` | Local app data |
+| Feature settings (e.g. calculator, reminders, OTP, Network Monitor, GitHub Stars) | `~/Library/Application Support/MiscKit/Features/<feature-id>/settings.json` | Local JSON preferences; no secrets |
+| Network Monitor traffic database | `~/Library/Application Support/MiscKit/Features/networkMonitor/traffic.sqlite` | **Plaintext SQLite**; per-app / per-process outgoing and incoming byte totals, minute detail kept for 3 days, daily and per-boot totals kept long-term; never uploaded or included in backups |
 | Offline translation model | `~/Library/Application Support/MiscKit/Models/` | Local GGUF model file (Hy-MT3 1.8B, about 1.3 GB), SHA-256 verified after download |
 | Ordinary user-content exports | User-selected path | **Plaintext**, versioned JSON (format v2, v1 readable), 64 MiB limit; contains memos, snippets, quicklinks, scratchpad, and GitHub user data (tags, aliases, notes, release subscriptions/read states) only (no token or repository/release cache) |
 
@@ -61,6 +62,8 @@ OTP backups contain account metadata, all secrets, notes, drift offset, and the 
 
 ## Network
 
+Network Monitor makes **no network requests**. It reads local network interface byte counters (IFMIB) and, on a best-effort basis, per-connection counters through macOS's private `NetworkStatistics` framework loaded at runtime; if that interface is unavailable on a system, MiscKit degrades to showing total rates only. New-app-online alerts are local `UNUserNotificationCenter` notifications. Nothing observed by Network Monitor leaves the Mac.
+
 The only background network request is Sparkle's update check: once a day against the GitHub Releases `appcast.xml`, with EdDSA signature verification. GitHub Stars contacts `https://api.github.com` over HTTPS only for token validation, sync (on connect, on workspace open/interval per preferences, or manual sync), release update checks, and loading README/release lists; there is no timer or background refresh when the workspace is closed. A complete sync replaces the local cache atomically; a failed or cancelled sync keeps the previous cache. Local translation downloads the Hy-MT3 model only when the user chooses Download Model in Translation settings: HTTPS from ModelScope (Hugging Face as fallback), with SHA-256 verification before the file is moved into place; translations run in a bundled llama.cpp child process over stdin/stdout JSON and no text is sent to third parties. The helper exits after 5 minutes idle, when the feature is turned off, when the model is deleted, or on app termination. Optional System Translation uses Apple's Translation framework, where macOS downloads language packs on first use. No third-party translation websites are loaded. The current UI makes no AI analysis requests. There is no analytics, telemetry, crash upload, or account service.
 
 - The GitHub token is stored only in the Keychain and is never written to `cache.json`, `user.json`, `releases.json`, ordinary user-content backups, logs or user-facing error messages.
@@ -80,6 +83,7 @@ The only background network request is Sparkle's update check: once a day agains
 | Keychain | OTP secret reads/writes; GitHub token save/read/delete | Standard macOS Keychain access |
 | LocalAuthentication | Before portable export, restore, or showing a setup key | `.deviceOwnerAuthentication`: Touch ID or device password. Daily code copying deliberately does **not** prompt. |
 | Administrator authorization | Applying `/etc/hosts` | Uses `osascript`; credentials are never stored or cached |
+| Notifications | Optional: Network Monitor notifies when a new app first goes online (toggle on by default; macOS asks once) | Local notifications only; the feature can also be turned off in Network Monitor settings |
 
 The app does **not** request Camera or Accessibility permission. Camera scanning, a menu-bar mini panel, Raycast/Alfred bridges, and a master-password vault are intentionally not implemented.
 
@@ -113,7 +117,7 @@ When copying an OTP code, MiscKit writes both `org.nspasteboard.ConcealedType` a
 
 ## Known limits
 
-- **Account metadata is plaintext** in `UserDefaults`. This is a known hardening gap, not a secret leak: OTP secrets remain in Keychain.
+- **Account metadata is plaintext** in `Features/otp/accounts.json`. This is a known hardening gap, not a secret leak: OTP secrets remain in Keychain.
 - **Ad-hoc signing and iCloud Keychain**: iCloud Keychain synchronization may be unavailable for ad-hoc builds. This is one reason encrypted backups exist.
 - **No master-password vault or auto-lock**: MiscKit is a launcher; adding a vault unlock would break the one-hotkey experience. OTP secrets are protected by the Keychain, not by an app-level vault.
 - **Screen Recording TCC state**: macOS has no public API to distinguish "never asked" from "denied". The Settings row may show "not determined" until the user requests it.

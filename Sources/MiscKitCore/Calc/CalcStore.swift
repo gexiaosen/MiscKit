@@ -43,43 +43,63 @@ public struct CalcSheet: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
-/// 稿纸的真相：多张、每张多行、显示偏好，全部落 UserDefaults。
+/// 稿纸的真相：多张、每张多行、显示偏好，全部落功能自己的目录（`Features/calc/`）：
+/// 稿纸 `sheets.json`（`FeatureBlob`）+ 显示偏好 `settings.json`（`FeatureSettings`）。
+/// 旧版存在标准 `UserDefaults` 的数据在首次加载时一次性迁入并删除旧键（幂等）。
 /// 求值不在这里做，视图直接问 `CalcEvaluator`，这样输入时能立刻出结果而不必先落盘。
 @MainActor
 @Observable
 public final class CalcStore {
-    public static let shared = CalcStore(defaults: .standard)
+    public static let shared = CalcStore(storage: .standard(for: .calc), legacyDefaults: .standard)
 
-    private let defaults: UserDefaults
-    private let sheetsKey = "calc.sheets.v1"
-    private let lastSheetKey = "calc.lastSheetID.v1"
-    private let scaleKey = "calc.scale.v1"
-    private let groupingKey = "calc.grouping.v1"
+    private static let sheetsKey = "calc.sheets.v1"
+    private static let lastSheetKey = "calc.lastSheetID.v1"
+    private static let scaleKey = "calc.scale.v1"
+    private static let groupingKey = "calc.grouping.v1"
+
+    private let settings: FeatureSettings
+    private let sheetsBlob: FeatureBlob
     /// 默认保留 50 张
     public var retention = 50
 
     public private(set) var sheets: [CalcSheet] = []
     public var selectedSheetID: UUID? {
-        didSet { defaults.set(selectedSheetID?.uuidString, forKey: lastSheetKey) }
+        didSet {
+            if let selectedSheetID {
+                settings.set(Self.lastSheetKey, string: selectedSheetID.uuidString)
+            } else {
+                settings.remove(Self.lastSheetKey)
+            }
+        }
     }
     public var scale: CalcScale {
-        didSet { defaults.set(scale.rawValue, forKey: scaleKey) }
+        didSet { settings.set(Self.scaleKey, int: scale.rawValue) }
     }
     public var groupingEnabled: Bool {
-        didSet { defaults.set(groupingEnabled, forKey: groupingKey) }
+        didSet { settings.set(Self.groupingKey, bool: groupingEnabled) }
     }
     public var lastError: String?
 
     /// 删行的撤销栈：只存被删的行与位置，够把误删还原回来
     private var undoStack: [(sheetID: UUID, row: CalcRow, index: Int)] = []
 
-    public init(defaults: UserDefaults) {
-        self.defaults = defaults
-        self.scale = CalcScale(rawValue: defaults.object(forKey: scaleKey) as? Int ?? 2) ?? .two
-        self.groupingEnabled = defaults.object(forKey: groupingKey) as? Bool ?? false
+    /// 生产与测试的统一入口：数据落 `storage.directory`。传入 `legacyDefaults` 时把旧键一次性迁入。
+    public init(storage: FeatureStorage, legacyDefaults: UserDefaults? = nil) {
+        let blob = FeatureBlob(fileURL: storage.file("sheets.json"))
+        let settings = storage.settings()
+        if let legacyDefaults {
+            settings.migrateLegacy(defaults: legacyDefaults, keys: [
+                Self.lastSheetKey, Self.scaleKey, Self.groupingKey,
+            ])
+            blob.migrateLegacyData(defaults: legacyDefaults, key: Self.sheetsKey)
+        }
+        self.settings = settings
+        self.sheetsBlob = blob
+        self.scale = CalcScale(rawValue: settings.int(Self.scaleKey, default: 2)) ?? .two
+        self.groupingEnabled = settings.bool(Self.groupingKey, default: false)
         reload()
         // 启动恢复上次那张；那张被删过就退回最新的一张
-        if let saved = defaults.string(forKey: lastSheetKey), let id = UUID(uuidString: saved),
+        if let id = UUID(uuidString: settings.string(Self.lastSheetKey, default: "")),
            sheets.contains(where: { $0.id == id }) {
             selectedSheetID = id
         } else {
@@ -92,7 +112,7 @@ public final class CalcStore {
         // 表现是"存了但重开就空"。HostsState 也踩过这个。
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        guard let data = defaults.data(forKey: sheetsKey),
+        guard let data = sheetsBlob.load(),
               let decoded = try? decoder.decode([CalcSheet].self, from: data) else {
             sheets = []
             return
@@ -327,7 +347,10 @@ public final class CalcStore {
             encoder.dateEncodingStrategy = .iso8601
             encoder.outputFormatting = [.sortedKeys]
             do {
-                defaults.set(try encoder.encode(updated), forKey: sheetsKey)
+                guard sheetsBlob.save(try encoder.encode(updated)) else {
+                    lastError = L10n.Calc.saveFailed
+                    throw UserContentBackupError.invalidContent("calcSheets.write")
+                }
             } catch {
                 lastError = L10n.Calc.saveFailed
                 throw error
@@ -383,7 +406,10 @@ public final class CalcStore {
             lastError = L10n.Calc.saveFailed
             return
         }
-        defaults.set(data, forKey: sheetsKey)
+        guard sheetsBlob.save(data) else {
+            lastError = L10n.Calc.saveFailed
+            return
+        }
         lastError = nil
     }
 }

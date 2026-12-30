@@ -6,11 +6,10 @@ import Testing
 private let backupTestSecret = Base32.decode("JBSWY3DPEHPK3PXP")!
 
 @MainActor
-private func makeBackupTestStore() -> (OTPStore, InMemorySecretStore, UserDefaults, String) {
-    let suite = "misckit-otp-backup-\(UUID().uuidString)"
-    let defaults = UserDefaults(suiteName: suite)!
+private func makeBackupTestStore() -> (OTPStore, InMemorySecretStore, OTPTestEnv) {
+    let env = OTPTestEnv(prefix: "misckit-otp-backup")
     let secrets = InMemorySecretStore()
-    return (OTPStore(defaults: defaults, secrets: secrets), secrets, defaults, suite)
+    return (env.makeStore(secrets: secrets), secrets, env)
 }
 
 private func makeBackupTestEntry(issuer: String = "GitHub", account: String = "me",
@@ -65,8 +64,8 @@ struct OTPBackupStoreTests {
     @Test("备份正文包含回收站、备注、漂移；密钥缺失时拒绝生成不完整备份")
     @MainActor
     func payloadContentsAndMissingSecret() throws {
-        let (store, secrets, defaults, suite) = makeBackupTestStore()
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let (store, secrets, env) = makeBackupTestStore()
+        defer { env.cleanup() }
         var entry = makeBackupTestEntry()
         entry.account.note = "公司那个"
         #expect(store.add(entry))
@@ -89,8 +88,8 @@ struct OTPBackupStoreTests {
     @Test("恢复预览分开正常/回收站；两阶段写入后密钥与元数据都能用")
     @MainActor
     func restorePreviewAndApply() throws {
-        let (source, _, sourceDefaults, sourceSuite) = makeBackupTestStore()
-        defer { sourceDefaults.removePersistentDomain(forName: sourceSuite) }
+        let (source, _, sourceEnv) = makeBackupTestStore()
+        defer { sourceEnv.cleanup() }
         var kept = makeBackupTestEntry(issuer: "GitHub", account: "me")
         kept.account.note = "主账号"
         #expect(source.add(kept))
@@ -98,8 +97,8 @@ struct OTPBackupStoreTests {
         #expect(source.trash(source.accounts.first { $0.issuer == "GitLab" }!))
         let payload = try source.makeBackupPayload(deviceName: "source")
 
-        let (target, targetSecrets, targetDefaults, targetSuite) = makeBackupTestStore()
-        defer { targetDefaults.removePersistentDomain(forName: targetSuite) }
+        let (target, targetSecrets, targetEnv) = makeBackupTestStore()
+        defer { targetEnv.cleanup() }
         let preview = target.previewRestore(payload)
         #expect(preview.active.newAccounts.count == 1)
         #expect(preview.active.duplicateLabels.isEmpty)
@@ -123,8 +122,8 @@ struct OTPBackupStoreTests {
     @Test("重复恢复不写第二份密钥；同 label 不同 secret 算冲突，按选择保留或替换")
     @MainActor
     func duplicateAndConflict() throws {
-        let (store, secrets, defaults, suite) = makeBackupTestStore()
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let (store, secrets, env) = makeBackupTestStore()
+        defer { env.cleanup() }
         let original = makeBackupTestEntry(issuer: "GitHub", account: "me")
         #expect(store.add(original))
         let payload = try store.makeBackupPayload(deviceName: "test")
@@ -166,14 +165,14 @@ struct OTPBackupStoreTests {
     @Test("恢复写密钥失败时回滚，不落任何元数据")
     @MainActor
     func restoreFailureRollsBack() throws {
-        let (source, _, sourceDefaults, sourceSuite) = makeBackupTestStore()
-        defer { sourceDefaults.removePersistentDomain(forName: sourceSuite) }
+        let (source, _, sourceEnv) = makeBackupTestStore()
+        defer { sourceEnv.cleanup() }
         #expect(source.add(makeBackupTestEntry(issuer: "A", account: "a")))
         #expect(source.add(makeBackupTestEntry(issuer: "B", account: "b")))
         let payload = try source.makeBackupPayload(deviceName: "source")
 
-        let (target, targetSecrets, targetDefaults, targetSuite) = makeBackupTestStore()
-        defer { targetDefaults.removePersistentDomain(forName: targetSuite) }
+        let (target, targetSecrets, targetEnv) = makeBackupTestStore()
+        defer { targetEnv.cleanup() }
         let preview = target.previewRestore(payload)
         targetSecrets.failNextWrite = true
         let outcome = target.applyRestore(preview, payload: payload,
@@ -190,8 +189,8 @@ struct OTPBackupManagerTests {
     @Test("本地快照用 Keychain 随机密钥加密，能读回同一份账户")
     @MainActor
     func localSnapshotRoundTrip() async throws {
-        let (store, _, defaults, suite) = makeBackupTestStore()
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let (store, _, env) = makeBackupTestStore()
+        defer { env.cleanup() }
         #expect(store.add(makeBackupTestEntry(issuer: "GitHub", account: "me")))
 
         let dir = FileManager.default.temporaryDirectory
@@ -202,8 +201,7 @@ struct OTPBackupManagerTests {
                                            synchronizesToCloud: false)
         defer { _ = keyStore.removeSecret(for: OTPBackupCrypto.localKeyAccount) }
 
-        let manager = OTPBackupManager(store: store, settings: AppSettings(store: defaults),
-                                       fileStore: fileStore, keyStore: keyStore)
+        let manager = OTPBackupManager(store: store, fileStore: fileStore, keyStore: keyStore)
         await manager.snapshotNow(force: true)
         #expect(manager.lastError == nil)
         #expect(FileManager.default.fileExists(atPath: fileStore.snapshotURL.path))
@@ -218,8 +216,8 @@ struct OTPBackupManagerTests {
     @Test("last-good 快照可一键读取并预览，不需要口令")
     @MainActor
     func lastGoodRoundTrip() async throws {
-        let (store, _, defaults, suite) = makeBackupTestStore()
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let (store, _, env) = makeBackupTestStore()
+        defer { env.cleanup() }
         #expect(store.add(makeBackupTestEntry(issuer: "GitHub", account: "me")))
 
         let dir = FileManager.default.temporaryDirectory
@@ -230,8 +228,7 @@ struct OTPBackupManagerTests {
                                            synchronizesToCloud: false)
         defer { _ = keyStore.removeSecret(for: OTPBackupCrypto.localKeyAccount) }
 
-        let manager = OTPBackupManager(store: store, settings: AppSettings(store: defaults),
-                                       fileStore: fileStore, keyStore: keyStore)
+        let manager = OTPBackupManager(store: store, fileStore: fileStore, keyStore: keyStore)
         await manager.snapshotNow(force: true)
         #expect(manager.lastError == nil)
         #expect(!manager.lastGoodExists)
@@ -246,5 +243,26 @@ struct OTPBackupManagerTests {
         #expect(loaded.payload.accounts[0].account.issuer == "GitHub")
         #expect(loaded.preview.active.newAccounts.isEmpty)
         #expect(loaded.preview.active.duplicateLabels.count == 1)
+    }
+
+    @Test("生命周期：start 接上账户变更回调，stop 断开并取消待写快照")
+    @MainActor
+    func lifecycleHook() throws {
+        let (store, _, env) = makeBackupTestStore()
+        defer { env.cleanup() }
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("misckit-lifecycle-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let fileStore = OTPBackupFileStore(directoryURL: dir)
+        let keyStore = KeychainSecretStore(service: "app.misckit.otp.backup.test.\(UUID().uuidString)",
+                                           synchronizesToCloud: false)
+        defer { _ = keyStore.removeSecret(for: OTPBackupCrypto.localKeyAccount) }
+
+        let manager = OTPBackupManager(store: store, fileStore: fileStore, keyStore: keyStore)
+        #expect(store.onBackupNeeded == nil)
+        manager.start()
+        #expect(store.onBackupNeeded != nil)
+        manager.stop()
+        #expect(store.onBackupNeeded == nil)
     }
 }

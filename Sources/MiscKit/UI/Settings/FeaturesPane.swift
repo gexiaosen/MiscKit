@@ -151,11 +151,14 @@ struct FeaturesPane: View {
         case .snippet:
             QuickContentPane(initialMode: .snippets, showsModeSwitch: false)
         case .reminder:
+            let settings = ReminderPreferences.shared
             ReminderSettingsPane(settings: settings)
         case .otp:
             OTPSettingsPane(settings: settings)
         case .translate:
-            TranslateSettingsPane(settings: settings)
+            TranslateSettingsPane(settings: TranslationPreferences.shared)
+        case .networkMonitor:
+            NetworkMonitorSettingsPane()
         default:
             FeatureKeywordDetailPane(toolID: id)
         }

@@ -24,7 +24,9 @@ private struct UserContentFixture {
         memoStore = MemoStore(fileURL: root.appendingPathComponent("memos.json"))
         snippetStore = SnippetStore(fileURL: root.appendingPathComponent("snippets.json"))
         quicklinkStore = QuicklinkStore(fileURL: root.appendingPathComponent("quicklinks.json"))
-        calcStore = CalcStore(defaults: defaults)
+        calcStore = CalcStore(
+            storage: FeatureStorage(id: .calc, directory: root.appendingPathComponent("calc", isDirectory: true)),
+            legacyDefaults: defaults)
         let secrets = InMemorySecretStore(synchronizesToCloud: false)
         githubTokenStore = GitHubTokenStore(secrets: secrets)
         _ = githubTokenStore.save("ghp_backup_secret_token")

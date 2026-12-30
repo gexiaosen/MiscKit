@@ -28,6 +28,40 @@ included in, or linked by, this repository.
 - Copyright: 2023-2026 The ggml authors.
 - License: MIT.
 
+## NetTick
+
+- Project: https://github.com/lifedever/NetTick
+- Use: traffic accounting engine and local storage design adapted for
+  MiscKit's built-in Network Monitor feature. The menu bar rate status item
+  and the traffic pipeline are derived from NetTick; UI and integration were
+  rewritten for MiscKit.
+- Copyright: 2026 lifedever.
+- License: MIT (full text below).
+
+```
+MIT License
+
+Copyright (c) 2026 lifedever
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 No other third-party code is vendored. OTP local snapshots and portable backups
 use Apple's CryptoKit for AES-256-GCM; the only non-Apple cryptographic code is
 the Argon2 C target described above.

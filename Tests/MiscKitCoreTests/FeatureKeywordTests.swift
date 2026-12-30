@@ -6,14 +6,13 @@ import Testing
 @Suite("功能关键词目录、存储与真实匹配")
 struct FeatureKeywordTests {
     @MainActor
-    private func makeStore() -> FeatureKeywordStore {
-        let suite = "FeatureKeywordTests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-        return FeatureKeywordStore(defaults: defaults, externalOwner: { _ in nil })
+    private func makeStore(fileURL: URL? = nil) -> FeatureKeywordStore {
+        let url = fileURL ?? FileManager.default.temporaryDirectory
+            .appendingPathComponent("FeatureKeywordTests-\(UUID().uuidString).json")
+        return FeatureKeywordStore(blob: FeatureBlob(fileURL: url), externalOwner: { _ in nil })
     }
 
-    @Test("17 个内建功能都有默认词，默认词原样保留且无大小写重复")
+    @Test("18 个内建功能都有默认词，默认词原样保留且无大小写重复")
     @MainActor
     func catalogDefaults() {
         let expected: [ToolID: [String]] = [
@@ -37,10 +36,11 @@ struct FeatureKeywordTests {
             .snippet: ["snippet", "snippets", "snip", "片段", "文本片段", "pianduan"],
             .quicklink: ["quicklink", "ql", "网址", "wangzhi"],
             .translate: ["翻译", "translate", "fanyi", "fy"],
+            .networkMonitor: ["net", "netmon", "流量", "traffic", "网络", "liuliang"],
         ]
         let allIDs = Set(BuiltinTools.ordered.map(\.id))
         #expect(Set(expected.keys) == allIDs)
-        #expect(FeatureKeywordCatalog.customizableTools.count == 15)
+        #expect(FeatureKeywordCatalog.customizableTools.count == 16)
         #expect(Set(FeatureKeywordCatalog.itemBoundTools) == Set<ToolID>([.snippet, .quicklink]))
         for id in allIDs {
             let words = FeatureKeywordCatalog.defaultKeywords(for: id)
@@ -64,7 +64,7 @@ struct FeatureKeywordTests {
         }
     }
 
-    @Test("17 个内建功能都有固定功能说明模板与明确匹配方式")
+    @Test("18 个内建功能都有固定功能说明模板与明确匹配方式")
     @MainActor
     func catalogGuideAndMatchMode() {
         let expected: [ToolID: FeatureMatchMode] = [
@@ -85,6 +85,7 @@ struct FeatureKeywordTests {
             .quicklink: .itemBound,
             .meeting: .anchor,
             .translate: .keywordsOnly,
+            .networkMonitor: .keywordsOnly,
         ]
         let allIDs = Set(BuiltinTools.ordered.map(\.id))
         #expect(Set(expected.keys) == allIDs)
@@ -123,17 +124,19 @@ struct FeatureKeywordTests {
         let autoWithKeywords = Set(expected.keys.filter { expected[$0] == .autoWithKeywords })
         #expect(autoWithKeywords.count == 8)
         let keywordsOnly = Set(expected.keys.filter { expected[$0] == .keywordsOnly })
-        #expect(keywordsOnly == Set<ToolID>([.reminder, .hosts, .dictionary, .translate]))
+        #expect(keywordsOnly == Set<ToolID>([.reminder, .hosts, .dictionary, .translate, .networkMonitor]))
         #expect(expected[.meeting] == .anchor)
     }
 
     @Test("自定义词增删与清空会持久化，默认词始终保留")
     @MainActor
     func addRemoveClearPersists() throws {
-        let suite = "FeatureKeywordTests.persist.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-        let store = FeatureKeywordStore(defaults: defaults, externalOwner: { _ in nil })
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("FeatureKeywordTests.persist.\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("feature-keywords.json")
+        let store = makeStore(fileURL: file)
 
         #expect(try store.add("  KwCalc  ", to: .calc) == "KwCalc")
         #expect(store.customKeywords(for: .calc) == ["KwCalc"])
@@ -142,13 +145,13 @@ struct FeatureKeywordTests {
         #expect(store.effectiveKeywords(for: .calc).last == "KwCalc")
         #expect(store.effectiveKeywordSet(for: .calc).contains("kwcalc"))
 
-        let reloaded = FeatureKeywordStore(defaults: defaults, externalOwner: { _ in nil })
+        let reloaded = makeStore(fileURL: file)
         #expect(reloaded.customKeywords(for: .calc) == ["KwCalc"])
 
         reloaded.remove("kwcalc", from: .calc)
         #expect(reloaded.customKeywords(for: .calc).isEmpty)
         #expect(reloaded.effectiveKeywords(for: .calc) == FeatureKeywordCatalog.defaultKeywords(for: .calc))
-        let reloadedAfterRemove = FeatureKeywordStore(defaults: defaults, externalOwner: { _ in nil })
+        let reloadedAfterRemove = makeStore(fileURL: file)
         #expect(reloadedAfterRemove.customKeywords(for: .calc).isEmpty)
 
         try reloaded.add("kwmemo", to: .memo)
@@ -156,7 +159,7 @@ struct FeatureKeywordTests {
         reloaded.clearCustom(for: .calc)
         #expect(reloaded.customKeywords(for: .calc).isEmpty)
         #expect(reloaded.customKeywords(for: .memo) == ["kwmemo"])
-        let reloadedAfterClear = FeatureKeywordStore(defaults: defaults, externalOwner: { _ in nil })
+        let reloadedAfterClear = makeStore(fileURL: file)
         #expect(reloadedAfterClear.customKeywords(for: .calc).isEmpty)
         #expect(reloadedAfterClear.customKeywords(for: .memo) == ["kwmemo"])
     }
@@ -203,7 +206,8 @@ struct FeatureKeywordTests {
         }
 
         let externalStore = FeatureKeywordStore(
-            defaults: UserDefaults(suiteName: "FeatureKeywordTests.external.\(UUID().uuidString)")!,
+            blob: FeatureBlob(fileURL: FileManager.default.temporaryDirectory
+                .appendingPathComponent("FeatureKeywordTests.external.\(UUID().uuidString).json")),
             externalOwner: { key in key == "extkw" ? "片段：测试" : nil }
         )
         #expect(throws: FeatureKeywordError.conflict(owner: "片段：测试")) {

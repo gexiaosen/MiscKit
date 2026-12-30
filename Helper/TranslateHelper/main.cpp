@@ -71,19 +71,40 @@ int main(int argc, char ** argv) {
         return 3;
     }
 
-    llama_context_params ctxParams = llama_context_default_params();
-    ctxParams.n_ctx = 8192;
-    ctxParams.n_batch = 8192;
-    ctxParams.n_ubatch = 512;
-    ctxParams.n_threads = threads;
-    ctxParams.n_threads_batch = threads;
-    llama_context * ctx = llama_init_from_model(model, ctxParams);
-    if (!ctx) {
-        emit({{"type", "fatal"}, {"message", "unable to create context"}});
-        llama_model_free(model);
-        llama_backend_free();
-        return 4;
-    }
+    // 上下文按需创建：KV cache 是 helper 里最大的一块内存（约 64 KB/token，
+    // 8192 就是 512 MB），而绝大多数请求只有一两百 token。这里按请求实际需要的
+    // prompt + max_tokens 向上取整到 1024/2048/4096/8192 四档，短句只建 1024 档
+    // （约 64 MB），长文才升到 8192；档位变化时释放旧上下文重建。
+    constexpr int kMaxContext = 8192;
+    const int kContextSteps[] = {1024, 2048, 4096, 8192};
+    auto contextStepFor = [&](int needed) -> int {
+        for (int step : kContextSteps) {
+            if (step >= needed) { return step; }
+        }
+        return kMaxContext;
+    };
+    llama_context * ctx = nullptr;
+    int ctxSize = 0;
+    auto ensureContext = [&](int wanted) -> bool {
+        if (ctx && ctxSize == wanted) { return true; }
+        if (ctx) {
+            llama_free(ctx);
+            ctx = nullptr;
+            ctxSize = 0;
+        }
+        llama_context_params ctxParams = llama_context_default_params();
+        ctxParams.n_ctx = static_cast<uint32_t>(wanted);
+        // n_batch 与 n_ctx 同档：一次 llama_decode 能放下整段 prompt；
+        // 实际计算图由 n_ubatch 限定，不会因 n_batch 变大而多占内存。
+        ctxParams.n_batch = static_cast<uint32_t>(wanted);
+        ctxParams.n_ubatch = 512;
+        ctxParams.n_threads = threads;
+        ctxParams.n_threads_batch = threads;
+        ctx = llama_init_from_model(model, ctxParams);
+        if (!ctx) { return false; }
+        ctxSize = wanted;
+        return true;
+    };
 
     const llama_vocab * vocab = llama_model_get_vocab(model);
     const int nVocab = llama_vocab_n_tokens(vocab);
@@ -92,13 +113,21 @@ int main(int argc, char ** argv) {
         templates = common_chat_templates_init(model, "");
     } catch (...) {
         emit({{"type", "fatal"}, {"message", "missing chat template"}});
-        llama_free(ctx);
         llama_model_free(model);
         llama_backend_free();
         return 5;
     }
 
-    emit({{"type", "ready"}, {"context", 8192}});
+    // 启动时先建好最小档（1024，约 64 MB KV）：短句是绝大多数请求，首个 token 不必再等建
+    // 上下文；需要更大档位时在请求里临时升级，旧上下文随之释放。
+    if (!ensureContext(kContextSteps[0])) {
+        emit({{"type", "fatal"}, {"message", "unable to create context"}});
+        llama_model_free(model);
+        llama_backend_free();
+        return 4;
+    }
+
+    emit({{"type", "ready"}, {"context", kMaxContext}});
 
     std::string line;
     while (std::getline(std::cin, line)) {
@@ -148,12 +177,18 @@ int main(int argc, char ** argv) {
                 continue;
             }
             tokens.resize(static_cast<size_t>(nPrompt));
-            const int available = 8192 - nPrompt - 1;
+            const int available = kMaxContext - nPrompt - 1;
             if (available < 32) {
                 emit({{"type", "error"}, {"id", id}, {"message", "prompt too long"}});
                 continue;
             }
             maxTokens = std::min(maxTokens, std::min(available, 4096));
+
+            // prompt 与生成最多占 nPrompt + maxTokens 个位置。
+            if (!ensureContext(contextStepFor(nPrompt + maxTokens))) {
+                emit({{"type", "error"}, {"id", id}, {"message", "decode failed"}});
+                continue;
+            }
 
             llama_memory_clear(llama_get_memory(ctx), true);
             llama_sampler * sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
@@ -217,7 +252,7 @@ int main(int argc, char ** argv) {
         }
     }
 
-    llama_free(ctx);
+    if (ctx) { llama_free(ctx); }
     llama_model_free(model);
     llama_backend_free();
     return 0;

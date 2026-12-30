@@ -3,16 +3,35 @@ import Testing
 
 @testable import MiscKitCore
 
+/// 稿纸测试夹具：每次一个临时目录（功能自己的存储）+ 独立 UserDefaults 域（模拟旧版遗留键）。
 @MainActor
-private func makeCalcStore() -> (CalcStore, UserDefaults, String) {
-    let suite = "misckit-calc-tests-\(UUID().uuidString)"
-    let defaults = UserDefaults(suiteName: suite)!
-    return (CalcStore(defaults: defaults), defaults, suite)
+private final class CalcFixture {
+    let directory: URL
+    let legacyDefaults: UserDefaults
+    private let suite: String
+
+    init() {
+        directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("misckit-calc-tests-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        suite = "misckit-calc-tests-\(UUID().uuidString)"
+        legacyDefaults = UserDefaults(suiteName: suite)!
+    }
+
+    func makeStore() -> CalcStore {
+        CalcStore(storage: FeatureStorage(id: .calc, directory: directory), legacyDefaults: legacyDefaults)
+    }
+
+    func cleanup() {
+        legacyDefaults.removePersistentDomain(forName: suite)
+        try? FileManager.default.removeItem(at: directory)
+    }
 }
 
 @MainActor
-private func cleanupCalc(_ defaults: UserDefaults, _ suite: String) {
-    defaults.removePersistentDomain(forName: suite)
+private func makeCalcStore() -> (store: CalcStore, fixture: CalcFixture) {
+    let fixture = CalcFixture()
+    return (fixture.makeStore(), fixture)
 }
 
 @MainActor
@@ -20,8 +39,8 @@ private func cleanupCalc(_ defaults: UserDefaults, _ suite: String) {
 struct CalcStoreTests {
     @Test("新张用日期时间命名并立刻选中")
     func newSheetNaming() {
-        let (store, defaults, suite) = makeCalcStore()
-        defer { cleanupCalc(defaults, suite) }
+        let (store, fixture) = makeCalcStore()
+        defer { fixture.cleanup() }
         let date = Date(timeIntervalSince1970: 1_792_500_000)
         let id = store.newSheet(date: date)
         #expect(store.selectedSheetID == id)
@@ -31,21 +50,21 @@ struct CalcStoreTests {
 
     @Test("重开后回到上次那张")
     func restoresLastSheet() {
-        let (store, defaults, suite) = makeCalcStore()
-        defer { cleanupCalc(defaults, suite) }
+        let (store, fixture) = makeCalcStore()
+        defer { fixture.cleanup() }
         let first = store.newSheet(date: Date(timeIntervalSince1970: 1_000))
         let second = store.newSheet(date: Date(timeIntervalSince1970: 2_000))
         #expect(store.selectedSheetID == second)
         store.selectedSheetID = first
 
-        let reopened = CalcStore(defaults: defaults)
+        let reopened = fixture.makeStore()
         #expect(reopened.selectedSheetID == first)
     }
 
     @Test("点选与编辑不会把稿纸顶到列表最上面")
     func selectionAndEditingKeepStableOrder() {
-        let (store, defaults, suite) = makeCalcStore()
-        defer { cleanupCalc(defaults, suite) }
+        let (store, fixture) = makeCalcStore()
+        defer { fixture.cleanup() }
         let older = store.newSheet(date: Date(timeIntervalSince1970: 1_000))
         let newer = store.newSheet(date: Date(timeIntervalSince1970: 2_000))
         #expect(store.activeSheets.map(\.id) == [newer, older], "新建的排在最前")
@@ -61,15 +80,15 @@ struct CalcStoreTests {
         #expect(store.activeSheets.map(\.id) == [newer, older], "编辑后仍保持原位")
         #expect(store.selectedSheet!.updatedAt > before)
 
-        let reopened = CalcStore(defaults: defaults)
+        let reopened = fixture.makeStore()
         #expect(reopened.activeSheets.map(\.id) == [newer, older], "重开后顺序不变")
         #expect(reopened.selectedSheetID == older)
     }
 
     @Test("删掉当前张后选中最近的一张")
     func deleteReassignsSelection() {
-        let (store, defaults, suite) = makeCalcStore()
-        defer { cleanupCalc(defaults, suite) }
+        let (store, fixture) = makeCalcStore()
+        defer { fixture.cleanup() }
         let a = store.newSheet(date: Date(timeIntervalSince1970: 1_000))
         let b = store.newSheet(date: Date(timeIntervalSince1970: 2_000))
         store.delete(b)
@@ -79,20 +98,20 @@ struct CalcStoreTests {
 
     @Test("改名忽略空白，其它照常落盘")
     func renameIgnoresBlank() {
-        let (store, defaults, suite) = makeCalcStore()
-        defer { cleanupCalc(defaults, suite) }
+        let (store, fixture) = makeCalcStore()
+        defer { fixture.cleanup() }
         let id = store.newSheet()
         store.rename(id, to: "   ")
         #expect(store.selectedSheet?.name == CalcSheet.defaultName(date: store.sheets[0].createdAt))
         store.rename(id, to: "面料报价")
         #expect(store.selectedSheet?.name == "面料报价")
-        #expect(CalcStore(defaults: defaults).sheets.first?.name == "面料报价")
+        #expect(fixture.makeStore().sheets.first?.name == "面料报价")
     }
 
     @Test("在指定行之后插行")
     func insertAfterRow() {
-        let (store, defaults, suite) = makeCalcStore()
-        defer { cleanupCalc(defaults, suite) }
+        let (store, fixture) = makeCalcStore()
+        defer { fixture.cleanup() }
         store.newSheet()
         let first = store.selectedSheet!.rows[0]
         let added = store.insertRow(after: first.id, expression: "2+3")
@@ -103,8 +122,8 @@ struct CalcStoreTests {
 
     @Test("删行后至少留一行空的，打字的地方不会消失")
     func deleteRowKeepsOneLine() {
-        let (store, defaults, suite) = makeCalcStore()
-        defer { cleanupCalc(defaults, suite) }
+        let (store, fixture) = makeCalcStore()
+        defer { fixture.cleanup() }
         store.newSheet()
         let only = store.selectedSheet!.rows[0]
         store.deleteRow(only.id)
@@ -114,8 +133,8 @@ struct CalcStoreTests {
 
     @Test("⌘R 删行可撤销，撤销把行放回原位")
     func undoRestoresPosition() {
-        let (store, defaults, suite) = makeCalcStore()
-        defer { cleanupCalc(defaults, suite) }
+        let (store, fixture) = makeCalcStore()
+        defer { fixture.cleanup() }
         store.newSheet()
         let head = store.selectedSheet!.rows[0]
         let middle = store.insertRow(after: head.id, expression: "10*5")
@@ -130,8 +149,8 @@ struct CalcStoreTests {
 
     @Test("删空行不进撤销栈")
     func emptyRowsSkipUndo() {
-        let (store, defaults, suite) = makeCalcStore()
-        defer { cleanupCalc(defaults, suite) }
+        let (store, fixture) = makeCalcStore()
+        defer { fixture.cleanup() }
         store.newSheet()
         let blank = store.insertRow(after: nil)
         store.deleteRow(blank.id)
@@ -140,8 +159,8 @@ struct CalcStoreTests {
 
     @Test("超过 50 张裁最久的，但绝不动当前这张")
     func retentionKeepsCurrent() {
-        let (store, defaults, suite) = makeCalcStore()
-        defer { cleanupCalc(defaults, suite) }
+        let (store, fixture) = makeCalcStore()
+        defer { fixture.cleanup() }
         for index in 0..<40 { store.newSheet(date: Date(timeIntervalSince1970: 1_000 + Double(index))) }
         let pinned = store.newSheet(date: Date(timeIntervalSince1970: 900))
         store.selectedSheetID = pinned
@@ -152,8 +171,8 @@ struct CalcStoreTests {
 
     @Test("搜索命中张名与任意一行的式子")
     func searchMatchesNamesAndRows() {
-        let (store, defaults, suite) = makeCalcStore()
-        defer { cleanupCalc(defaults, suite) }
+        let (store, fixture) = makeCalcStore()
+        defer { fixture.cleanup() }
         let a = store.newSheet()
         store.rename(a, to: "报价")
         let b = store.newSheet()
@@ -166,8 +185,8 @@ struct CalcStoreTests {
 
     @Test("归档的张不在默认列表里")
     func archivedSeparated() {
-        let (store, defaults, suite) = makeCalcStore()
-        defer { cleanupCalc(defaults, suite) }
+        let (store, fixture) = makeCalcStore()
+        defer { fixture.cleanup() }
         let id = store.newSheet()
         #expect(store.activeSheets.count == 1)
         store.setArchived(id, true)
@@ -177,8 +196,8 @@ struct CalcStoreTests {
 
     @Test("整张导出为「式子 = 结果」，算不出的只留等号")
     func plainTextExport() {
-        let (store, defaults, suite) = makeCalcStore()
-        defer { cleanupCalc(defaults, suite) }
+        let (store, fixture) = makeCalcStore()
+        defer { fixture.cleanup() }
         store.newSheet()
         let first = store.selectedSheet!.rows[0]
         store.updateRow(first.id, expression: "23+12")
@@ -190,20 +209,20 @@ struct CalcStoreTests {
 
     @Test("小数位与千分位偏好落盘")
     func displayPreferencesPersist() {
-        let (store, defaults, suite) = makeCalcStore()
-        defer { cleanupCalc(defaults, suite) }
+        let (store, fixture) = makeCalcStore()
+        defer { fixture.cleanup() }
         #expect(store.scale == .two)
         store.scale = .four
         store.groupingEnabled = true
-        let reopened = CalcStore(defaults: defaults)
+        let reopened = fixture.makeStore()
         #expect(reopened.scale == .four)
         #expect(reopened.groupingEnabled)
     }
 
     @Test("默认小数位是 2")
     func defaultScaleIsTwo() {
-        let (store, defaults, suite) = makeCalcStore()
-        defer { cleanupCalc(defaults, suite) }
+        let (store, fixture) = makeCalcStore()
+        defer { fixture.cleanup() }
         #expect(store.scale == .two)
     }
 }
@@ -213,8 +232,8 @@ struct CalcStoreTests {
 struct CalcArchiveSearchTests {
     @Test("归档的张从在用列表移到归档列表，取消归档能回来")
     func archiveRoundTrip() {
-        let (store, defaults, suite) = makeCalcStore()
-        defer { cleanupCalc(defaults, suite) }
+        let (store, fixture) = makeCalcStore()
+        defer { fixture.cleanup() }
         let id = store.newSheet(date: Date(timeIntervalSince1970: 1_000))
         store.newSheet(date: Date(timeIntervalSince1970: 2_000))
         #expect(store.activeSheets.count == 2)
@@ -230,19 +249,19 @@ struct CalcArchiveSearchTests {
 
     @Test("归档状态重开还在")
     func archiveStatePersists() {
-        let (store, defaults, suite) = makeCalcStore()
-        defer { cleanupCalc(defaults, suite) }
+        let (store, fixture) = makeCalcStore()
+        defer { fixture.cleanup() }
         let id = store.newSheet(date: Date(timeIntervalSince1970: 1_000))
         store.setArchived(id, true)
-        let reopened = CalcStore(defaults: defaults)
+        let reopened = fixture.makeStore()
         #expect(reopened.archivedSheets.map(\.id) == [id])
         #expect(reopened.activeSheets.isEmpty)
     }
 
     @Test("裁名额只数在用的张，归档的不会被静默删掉")
     func retentionCountsActiveOnly() {
-        let (store, defaults, suite) = makeCalcStore()
-        defer { cleanupCalc(defaults, suite) }
+        let (store, fixture) = makeCalcStore()
+        defer { fixture.cleanup() }
         store.retention = 3
         let archivedID = store.newSheet(date: Date(timeIntervalSince1970: 1_000))
         let doomedID = store.newSheet(date: Date(timeIntervalSince1970: 2_000))
@@ -258,8 +277,8 @@ struct CalcArchiveSearchTests {
 
     @Test("搜名字与搜式子都能命中，空词等于全部在用张")
     func searchMatchesNameAndExpression() {
-        let (store, defaults, suite) = makeCalcStore()
-        defer { cleanupCalc(defaults, suite) }
+        let (store, fixture) = makeCalcStore()
+        defer { fixture.cleanup() }
         let a = store.newSheet(date: Date(timeIntervalSince1970: 1_000))
         store.rename(a, to: "春季报价")
         store.insertRow(after: store.selectedSheet?.rows.first?.id, expression: "1200*3")
@@ -273,4 +292,33 @@ struct CalcArchiveSearchTests {
         store.setArchived(a, true)
         #expect(store.sheet(matching: "报价").isEmpty)
     }
+
+    @Test("旧 UserDefaults 里的稿纸与显示偏好一次性迁入 Features/calc 并删旧键")
+    func legacyDefaultsMigration() throws {
+        let fixture = CalcFixture()
+        defer { fixture.cleanup() }
+        let sheet = CalcSheet(name: "旧稿纸", rows: [CalcRow(expression: "1+2")])
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        fixture.legacyDefaults.set(try encoder.encode([sheet]), forKey: "calc.sheets.v1")
+        fixture.legacyDefaults.set(sheet.id.uuidString, forKey: "calc.lastSheetID.v1")
+        fixture.legacyDefaults.set(4, forKey: "calc.scale.v1")
+        fixture.legacyDefaults.set(true, forKey: "calc.grouping.v1")
+
+        let store = fixture.makeStore()
+        #expect(store.sheets.map(\.id) == [sheet.id])
+        #expect(store.selectedSheetID == sheet.id)
+        #expect(store.scale == .four)
+        #expect(store.groupingEnabled)
+        #expect(FileManager.default.fileExists(atPath: fixture.directory.appendingPathComponent("sheets.json").path))
+        for key in ["calc.sheets.v1", "calc.lastSheetID.v1", "calc.scale.v1", "calc.grouping.v1"] {
+            #expect(fixture.legacyDefaults.object(forKey: key) == nil, "旧键 \(key) 应已删除")
+        }
+
+        // 文件已存在后再来旧键：不覆盖新数据，旧键也不会被删（幂等、可回退）。
+        fixture.legacyDefaults.set(false, forKey: "calc.grouping.v1")
+        let reopened = fixture.makeStore()
+        #expect(reopened.groupingEnabled)
+    }
+
 }

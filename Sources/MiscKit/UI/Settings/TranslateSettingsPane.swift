@@ -3,7 +3,7 @@ import SwiftUI
 
 /// 翻译功能详情：引擎选择、离线模型下载与内存管理、关键词；剪贴板自动翻译属于翻译自己的配置。
 struct TranslateSettingsPane: View {
-    @Bindable var settings: AppSettings
+    @Bindable var settings: TranslationPreferences
     @Environment(\.appLanguage) private var appLanguage
     @State private var showDeleteConfirm = false
 
@@ -12,9 +12,9 @@ struct TranslateSettingsPane: View {
 
     private var engineBinding: Binding<TranslationEngineKind> {
         Binding(
-            get: { TranslationEngineKind.effective(for: settings.translateEngine) },
+            get: { TranslationEngineKind.effective(for: settings.engine) },
             set: { kind in
-                settings.translateEngine = kind.rawValue
+                settings.engine = kind.rawValue
                 if kind == .system {
                     LocalModelRuntime.shared.unload()
                 } else {
@@ -45,7 +45,7 @@ struct TranslateSettingsPane: View {
                 FeatureKeywordSectionHeader(toolID: .translate)
             }
             Section(L10n.Translation.settingsSection) {
-                Toggle(L10n.Translation.clipboardAutoToggle, isOn: $settings.translateClipboardAuto)
+                Toggle(L10n.Translation.clipboardAutoToggle, isOn: $settings.clipboardAuto)
                     .toggleStyle(.switch)
                     .disabled(!TranslationPlatform.isAvailable)
             }

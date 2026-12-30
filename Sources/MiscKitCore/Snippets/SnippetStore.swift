@@ -1,13 +1,19 @@
 import Foundation
 import Observation
 
-/// 文本片段存储：`Application Support/MiscKit/snippets.json`。
+/// 文本片段存储：功能自己的目录 `Features/snippet/snippets.json`。
+/// 旧版放在支持目录根部的 `snippets.json` 首次加载时一次性复制到这里（旧文件保留一个版本，回退安全）。
 @MainActor
 @Observable
 public final class SnippetStore {
     public static let shared = SnippetStore(isAppShared: true)
 
     public static var defaultFileURL: URL {
+        FeatureStorage.standard(for: .snippet).file("snippets.json")
+    }
+
+    /// 旧版文件位置（只读：迁移来源与迁移失败时的只读兜底）。
+    public static var legacyFileURL: URL {
         AppStoragePaths.file("snippets.json")
     }
 
@@ -23,12 +29,13 @@ public final class SnippetStore {
 
     public init(fileURL: URL = SnippetStore.defaultFileURL,
                 quicklinkOwner: @escaping (String) -> String? = { _ in nil },
-                featureCustomKeywords: @escaping () -> [String: [String]] = { [:] }) {
+                featureCustomKeywords: @escaping () -> [String: [String]] = { [:] },
+                legacyFileURL: URL? = nil) {
         self.fileURL = fileURL
         self.isAppShared = false
         self.quicklinkOwner = quicklinkOwner
         self.featureCustomKeywords = featureCustomKeywords
-        snippets = Self.load(from: fileURL)
+        snippets = Self.loadOrMigrate(fileURL: fileURL, legacyFileURL: legacyFileURL)
     }
 
     private init(isAppShared: Bool) {
@@ -36,7 +43,16 @@ public final class SnippetStore {
         self.isAppShared = isAppShared
         self.quicklinkOwner = { _ in nil }
         self.featureCustomKeywords = { [:] }
-        snippets = Self.load(from: Self.defaultFileURL)
+        snippets = Self.loadOrMigrate(fileURL: Self.defaultFileURL, legacyFileURL: Self.legacyFileURL)
+    }
+
+    private static func loadOrMigrate(fileURL: URL, legacyFileURL: URL?) -> [Snippet] {
+        if let legacyFileURL, legacyFileURL != fileURL {
+            FeatureBlob(fileURL: fileURL).migrateLegacyFile(legacyURL: legacyFileURL)
+        }
+        if FileManager.default.fileExists(atPath: fileURL.path) { return load(from: fileURL) }
+        if let legacyFileURL { return load(from: legacyFileURL) }
+        return []
     }
 
     public func snippet(keyword: String) -> Snippet? {

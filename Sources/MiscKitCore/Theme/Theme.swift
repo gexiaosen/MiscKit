@@ -57,9 +57,14 @@ public enum Theme {
         case .meeting: return Palette.pink
         case .githubStars: return Palette.teal
         case .translate: return Palette.blue
+        case .networkMonitor: return Palette.blue
         default: return Palette.graphite
         }
     }
+
+    /// 流量图表的下载/上传两条色：下载用系统蓝、上传用系统橙，深浅外观自动适配，视图层不再写字面色。
+    public static var trafficDownload: Color { Palette.blue }
+    public static var trafficUpload: Color { Palette.amber }
 
     /// 压在墨色上的字：浅色外观为白、深色外观为近黑，跟着 `ink` 反向走。
     public static var inkInverted: Color { Color(nsColor: .textBackgroundColor) }

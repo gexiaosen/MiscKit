@@ -31,19 +31,16 @@ public final class OTPBackupManager {
     public private(set) var snapshotExists = false
 
     private let store: OTPStore
-    private let settings: AppSettings
     private let fileStore: OTPBackupFileStore
     private let keyStore: KeychainSecretStore
     private var scheduledTask: Task<Void, Never>?
 
     public init(store: OTPStore = .shared,
-                settings: AppSettings = .shared,
                 fileStore: OTPBackupFileStore = OTPBackupFileStore(),
                 keyStore: KeychainSecretStore = KeychainSecretStore(
                     service: OTPBackupCrypto.localKeyServiceForCurrentBundle,
                     synchronizesToCloud: false)) {
         self.store = store
-        self.settings = settings
         self.fileStore = fileStore
         self.keyStore = keyStore
         refreshStatus()
@@ -55,19 +52,26 @@ public final class OTPBackupManager {
         FileManager.default.fileExists(atPath: fileStore.lastGoodURL.path)
     }
 
-    /// 启动时调用：刷新状态，并在开启自动快照时补一份。
-    /// 没有账户且从没备份过时不写空文件，避免用户一打开就多一个无意义文件。
+    /// 启动时调用（由 OTP 功能生命周期按开关驱动）：接上账户变更回调、刷新状态，
+    /// 并在开启自动快照时补一份。没有账户且从没备份过时不写空文件。
     public func start() {
+        store.onBackupNeeded = { [weak self] in self?.scheduleSnapshot() }
         refreshStatus()
-        guard settings.otpBackupEnabled else { return }
+        guard store.backupEnabled else { return }
         if !store.allAccounts.isEmpty || snapshotExists {
             scheduleSnapshot()
         }
     }
 
+    /// 关闭功能 / 退出时调用：取消待写快照并断开账户变更回调，不再后台碰磁盘。
+    public func stop() {
+        cancelScheduledSnapshot()
+        store.onBackupNeeded = nil
+    }
+
     /// 账户变更后 2 秒防抖。连续导入/拖动排序只写一份，避免每次按键都碰磁盘。
     public func scheduleSnapshot() {
-        guard settings.otpBackupEnabled else { return }
+        guard store.backupEnabled else { return }
         scheduledTask?.cancel()
         scheduledTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(2))
@@ -85,7 +89,7 @@ public final class OTPBackupManager {
     /// 用户主动点“立即备份”也应当执行。
     public func snapshotNow(force: Bool = false) async {
         guard !isWorking else { return }
-        guard force || settings.otpBackupEnabled else { return }
+        guard force || store.backupEnabled else { return }
         isWorking = true
         defer { isWorking = false }
         do {

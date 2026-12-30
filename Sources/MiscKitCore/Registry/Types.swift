@@ -29,6 +29,7 @@ public extension ToolID {
     static let dictionary = ToolID("dictionary")
     static let githubStars = ToolID("githubStars")
     static let translate = ToolID("translate")
+    static let networkMonitor = ToolID("networkMonitor")
 }
 
 /// 工具声明的敏感能力标签，用于设置展示与参评撤销；不是系统权限或安全沙箱。

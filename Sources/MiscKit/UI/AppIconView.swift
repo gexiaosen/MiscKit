@@ -7,6 +7,10 @@ enum AppIconCache {
     private static let images: NSCache<NSURL, NSImage> = {
         let cache = NSCache<NSURL, NSImage>()
         cache.countLimit = 256
+        // 按像素成本封顶（24MB）：张数上限挡不住一张 1024 图标的多表示位图。
+        cache.totalCostLimit = 24 * 1024 * 1024
+        // 首次用到缓存时顺手登记：系统内存压力来了就整体清空，按需重建即可。
+        CachePressureCenter.shared.register { cache.removeAllObjects() }
         return cache
     }()
 
@@ -20,7 +24,7 @@ enum AppIconCache {
         let box = await Task.detached(priority: .userInitiated) {
             ImageBox(image: NSWorkspace.shared.icon(forFile: url.path))
         }.value
-        images.setObject(box.image, forKey: url as NSURL)
+        images.setObject(box.image, forKey: url as NSURL, cost: imagePixelCost(box.image))
         return box.image
     }
 }

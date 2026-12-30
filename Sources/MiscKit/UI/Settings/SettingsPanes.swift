@@ -409,7 +409,7 @@ struct PermissionsSettingsContent: View {
 
 /// 喝水 / 站立两套计划的完整设置。改完立刻广播重排，不用等下一次对齐。
 struct ReminderSettingsPane: View {
-    @Bindable var settings: AppSettings
+    @Bindable var settings: ReminderPreferences
     @Environment(\.appLanguage) private var appLanguage
     /// 分钟框与时间框共用同一个宽度；两行才会左右都齐。
     private static let inputBoxWidth: CGFloat = 64

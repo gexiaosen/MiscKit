@@ -1,15 +1,21 @@
 import Foundation
 import Observation
 
-/// OTP 账户的唯一真相：元数据在 UserDefaults，密钥在 `SecretStoring`。
-/// 两者必须同生共死，所以所有写入都走这里，视图不许自己碰钥匙串。
+/// OTP 账户的唯一真相：元数据在功能自己的目录 `OTP/`（`accounts.json` + `settings.json`），
+/// 密钥在 `SecretStoring`（Keychain service 不变）。两者必须同生共死，所以所有写入都走这里，
+/// 视图不许自己碰钥匙串。旧版存在标准 `UserDefaults` 的 `otp.accounts.v1` / `otp.driftOffset.v1`
+/// 首次加载时一次性迁入并删除旧键。
 @MainActor
 @Observable
 public final class OTPStore {
-    private let defaults: UserDefaults
+    private static let metadataKey = "otp.accounts.v1"
+    private static let offsetKey = "otp.driftOffset.v1"
+    /// 自动快照开关：沿用旧键名迁入 `OTP/settings.json`（FeatureSettings 按原键名落盘）。
+    private static let backupEnabledKey = "settings.otpBackupEnabled"
+
+    private let settings: FeatureSettings
+    private let metadataBlob: FeatureBlob
     private let secrets: SecretStoring
-    private let metadataKey = "otp.accounts.v1"
-    private let offsetKey = "otp.driftOffset.v1"
 
     public private(set) var accounts: [OTPAccount] = []
     /// 回收站：已删除但仍在 30 天保留期内。密钥仍在 Keychain，恢复不需要重新输入。
@@ -17,9 +23,14 @@ public final class OTPStore {
     /// 用户手动校准的时间偏移（秒）。正数=本机时钟慢了，需要往前拨。
     public var driftOffset: TimeInterval {
         didSet {
-            defaults.set(driftOffset, forKey: offsetKey)
+            settings.set(Self.offsetKey, double: driftOffset)
             onBackupNeeded?()
         }
+    }
+    /// 本地自动加密快照。默认开启：日常无感，只在本机防误删/导入事故。
+    /// 换机与灾备仍走手动口令导出，不把这份快照当成可带走的备份。
+    public var backupEnabled: Bool {
+        didSet { settings.set(Self.backupEnabledKey, bool: backupEnabled) }
     }
     public var lastError: String?
     /// 账户或漂移发生变化时的通知。备份调度器挂在这里做 2 秒防抖；
@@ -29,20 +40,31 @@ public final class OTPStore {
     /// iCloud 钥匙串没开时为 false：码照样能出，但不会同步到其他设备。
     public var synchronizesToCloud: Bool { secrets.synchronizesToCloud }
 
-    public static let shared = OTPStore(defaults: .standard,
-                                        secrets: KeychainSecretStore(
-                                            service: KeychainSecretStore.serviceForCurrentBundle))
+    public static let shared = OTPStore(
+        storage: FeatureStorage.standard(for: .otp, legacyDirectoryName: "OTP"),
+        legacyDefaults: .standard,
+        secrets: KeychainSecretStore(service: KeychainSecretStore.serviceForCurrentBundle))
 
-    /// 测试用注入点。
-    public init(defaults: UserDefaults, secrets: SecretStoring) {
-        self.defaults = defaults
+    /// 生产与测试的统一注入点：数据落 `storage.directory`（生产统一为 `Features/otp/`，旧 `OTP/` 首次访问时迁入并保留）；
+    /// 传入 `legacyDefaults` 时把旧键一次性迁入。
+    public init(storage: FeatureStorage, legacyDefaults: UserDefaults? = nil, secrets: SecretStoring) {
+        let blob = FeatureBlob(fileURL: storage.file("accounts.json"))
+        let settings = storage.settings()
+        if let legacyDefaults {
+            settings.migrateLegacy(defaults: legacyDefaults,
+                                   keys: [Self.offsetKey, Self.backupEnabledKey])
+            blob.migrateLegacyData(defaults: legacyDefaults, key: Self.metadataKey)
+        }
+        self.metadataBlob = blob
+        self.settings = settings
         self.secrets = secrets
-        self.driftOffset = defaults.object(forKey: offsetKey) as? Double ?? 0
+        self.driftOffset = settings.double(Self.offsetKey, default: 0)
+        self.backupEnabled = settings.bool(Self.backupEnabledKey, default: true)
         reload()
     }
 
     public func reload() {
-        guard let data = defaults.data(forKey: metadataKey),
+        guard let data = metadataBlob.load(),
               let decoded = try? JSONDecoder().decode([OTPAccount].self, from: data) else {
             accounts = []
             trashed = []
@@ -297,7 +319,7 @@ public final class OTPStore {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         if let data = try? encoder.encode(accounts + trashed) {
-            defaults.set(data, forKey: metadataKey)
+            metadataBlob.save(data)
         }
         onBackupNeeded?()
     }

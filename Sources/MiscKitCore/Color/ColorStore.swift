@@ -3,20 +3,32 @@ import Observation
 
 /// 收藏的颜色。只存色值本身（十六进制），不存来源与名字 ——
 /// 名字是别人的色板说法，收藏的是"我要反复用的这一格"。
+///
+/// 存储：功能自己的目录（`Features/color/favorites.json`，`FeatureBlob`）；
+/// 旧版存在标准 `UserDefaults` 的 `color.favorites.v1` 在首次加载时一次性迁入并删除旧键。
 @MainActor
 @Observable
 public final class ColorStore {
-    public static let shared = ColorStore()
+    public static let shared = ColorStore(storage: .standard(for: .color), legacyDefaults: .standard)
 
-    private let defaults: UserDefaults
-    private let key = "color.favorites.v1"
+    private static let legacyKey = "color.favorites.v1"
+
+    private let blob: FeatureBlob
     /// 上限只是防呆：收藏夹是给人翻的，不是数据库
     public let retention = 120
 
     public private(set) var favorites: [ColorValue] = []
 
-    public init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
+    public init(storage: FeatureStorage, legacyDefaults: UserDefaults? = nil) {
+        let blob = FeatureBlob(fileURL: storage.file("favorites.json"))
+        if let legacyDefaults {
+            blob.migrateLegacy(defaults: legacyDefaults, key: Self.legacyKey) { legacy in
+                guard let array = legacy as? [Any] else { return nil }
+                let hexes = array.compactMap { $0 as? String }
+                return try? JSONEncoder().encode(hexes)
+            }
+        }
+        self.blob = blob
         reload()
     }
 
@@ -52,11 +64,13 @@ public final class ColorStore {
     }
 
     private func reload() {
-        guard let stored = defaults.array(forKey: key) as? [String] else { return }
+        guard let data = blob.load(),
+              let stored = try? JSONDecoder().decode([String].self, from: data) else { return }
         favorites = stored.compactMap { ColorValue(hex: $0) }
     }
 
     private func persist() {
-        defaults.set(favorites.map(\.hexString), forKey: key)
+        guard let data = try? JSONEncoder().encode(favorites.map(\.hexString)) else { return }
+        blob.save(data)
     }
 }

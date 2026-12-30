@@ -1,12 +1,19 @@
 import Foundation
 import Observation
 
+/// 网址别名存储：功能自己的目录 `Features/quicklink/quicklinks.json`。
+/// 旧版放在支持目录根部的 `quicklinks.json` 首次加载时一次性复制到这里（旧文件保留一个版本，回退安全）。
 @MainActor
 @Observable
 public final class QuicklinkStore {
     public static let shared = QuicklinkStore(isAppShared: true)
 
     public static var defaultFileURL: URL {
+        FeatureStorage.standard(for: .quicklink).file("quicklinks.json")
+    }
+
+    /// 旧版文件位置（只读：迁移来源与迁移失败时的只读兜底）。
+    public static var legacyFileURL: URL {
         AppStoragePaths.file("quicklinks.json")
     }
 
@@ -19,12 +26,13 @@ public final class QuicklinkStore {
 
     public init(fileURL: URL = QuicklinkStore.defaultFileURL,
                 snippetOwner: @escaping (String) -> String? = { _ in nil },
-                featureCustomKeywords: @escaping () -> [String: [String]] = { [:] }) {
+                featureCustomKeywords: @escaping () -> [String: [String]] = { [:] },
+                legacyFileURL: URL? = nil) {
         self.fileURL = fileURL
         self.isAppShared = false
         self.snippetOwner = snippetOwner
         self.featureCustomKeywords = featureCustomKeywords
-        links = Self.load(from: fileURL)
+        links = Self.loadOrMigrate(fileURL: fileURL, legacyFileURL: legacyFileURL)
     }
 
     private init(isAppShared: Bool) {
@@ -32,7 +40,16 @@ public final class QuicklinkStore {
         self.isAppShared = isAppShared
         self.snippetOwner = { _ in nil }
         self.featureCustomKeywords = { [:] }
-        links = Self.load(from: Self.defaultFileURL)
+        links = Self.loadOrMigrate(fileURL: Self.defaultFileURL, legacyFileURL: Self.legacyFileURL)
+    }
+
+    private static func loadOrMigrate(fileURL: URL, legacyFileURL: URL?) -> [Quicklink] {
+        if let legacyFileURL, legacyFileURL != fileURL {
+            FeatureBlob(fileURL: fileURL).migrateLegacyFile(legacyURL: legacyFileURL)
+        }
+        if FileManager.default.fileExists(atPath: fileURL.path) { return load(from: fileURL) }
+        if let legacyFileURL { return load(from: legacyFileURL) }
+        return []
     }
 
     public func link(keyword: String) -> Quicklink? {

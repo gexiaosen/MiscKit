@@ -3,15 +3,6 @@ import Testing
 
 @testable import MiscKitCore
 
-private func makeDefaults() -> (defaults: UserDefaults, suite: String) {
-    let suite = "misckit-filestores-\(UUID().uuidString)"
-    return (UserDefaults(suiteName: suite)!, suite)
-}
-
-private func cleanup(_ defaults: UserDefaults, _ suite: String) {
-    defaults.removePersistentDomain(forName: suite)
-}
-
 private func makeTempDir() throws -> URL {
     let url = FileManager.default.temporaryDirectory
         .appendingPathComponent("misckit-filestores-\(UUID().uuidString)", isDirectory: true)
@@ -25,17 +16,16 @@ private func makeFile(_ name: String, in dir: URL) throws -> URL {
     return url
 }
 
-/// 三个存储都从 `UserDefaults` 读，测试一律用独立 suite，不许碰真实域。
+/// 三个存储各落自己文件（`Features/files/*.json`），测试一律注入临时文件，不碰真实域。
 /// 涉及"文件是否存在"的路径都落在真实临时目录里：`pruneMissing` 是按磁盘现状判断的。
 @MainActor
 @Suite("文件：最近打开、固定、别名与搜索偏好")
 struct FileStoresTests {
     @Test("最近打开：重复项提到最前，只留 9 条")
     func recentsDedupAndCap() throws {
-        let (defaults, suite) = makeDefaults()
         let dir = try makeTempDir()
-        defer { cleanup(defaults, suite); try? FileManager.default.removeItem(at: dir) }
-        let store = FileHistoryStore(defaults: defaults)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = FileHistoryStore(fileURL: dir.appendingPathComponent("history.json"))
 
         var urls: [URL] = []
         for index in 0..<11 {
@@ -56,10 +46,9 @@ struct FileStoresTests {
 
     @Test("候选：固定排在最近前面，同一路径只出现一次")
     func candidatesPinFirstThenRecents() throws {
-        let (defaults, suite) = makeDefaults()
         let dir = try makeTempDir()
-        defer { cleanup(defaults, suite); try? FileManager.default.removeItem(at: dir) }
-        let store = FileHistoryStore(defaults: defaults)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = FileHistoryStore(fileURL: dir.appendingPathComponent("history.json"))
         let a = try makeFile("a.txt", in: dir)
         let b = try makeFile("b.txt", in: dir)
 
@@ -80,27 +69,27 @@ struct FileStoresTests {
 
     @Test("重开时把已经不存在的路径清掉")
     func prunesMissingPathsOnLoad() throws {
-        let (defaults, suite) = makeDefaults()
         let dir = try makeTempDir()
-        defer { cleanup(defaults, suite); try? FileManager.default.removeItem(at: dir) }
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let historyURL = dir.appendingPathComponent("history.json")
         let x = try makeFile("x.txt", in: dir)
         let y = try makeFile("y.txt", in: dir)
-        let first = FileHistoryStore(defaults: defaults)
+        let first = FileHistoryStore(fileURL: historyURL)
         first.recordOpen(x)
         first.recordOpen(y)
         #expect(first.recents.count == 2)
 
         try FileManager.default.removeItem(at: y)
-        let second = FileHistoryStore(defaults: defaults)
+        let second = FileHistoryStore(fileURL: historyURL)
         #expect(second.recents.map(\.lastPathComponent) == ["x.txt"])
     }
 
     @Test("别名：设置、覆盖、删除、重开还在；纯空白名字不生效")
     func aliasStoreLifecycle() throws {
-        let (defaults, suite) = makeDefaults()
         let dir = try makeTempDir()
-        defer { cleanup(defaults, suite); try? FileManager.default.removeItem(at: dir) }
-        let store = FileAliasStore(defaults: defaults)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let aliasURL = dir.appendingPathComponent("aliases.json")
+        let store = FileAliasStore(fileURL: aliasURL)
         let first = dir.appendingPathComponent("one", isDirectory: true)
         let second = dir.appendingPathComponent("two", isDirectory: true)
         try FileManager.default.createDirectory(at: first, withIntermediateDirectories: true)
@@ -116,20 +105,20 @@ struct FileStoresTests {
         #expect(store.alias(for: first) == nil, "同名重新指向后旧目录不再有别名")
         #expect(store.alias(for: second) == "报价")
 
-        let reopened = FileAliasStore(defaults: defaults)
+        let reopened = FileAliasStore(fileURL: aliasURL)
         #expect(reopened.alias(for: second) == "报价", "别名要落盘")
 
         reopened.remove("报价")
         #expect(reopened.alias(for: second) == nil)
-        #expect(FileAliasStore(defaults: defaults).alias(for: second) == nil, "删除也要落盘")
+        #expect(FileAliasStore(fileURL: aliasURL).alias(for: second) == nil, "删除也要落盘")
     }
 
     @Test("搜索偏好：目录去重、删空回全盘、重开还在")
     func searchSettingsLifecycle() throws {
-        let (defaults, suite) = makeDefaults()
         let dir = try makeTempDir()
-        defer { cleanup(defaults, suite); try? FileManager.default.removeItem(at: dir) }
-        let store = FileSearchSettings(defaults: defaults)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let settingsURL = dir.appendingPathComponent("search-settings.json")
+        let store = FileSearchSettings(fileURL: settingsURL)
         #expect(store.scope == .mac)
         #expect(store.sort == .relevance)
         #expect(store.viewMode == .split)
@@ -143,7 +132,7 @@ struct FileStoresTests {
         store.sort = .name
         store.sortAscending = false
         store.viewMode = .list
-        let reopened = FileSearchSettings(defaults: defaults)
+        let reopened = FileSearchSettings(fileURL: settingsURL)
         #expect(reopened.scope == .folders)
         #expect(reopened.sort == .name)
         #expect(reopened.sortAscending == false, "方向必须跟着字段一起记住")
@@ -153,7 +142,7 @@ struct FileStoresTests {
         reopened.removeDirectory(dir)
         #expect(reopened.directories.isEmpty)
         #expect(reopened.scope == .mac, "删光指定目录要退回全盘，否则搜索范围是空的")
-        #expect(FileSearchSettings(defaults: defaults).scope == .mac)
+        #expect(FileSearchSettings(fileURL: settingsURL).scope == .mac)
     }
 
     @Test("排序方向：字段各有默认，相关度不给切")

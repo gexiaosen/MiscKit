@@ -83,15 +83,28 @@ struct CalcInlineTests {
 }
 
 @MainActor
-private func makeInlineCalcStore() -> (CalcStore, UserDefaults, String) {
-    let suite = "misckit-calc-inline-tests-\(UUID().uuidString)"
-    let defaults = UserDefaults(suiteName: suite)!
-    return (CalcStore(defaults: defaults), defaults, suite)
+private final class InlineCalcFixture {
+    let directory: URL
+
+    init() {
+        directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("misckit-calc-inline-tests-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    func makeStore() -> CalcStore {
+        CalcStore(storage: FeatureStorage(id: .calc, directory: directory))
+    }
+
+    func cleanup() {
+        try? FileManager.default.removeItem(at: directory)
+    }
 }
 
 @MainActor
-private func cleanupInlineCalc(_ defaults: UserDefaults, _ suite: String) {
-    defaults.removePersistentDomain(forName: suite)
+private func makeInlineCalcStore() -> (store: CalcStore, fixture: InlineCalcFixture) {
+    let fixture = InlineCalcFixture()
+    return (fixture.makeStore(), fixture)
 }
 
 @MainActor
@@ -99,8 +112,8 @@ private func cleanupInlineCalc(_ defaults: UserDefaults, _ suite: String) {
 struct CalcLauncherAppendTests {
     @Test("没有稿纸时新建一张，追加原式并留好下一空行")
     func createsSheetWhenEmpty() throws {
-        let (store, defaults, suite) = makeInlineCalcStore()
-        defer { cleanupInlineCalc(defaults, suite) }
+        let (store, fixture) = makeInlineCalcStore()
+        defer { fixture.cleanup() }
         #expect(store.sheets.isEmpty)
 
         let next = try #require(store.appendFromLauncher("  1+2  "))
@@ -108,13 +121,13 @@ struct CalcLauncherAppendTests {
         #expect(store.selectedSheet?.rows.map(\.expression) == ["1+2", ""])
         #expect(store.selectedSheet?.rows.last?.id == next.id)
         #expect(next.expression.isEmpty)
-        #expect(try CalcStore(defaults: defaults).selectedSheet?.rows.map(\.expression) == ["1+2", ""])
+        #expect(try fixture.makeStore().selectedSheet?.rows.map(\.expression) == ["1+2", ""])
     }
 
     @Test("连续记入只保留一条末尾空行，重复原式不重复追加")
     func appendsAndDeduplicates() throws {
-        let (store, defaults, suite) = makeInlineCalcStore()
-        defer { cleanupInlineCalc(defaults, suite) }
+        let (store, fixture) = makeInlineCalcStore()
+        defer { fixture.cleanup() }
         _ = store.appendFromLauncher("1+2")
         let second = try #require(store.appendFromLauncher("3+4"))
         _ = store.appendFromLauncher("3+4")
@@ -122,15 +135,15 @@ struct CalcLauncherAppendTests {
         _ = store.appendFromLauncher("   ")
 
         #expect(store.selectedSheet?.rows.map(\.expression) == ["1+2", "3+4", ""])
-        let reopened = CalcStore(defaults: defaults)
+        let reopened = fixture.makeStore()
         #expect(reopened.selectedSheet?.rows.map(\.expression) == ["1+2", "3+4", ""])
         #expect(reopened.selectedSheet?.rows.last?.id != second.id)
     }
 
     @Test("启动器带入算式：落到算式行并留好下一空行，重复同式不重复追加")
     func openFromLauncherFocusesExpressionRow() throws {
-        let (store, defaults, suite) = makeInlineCalcStore()
-        defer { cleanupInlineCalc(defaults, suite) }
+        let (store, fixture) = makeInlineCalcStore()
+        defer { fixture.cleanup() }
         let row = try #require(store.openFromLauncher("  1+2  "))
         #expect(row.expression == "1+2")
         #expect(store.selectedSheet?.rows.map(\.expression) == ["1+2", ""])
@@ -143,13 +156,13 @@ struct CalcLauncherAppendTests {
         let second = try #require(store.openFromLauncher("3*4"))
         #expect(second.expression == "3*4")
         #expect(store.selectedSheet?.rows.map(\.expression) == ["1+2", "3*4", ""])
-        #expect(try CalcStore(defaults: defaults).selectedSheet?.rows.map(\.expression) == ["1+2", "3*4", ""])
+        #expect(try fixture.makeStore().selectedSheet?.rows.map(\.expression) == ["1+2", "3*4", ""])
     }
 
     @Test("当前稿纸已归档时落到首个在用稿纸，全归档时新建")
     func avoidsArchivedSelectedSheet() throws {
-        let (store, defaults, suite) = makeInlineCalcStore()
-        defer { cleanupInlineCalc(defaults, suite) }
+        let (store, fixture) = makeInlineCalcStore()
+        defer { fixture.cleanup() }
         let first = store.newSheet(date: Date(timeIntervalSince1970: 1_000))
         let second = store.newSheet(date: Date(timeIntervalSince1970: 2_000))
         store.setArchived(second, true)

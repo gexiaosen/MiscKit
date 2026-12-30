@@ -8,6 +8,7 @@ struct OTPSettingsPane: View {
     @Bindable var settings: AppSettings
 
     var body: some View {
+        let settings = OTPStore.shared
         Form {
             Section {
                 FeatureKeywordEditor(toolID: .otp)
@@ -26,7 +27,7 @@ struct OTPSettingsPane: View {
 /// OTP 备份区的具体内容。只负责把用户的选择交给 `OTPBackupManager`，
 /// 加密、落盘、两阶段恢复都在 Core 里，视图不碰密钥。
 struct OTPBackupSettingsContent: View {
-    @Bindable var settings: AppSettings
+    @Bindable var settings: OTPStore
     @State private var sheet: BackupSheet?
     @State private var errorMessage: String?
     @State private var statusMessage: String?
@@ -36,7 +37,7 @@ struct OTPBackupSettingsContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.Spacing.s) {
-            Toggle(L10n.OTP.Backup.autoSnapshot, isOn: $settings.otpBackupEnabled)
+            Toggle(L10n.OTP.Backup.autoSnapshot, isOn: $settings.backupEnabled)
                 .toggleStyle(.switch)
             Text(L10n.OTP.Backup.autoSnapshotDetail)
                 .font(Type.meta)

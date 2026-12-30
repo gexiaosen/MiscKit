@@ -282,11 +282,24 @@ public enum BuiltinTools {
         AppsTool(), FilesTool(), MeetingTool(), OTPTool(), CalcTool(), ColorTool(),
         JSONTool(), MemoTool(), SnippetTool(),
         ReminderTool(), HostsTool(), SystemTool(), SettingsTool(),
-        QuicklinkTool(), DictionaryTool(), GitHubStarsTool(), TranslateTool(),
+        QuicklinkTool(), DictionaryTool(), GitHubStarsTool(), TranslateTool(), NetworkMonitorTool(),
     ]
 
     public static func registerAll(into registry: ToolRegistry = .shared) {
         for tool in ordered { registry.register(tool) }
+        // 已接入「功能内核契约」的功能在这里注册（一行一个）：存储归属地、工作区声明、
+        // 生命周期与后台任务记账。未接入的功能继续按老路径走（见 docs/architecture-isolation-and-memory.md）。
+        FeatureRegistry.shared.register(NetworkMonitorFeature.self)
+        FeatureRegistry.shared.register(FilesFeature.self)
+        FeatureRegistry.shared.register(TranslateFeature.self)
+        FeatureRegistry.shared.register(HostsFeature.self)
+        FeatureRegistry.shared.register(ReminderFeature.self)
+        FeatureRegistry.shared.register(OTPFeature.self)
+        FeatureRegistry.shared.register(CalcFeature.self)
+        FeatureRegistry.shared.register(ColorFeature.self)
+        FeatureRegistry.shared.register(JSONFeature.self)
+        FeatureRegistry.shared.register(MemoFeature.self)
+        FeatureRegistry.shared.register(GitHubStarsFeature.self)
         // 设置面板要读 294 个 appex，放到后台先扫好；否则第一次按键要等它。
         SettingsPaneIndex.shared.prime()
         // 色板 JSON 51 KB：在启动线程上先解掉，免得第一次敲「色彩」时卡在解码上。

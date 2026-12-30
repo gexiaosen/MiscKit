@@ -13,6 +13,7 @@ final class ReminderCenter {
     static let shared = ReminderCenter()
 
     private let settings = AppSettings.shared
+    private let reminderPreferences = ReminderPreferences.shared
     private let log = ReminderLogStore.shared
     private let calendar = Calendar.current
 
@@ -46,14 +47,15 @@ final class ReminderCenter {
     /// 但两种默认计划照样在跑。
     /// 「功能」页整件关掉时这一样为假 —— 菜单栏倒计时和到点浮层都读它，断一处就全断。
     var isCountdownVisible: Bool {
-        settings.reminderCountdownInMenuBar
+        reminderPreferences.reminderCountdownInMenuBar
             && settings.isEnabled(.reminder)
-            && ReminderKind.allCases.contains { settings.plan(for: $0).enabled }
+            && ReminderKind.allCases.contains { reminderPreferences.plan(for: $0).enabled }
     }
 
     // MARK: 生命周期
 
     func start() {
+        guard timer == nil else { return }
         rescheduleAll()
         // 1 秒对齐：既要按时弹，也要让面板卡的秒级倒计时走得动。
         // 菜单栏只到分钟，`updateRemaining` 比出文字变化才会重绘。
@@ -84,28 +86,23 @@ final class ReminderCenter {
             forName: .misckitReminderSettingsChanged, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.rescheduleAll() }
         })
-        observeFeatureSwitch()
-    }
-
-    /// 「功能」页整件关掉不改任何计划字段，所以那条广播不会发；这里自己盯开关本身。
-    private func observeFeatureSwitch() {
-        withObservationTracking {
-            _ = settings.disabledTools
-        } onChange: { [weak self] in
-            Task { @MainActor in
-                guard let self else { return }
-                // 重新打开从此刻起算：沿用关掉前排的那些时刻，等于把错过的点一次性补弹
-                self.rescheduleAll(treatOverdueAsNow: true)
-                self.observeFeatureSwitch()
-            }
-        }
+        // 功能开关不再在这里自己观察：启停由 `FeatureRegistry` 经 App 侧生命周期驱动，
+        // 关掉即 stop()（停表、撤观察者），重新打开从此刻起算，不补发关掉期间错过的提醒。
     }
 
     func stop() {
         timer?.invalidate()
         timer = nil
-        observers.forEach { NotificationCenter.default.removeObserver($0) }
+        for token in observers {
+            NotificationCenter.default.removeObserver(token)
+            NSWorkspace.shared.notificationCenter.removeObserver(token)
+        }
         observers.removeAll()
+        // 重新打开时与首次启动同一条路：清掉旧快照与旧的排定时刻，从「此刻」重新排。
+        planSnapshots.removeAll()
+        nextFireDates.removeAll()
+        remainingSeconds.removeAll()
+        lastPublishedCountdown = nil
     }
 
     // MARK: 调度
@@ -114,7 +111,7 @@ final class ReminderCenter {
     private func rescheduleAll(treatOverdueAsNow: Bool = false) {
         let now = Date()
         for kind in ReminderKind.allCases {
-            let plan = settings.plan(for: kind)
+            let plan = reminderPreferences.plan(for: kind)
             // 唤醒 = 「计划没变但睡眠错过了」，用 nil 快照强制从此刻重计
             let previous = treatOverdueAsNow ? nil : planSnapshots[kind]
             planSnapshots[kind] = plan
@@ -138,7 +135,7 @@ final class ReminderCenter {
             // 时钟被手动改过、或系统睡过一觉：落后超过 90 秒就重算而不是补弹。
             if now.timeIntervalSince(scheduled) > 90 {
                 nextFireDates[kind] = ReminderScheduler.nextFire(now: now, lastDue: now,
-                                                                plan: settings.plan(for: kind),
+                                                                plan: reminderPreferences.plan(for: kind),
                                                                 calendar: calendar)
                 continue
             }
@@ -162,13 +159,13 @@ final class ReminderCenter {
 
     /// 到点：先判打扰，再弹。被抑制时静默顺延，不记完成也不记稍后。
     private func deliver(kind: ReminderKind, at now: Date) {
-        let plan = settings.plan(for: kind)
+        let plan = reminderPreferences.plan(for: kind)
         let next = ReminderScheduler.nextFire(now: now, lastDue: now, plan: plan, calendar: calendar)
         nextFireDates[kind] = next
 
         let context = Self.currentContext(now: now, settings: settings, calendar: calendar)
         guard !ReminderSuppression.isSuppressed(at: now, context: context,
-                                                blacklist: settings.reminderSuppressionBlacklist,
+                                                blacklist: reminderPreferences.reminderSuppressionBlacklist,
                                                 calendar: calendar) else { return }
         // 锁屏 / 显示器睡眠时浮层叫不出来，这次直接跳过（和睡眠错过不补发一致）
         guard Self.screenCanShowReminder else { return }
@@ -176,7 +173,7 @@ final class ReminderCenter {
     }
 
     private func presentReminder(_ kind: ReminderKind) {
-        let plan = settings.plan(for: kind)
+        let plan = reminderPreferences.plan(for: kind)
         ReminderOverlayController.shared.show(
             kind: kind,
             snoozeMinutes: plan.snoozeMinutes,
@@ -203,7 +200,7 @@ final class ReminderCenter {
         let now = Date()
         log.record(ReminderRecord(kind: kind, date: now, outcome: .completed))
         nextFireDates[kind] = ReminderScheduler.nextFire(now: now, lastDue: now,
-                                                        plan: settings.plan(for: kind),
+                                                        plan: reminderPreferences.plan(for: kind),
                                                         calendar: calendar)
         updateRemaining(now: now)
     }
@@ -211,7 +208,7 @@ final class ReminderCenter {
     /// 稍后：只顺延 snooze 时长，不计入完成次数。
     func markSnoozed(_ kind: ReminderKind) {
         let now = Date()
-        let plan = settings.plan(for: kind)
+        let plan = reminderPreferences.plan(for: kind)
         log.record(ReminderRecord(kind: kind, date: now, outcome: .snoozed))
         nextFireDates[kind] = ReminderScheduler.snoozed(from: now, plan: plan, calendar: calendar)
         updateRemaining(now: now)
@@ -233,7 +230,7 @@ final class ReminderCenter {
         return ReminderContext(
             frontmostBundleID: front?.bundleIdentifier,
             hasFullscreenWindow: hasFullscreenWindow(ownerPID: front?.processIdentifier),
-            focusWindows: settings.reminderFocusWindows.filter(\.isValid).map(\.range))
+            focusWindows: ReminderPreferences.shared.reminderFocusWindows.filter(\.isValid).map(\.range))
     }
 
     /// 前台 App 是否有一个铺满整块屏幕的普通层窗口。只读窗口几何，不需要屏幕录制权限。

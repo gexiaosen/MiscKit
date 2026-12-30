@@ -3,11 +3,11 @@ import Observation
 
 /// 「功能入口关键词」的归属与校验规则。
 /// 文本片段 / 快捷网址的关键词绑定在每条内容上，不由这里管理；
-/// 其余 14 个功能共享「默认词只读保留 + 自定义词追加」模型。
+/// 其余 15 个功能共享「默认词只读保留 + 自定义词追加」模型。
 public enum FeatureKeywordCatalog {
     public static let customizableTools: [ToolID] = [
         .apps, .files, .meeting, .otp, .calc, .color, .json, .memo,
-        .reminder, .hosts, .system, .settings, .dictionary, .githubStars, .translate,
+        .reminder, .hosts, .system, .settings, .dictionary, .githubStars, .translate, .networkMonitor,
     ]
 
     /// 关键词跟随内容条目，不在功能详情里维护第二套功能入口词。
@@ -56,6 +56,8 @@ public enum FeatureKeywordCatalog {
             return ["quicklink", "ql", "网址", "wangzhi"]
         case .translate:
             return ["翻译", "translate", "fanyi", "fy"]
+        case .networkMonitor:
+            return ["net", "netmon", "流量", "traffic", "网络", "liuliang"]
         default:
             return []
         }
@@ -78,6 +80,7 @@ public enum FeatureKeywordCatalog {
         case .dictionary: return L10n.Tools.Dictionary.title
         case .githubStars: return L10n.Tools.GitHubStars.title
         case .translate: return L10n.Tools.Translate.title
+        case .networkMonitor: return L10n.Tools.NetworkMonitor.title
         case .snippet: return L10n.Tools.Snippet.title
         case .quicklink: return L10n.Tools.Quicklink.title
         default: return id.rawValue
@@ -144,19 +147,27 @@ enum ItemKeywordConflict {
 @MainActor
 @Observable
 public final class FeatureKeywordStore {
-    public static let shared = FeatureKeywordStore()
+    public static let shared = FeatureKeywordStore(
+        blob: FeatureBlob(fileURL: FeatureStorage.standard(for: .settings).file("feature-keywords.json")),
+        legacyDefaults: .standard)
 
     private static let storageKey = "settings.featureCustomKeywords"
     private static let maxLength = 20
 
-    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let blob: FeatureBlob
     /// 测试注入：返回占用方展示名；nil 表示不检查内容条目关键词。
     @ObservationIgnored private let externalOwner: ((String) -> String?)?
     public private(set) var custom: [String: [String]] = [:]
 
-    public init(defaults: UserDefaults = .standard,
+    /// 自定义入口词归「设置」功能目录 `Features/settings/feature-keywords.json`；
+    /// 旧版存在标准设置域 `settings.featureCustomKeywords` 的 Data 首次加载时一次性迁入并删旧键。
+    public init(blob: FeatureBlob,
+                legacyDefaults: UserDefaults? = nil,
                 externalOwner: ((String) -> String?)? = nil) {
-        self.defaults = defaults
+        self.blob = blob
+        if let legacyDefaults {
+            blob.migrateLegacyData(defaults: legacyDefaults, key: Self.storageKey)
+        }
         self.externalOwner = externalOwner
         load()
     }
@@ -250,7 +261,7 @@ public final class FeatureKeywordStore {
     }
 
     private func load() {
-        guard let data = defaults.data(forKey: Self.storageKey),
+        guard let data = blob.load(),
               let decoded = try? JSONDecoder().decode([String: [String]].self, from: data) else {
             return
         }
@@ -259,6 +270,6 @@ public final class FeatureKeywordStore {
 
     private func persist() {
         guard let data = try? JSONEncoder().encode(custom) else { return }
-        defaults.set(data, forKey: Self.storageKey)
+        _ = blob.save(data)
     }
 }

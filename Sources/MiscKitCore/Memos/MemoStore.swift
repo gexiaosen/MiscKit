@@ -1,14 +1,21 @@
 import Foundation
 import Observation
 
-/// 备忘存储：`Application Support/MiscKit/memos.json`。
+/// 备忘存储：功能自己的目录 `Features/memo/memos.json`。
 /// 与 QuicklinkStore 同一套路：原子写、坏 JSON 先备份 `.broken` 再当空跑。
+/// 旧版放在支持目录根部的 `memos.json` 首次加载时一次性复制到这里（旧文件保留一个版本，回退安全）。
 @MainActor
 @Observable
 public final class MemoStore {
-    public static let shared = MemoStore()
+    public static let shared = MemoStore(
+        fileURL: MemoStore.defaultFileURL, legacyFileURL: MemoStore.legacyFileURL)
 
     public static var defaultFileURL: URL {
+        FeatureStorage.standard(for: .memo).file("memos.json")
+    }
+
+    /// 旧版文件位置（只读：迁移来源与迁移失败时的只读兜底）。
+    public static var legacyFileURL: URL {
         AppStoragePaths.file("memos.json")
     }
 
@@ -17,9 +24,18 @@ public final class MemoStore {
 
     @ObservationIgnored private let fileURL: URL
 
-    public init(fileURL: URL = MemoStore.defaultFileURL) {
+    public init(fileURL: URL = MemoStore.defaultFileURL, legacyFileURL: URL? = nil) {
         self.fileURL = fileURL
-        memos = Self.load(from: fileURL)
+        if let legacyFileURL, legacyFileURL != fileURL {
+            FeatureBlob(fileURL: fileURL).migrateLegacyFile(legacyURL: legacyFileURL)
+        }
+        if FileManager.default.fileExists(atPath: fileURL.path) {
+            memos = Self.load(from: fileURL)
+        } else if let legacyFileURL {
+            memos = Self.load(from: legacyFileURL)
+        } else {
+            memos = []
+        }
     }
 
     public func memo(id: UUID) -> Memo? {

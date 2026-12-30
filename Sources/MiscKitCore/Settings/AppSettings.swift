@@ -103,14 +103,6 @@ public final class AppSettings {
     public var prefillFromClipboard: Bool {
         didSet { defaults.set(prefillFromClipboard, forKey: .prefillFromClipboard) }
     }
-    /// 翻译功能自己的剪贴板自动翻译开关，只放在翻译详情页；主开关仍是 `prefillFromClipboard`。
-    public var translateClipboardAuto: Bool {
-        didSet { defaults.set(translateClipboardAuto, forKey: .translateClipboardAuto) }
-    }
-    /// 翻译引擎：本地下载模型（默认）或系统 Translation 框架。
-    public var translateEngine: String {
-        didSet { defaults.set(translateEngine, forKey: .translateEngine) }
-    }
     /// 「额外压暗」已整条删除（2026-10-22）：面板底衬只剩玻璃一层，
     /// 没有任何"拧一下就更实"的中间层。旧键在 init 里顺手清掉，不让它留在域里。
     /// 动效时长倍率：0.6 干脆 / 1.0 标准 / 1.6 柔和。
@@ -122,28 +114,6 @@ public final class AppSettings {
     public var disabledTools: [String] {
         didSet { persist(disabledTools, key: .disabledTools) }
     }
-    /// 喝水 / 站立两套独立计划，key 是 `ReminderKind.rawValue`。
-    public var reminderPlans: [String: ReminderPlan] {
-        didSet { persist(reminderPlans, key: .reminderPlans) }
-    }
-    /// 菜单栏图标右侧的下次触发倒计时
-    public var reminderCountdownInMenuBar: Bool {
-        didSet { defaults.set(reminderCountdownInMenuBar, forKey: .reminderCountdown) }
-    }
-    /// 这些 App 在前台时不弹提醒（腾讯会议默认在内）
-    public var reminderSuppressionBlacklist: [String] {
-        didSet { persist(reminderSuppressionBlacklist, key: .reminderBlacklist) }
-    }
-    /// 用户自设的免打扰时段
-    public var reminderFocusWindows: [MinuteWindow] {
-        didSet { persist(reminderFocusWindows, key: .reminderFocusWindows) }
-    }
-    /// 本地自动加密快照。默认开启：日常无感，只在本机防误删/导入事故。
-    /// 换机与灾备仍走手动口令导出，不把这份快照当成可带走的备份。
-    public var otpBackupEnabled: Bool {
-        didSet { defaults.set(otpBackupEnabled, forKey: .otpBackupEnabled) }
-    }
-
     public private(set) var loginItemError: String?
 
     public var launchAtLogin: Bool {
@@ -188,20 +158,10 @@ public final class AppSettings {
         self.showMenuBarItem = store.object(forKey: .showMenuBar) as? Bool ?? true
         self.hideOnBlur = store.object(forKey: .hideOnBlur) as? Bool ?? true
         self.prefillFromClipboard = store.object(forKey: .prefillFromClipboard) as? Bool ?? true
-        self.translateClipboardAuto = store.object(forKey: .translateClipboardAuto) as? Bool ?? true
-        self.translateEngine = store.object(forKey: .translateEngine) as? String
-            ?? (TranslationPlatform.supportsLocalModel ? TranslationEngineKind.localModel.rawValue
-                                                        : TranslationEngineKind.system.rawValue)
         store.removeObject(forKey: .glassDim)   // 功能已删，旧值留在域里只会等着被复活
         self.motionScale = store.object(forKey: .motionScale) as? Double ?? Defaults.motionScale
         self.disabledTools = store.decode([String].self, key: .disabledTools) ?? []
-        self.reminderPlans = store.decode([String: ReminderPlan].self, key: .reminderPlans) ?? [:]
-        self.reminderCountdownInMenuBar = store.object(forKey: .reminderCountdown) as? Bool ?? true
-        self.reminderSuppressionBlacklist = store.decode([String].self, key: .reminderBlacklist)
-            ?? Defaults.suppressionBlacklist
-        self.reminderFocusWindows = store.decode([MinuteWindow].self, key: .reminderFocusWindows) ?? []
         store.removeObject(forKey: .otpKeyReminderDays)
-        self.otpBackupEnabled = store.object(forKey: .otpBackupEnabled) as? Bool ?? true
         store.removeObject(forKey: .otpSiteBadgesEnabled)
         self.launchAtLogin = SMAppService.mainApp.status == .enabled
     }
@@ -220,21 +180,10 @@ public final class AppSettings {
         }
     }
 
-    /// 计划没存过就用该种类的默认值；这里做一次归一，调用方不必记得两种默认间隔。
-    public func plan(for kind: ReminderKind) -> ReminderPlan {
-        reminderPlans[kind.rawValue] ?? ReminderPlan(kind: kind)
-    }
-
-    public func setPlan(_ plan: ReminderPlan) {
-        reminderPlans[plan.kind.rawValue] = plan
-    }
-
     /// 观感相关的默认值，设置页的"恢复默认"用这一组。
     public enum Defaults {
         public static let motionScale: Double = 1.0
         public static var placeholder: String { L10n.Defaults.placeholder() }
-        /// 开会时不该弹提醒，所以腾讯会议默认在黑名单里
-        public static let suppressionBlacklist: [String] = ["com.tencent.meeting"]
     }
 
     public func resetPlaceholder() {
@@ -290,18 +239,11 @@ private extension String {
     static let showMenuBar = "settings.showMenuBarItem"
     static let hideOnBlur = "settings.hideOnBlur"
     static let prefillFromClipboard = "settings.prefillFromClipboard"
-    static let translateClipboardAuto = "settings.translateClipboardAuto"
-    static let translateEngine = "settings.translateEngine"
     /// 「额外压暗」已删，只留着这一条是为了 init 里把旧值清干净
     static let glassDim = "settings.glassDim"
     static let motionScale = "settings.motionScale"
     static let disabledTools = "settings.tools.disabled.v1"
-    static let reminderPlans = "settings.reminderPlans"
-    static let reminderCountdown = "settings.reminderCountdown"
-    static let reminderBlacklist = "settings.reminderBlacklist"
-    static let reminderFocusWindows = "settings.reminderFocusWindows"
     static let otpKeyReminderDays = "settings.otpKeyReminderDays"
-    static let otpBackupEnabled = "settings.otpBackupEnabled"
     static let otpSiteBadgesEnabled = "settings.otpSiteBadgesEnabled"
 }
 

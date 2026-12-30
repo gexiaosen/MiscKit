@@ -51,18 +51,20 @@ public struct GitHubStarsNavigationRequest: Equatable, Identifiable, Sendable {
 /// - `cache.json`：远端可重建的仓库快照与同步锚点；
 /// - `user.json`：用户手写的标签、别名、笔记、AI 结果、Release 订阅与已读；
 /// - `releases.json`：可重建的 Release 更新与翻译缓存；
-/// - 偏好存 UserDefaults；GitHub Token 与 AI Key 只在钥匙串，不进入任何文件、备份或错误文案。
+/// - 偏好存本功能目录 `preferences.json`（旧版存在标准 `UserDefaults` 的 `githubStars.preferences.v1`
+///   首次加载时一次性迁入并删除旧键）；GitHub Token 与 AI Key 只在钥匙串，不进入任何文件、备份或错误文案。
 @MainActor
 @Observable
 public final class GitHubStarsStore {
     public static let shared = GitHubStarsStore(
         cacheURL: defaultCacheURL,
         userURL: defaultUserURL,
-        tokenStore: .shared
+        tokenStore: .shared,
+        legacyDefaults: .standard
     )
 
     public static var defaultDirectory: URL {
-        AppStoragePaths.subdirectory("GitHubStars")
+        FeatureStorage.standard(for: .githubStars, legacyDirectoryName: "GitHubStars").directory
     }
 
     public static var defaultCacheURL: URL {
@@ -123,7 +125,7 @@ public final class GitHubStarsStore {
     @ObservationIgnored private let cacheURL: URL
     @ObservationIgnored private let userURL: URL
     @ObservationIgnored private let releasesURL: URL
-    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let preferencesBlob: FeatureBlob
     @ObservationIgnored private let tokenStore: GitHubTokenStore
     @ObservationIgnored private let aiKeyStore: GitHubAIKeyStore
     @ObservationIgnored private let client: GitHubStarsClient
@@ -142,18 +144,23 @@ public final class GitHubStarsStore {
                 userURL: URL = GitHubStarsStore.defaultUserURL,
                 tokenStore: GitHubTokenStore,
                 client: GitHubStarsClient = GitHubStarsClient(),
-                defaults: UserDefaults = .standard,
+                legacyDefaults: UserDefaults? = nil,
                 aiKeyStore: GitHubAIKeyStore = .shared,
                 aiClient: GitHubAIClient = GitHubAIClient()) {
         self.cacheURL = cacheURL
         self.userURL = userURL
         self.releasesURL = cacheURL.deletingLastPathComponent().appendingPathComponent("releases.json")
-        self.defaults = defaults
+        let preferencesBlob = FeatureBlob(
+            fileURL: cacheURL.deletingLastPathComponent().appendingPathComponent("preferences.json"))
+        if let legacyDefaults {
+            preferencesBlob.migrateLegacyData(defaults: legacyDefaults, key: Self.preferencesKey)
+        }
+        self.preferencesBlob = preferencesBlob
         self.tokenStore = tokenStore
         self.aiKeyStore = aiKeyStore
         self.client = client
         self.aiClient = aiClient
-        if let data = defaults.data(forKey: Self.preferencesKey),
+        if let data = preferencesBlob.load(),
            let decoded = try? JSONDecoder().decode(GitHubStarsPreferences.self, from: data) {
             self.preferences = decoded.clamped()
         } else {
@@ -247,7 +254,7 @@ public final class GitHubStarsStore {
 
     private func persistPreferences() {
         if let data = try? JSONEncoder().encode(preferences.clamped()) {
-            defaults.set(data, forKey: Self.preferencesKey)
+            preferencesBlob.save(data)
         }
     }
 
@@ -1255,6 +1262,17 @@ public final class GitHubStarsStore {
 
     public func cancelAnalysis() {
         analysisTask?.cancel()
+    }
+
+    /// 关闭功能 / 退出时统一收口：取消同步、Release 检查与 AI 分析三路后台任务。
+    /// 各任务体内的 defer 会复位 isSyncing / isCheckingReleases / isAnalyzing 等状态。
+    public func cancelAllBackgroundWork() {
+        syncTask?.cancel()
+        syncTask = nil
+        releaseTask?.cancel()
+        releaseTask = nil
+        analysisTask?.cancel()
+        analysisTask = nil
     }
 
     private func runBatchAnalysis(_ repos: [GitHubStar], token: String,

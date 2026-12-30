@@ -216,10 +216,9 @@ struct TranslationTests {
     @Test("翻译工具：空参数进入口行，带参数剥出原文交给翻译页")
     @MainActor
     func translateToolSeeding() throws {
-        let suite = "TranslationTests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-        let store = FeatureKeywordStore(defaults: defaults, externalOwner: { _ in nil })
+        let blob = FeatureBlob(fileURL: FileManager.default.temporaryDirectory
+            .appendingPathComponent("TranslationTests-\(UUID().uuidString).json"))
+        let store = FeatureKeywordStore(blob: blob, externalOwner: { _ in nil })
         let tool = TranslateTool(keywordStore: store)
         #expect(tool.id == .translate)
         #expect(tool.seed(from: "翻译 hello world") == "hello world")

@@ -66,7 +66,7 @@ public enum FeatureCatalog {
             return .launch
         case .calc, .color, .json, .memo, .snippet, .quicklink, .githubStars, .translate:
             return .tools
-        case .meeting, .hosts, .system:
+        case .meeting, .hosts, .system, .networkMonitor:
             return .system
         case .reminder, .otp:
             return .safety
@@ -94,6 +94,7 @@ public enum FeatureCatalog {
         case .dictionary: return L10n.tr("features.summary.dictionary")
         case .githubStars: return L10n.tr("features.summary.githubStars")
         case .translate: return L10n.tr("features.summary.translate")
+        case .networkMonitor: return L10n.tr("features.summary.networkMonitor")
         default: return ""
         }
     }
@@ -114,7 +115,7 @@ public enum FeatureCatalog {
             return .autoPrimary
         case .calc, .color, .json, .memo, .otp, .settings, .system, .githubStars:
             return .autoWithKeywords
-        case .reminder, .hosts, .dictionary:
+        case .reminder, .hosts, .dictionary, .networkMonitor:
             return .keywordsOnly
         case .snippet, .quicklink:
             return .itemBound

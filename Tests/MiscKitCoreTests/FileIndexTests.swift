@@ -94,6 +94,51 @@ struct FileIndexTests {
         #expect(index.phase == .disabled)
     }
 
+    @Test("只读连接闲置后关闭，再次搜索按需重开且结果不变")
+    @MainActor
+    func idleReadConnectionsCloseAndReopen() async throws {
+        let fixture = try makeFixture()
+        defer { fixture.cleanup() }
+        try write("hello", to: fixture.root.appendingPathComponent("report-idle.txt"))
+        let index = FileIndex(
+            databaseURL: fixture.state.appendingPathComponent("idle.sqlite3"),
+            overrideRoots: [fixture.root],
+            readConnectionIdleTimeout: .milliseconds(200),
+            idleSweepInterval: .milliseconds(50))
+        index.prepareForSearch()
+        let ready = await waitUntilIndexed(index, timeout: .seconds(20))
+        #expect(ready, "phase=\(index.phase), error=\(index.lastError ?? "nil")")
+
+        let request = FileSearchRequest(text: "report", limit: 20)
+        let first = try await index.searchFast(term: "report", request: request)
+        #expect(first.items.map(\.name) == ["report-idle.txt"])
+        let readerOpened = await index.reader.isOpen()
+        #expect(readerOpened)
+
+        // 等过闲置超时，扫描任务应该把三条只读连接都关掉
+        var anyStillOpen = true
+        for _ in 0..<60 {
+            let a = await index.reader.isOpen()
+            let b = await index.bodyReader.isOpen()
+            let c = await index.countReader.isOpen()
+            anyStillOpen = a || b || c
+            if !anyStillOpen { break }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(!anyStillOpen)
+
+        // 闲置关闭之后必须按需重开，快段与补全段都还能出结果
+        let second = try await index.searchFast(term: "report", request: request)
+        #expect(second.items.map(\.name) == ["report-idle.txt"])
+        let readerReopened = await index.reader.isOpen()
+        #expect(readerReopened)
+        let body = try await index.searchBody(term: "report", request: request)
+        #expect(body.items.map(\.name) == ["report-idle.txt"])
+        let bodyOpened = await index.bodyReader.isOpen()
+        #expect(bodyOpened)
+        index.setEnabled(false)
+    }
+
     // MARK: 语法
 
     @Test("语法：空格 AND、-排除、短语、类型过滤与通配")
