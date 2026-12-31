@@ -45,7 +45,7 @@ struct ReminderOverlayView: View {
 
     /// 入场：短弹簧，卡片落定时有一点"落座"感；减少动态效果时瞬现。
     private var entranceAnimation: Animation? {
-        let duration = a11y.motionDuration(Layout.Motion.reminderEntrance, scale: settings.motionScale)
+        let duration = a11y.motionDuration(Layout.Motion.reminderEntrance)
         return duration > 0 ? .spring(duration: duration, bounce: Layout.Motion.reminderBounce) : nil
     }
 

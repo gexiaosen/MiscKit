@@ -8,19 +8,16 @@ import Testing
 @MainActor
 @Suite("无障碍开关")
 struct AccessibilityGateTests {
-    @Test("减少动态效果打开时，所有动效时长归零；关闭时按倍率走")
+    @Test("减少动态效果打开时，所有动效时长归零；关闭时走标准节奏")
     func reduceMotionZeroesDurations() {
         let prefs = AccessibilityPreferences()
         prefs.overrideReduceMotion = true
-        #expect(prefs.motionDuration(Layout.Motion.summon, scale: 1) == 0)
-        #expect(prefs.motionDuration(Layout.Motion.resize, scale: 2) == 0)
+        #expect(prefs.motionDuration(Layout.Motion.summon) == 0)
+        #expect(prefs.motionDuration(Layout.Motion.resize) == 0)
 
         prefs.overrideReduceMotion = false
-        #expect(prefs.motionDuration(Layout.Motion.summon, scale: 1) == Layout.Motion.summon)
-        #expect(prefs.motionDuration(Layout.Motion.summon, scale: 2) == Layout.Motion.summon * 2)
-        // 倍率越界要夹住，不能让一个坏设置把动画拉长到不可用
-        #expect(prefs.motionDuration(Layout.Motion.summon, scale: 99)
-                == Layout.Motion.summon * Layout.Motion.maxScale)
+        #expect(prefs.motionDuration(Layout.Motion.summon) == Layout.Motion.summon)
+        #expect(prefs.motionDuration(Layout.Motion.resize) == Layout.Motion.resize)
     }
 
     @Test("降低透明度打开时，面板要求不透明底")
@@ -55,11 +52,4 @@ struct AccessibilityGateTests {
         #expect(offenders.isEmpty, "写死动画时长：\(offenders.joined(separator: ", "))")
     }
 
-    @Test("动效时长单点：视图层拿到的都是同一个算法")
-    func motionScalingIsCentralised() {
-        for base in [Layout.Motion.summon, Layout.Motion.dismiss, Layout.Motion.resize] {
-            #expect(Layout.Motion.scaled(base, 1.0) == base)
-            #expect(Layout.Motion.scaled(base, 0.1) == base * Layout.Motion.minScale)
-        }
-    }
 }

@@ -17,9 +17,9 @@ struct UserContentBackupSettingsContent: View {
                 .foregroundStyle(Theme.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: Layout.Spacing.s) {
-                Button(L10n.Settings.UserContent.export) { chooseExport() }
+                MKButton(title: L10n.Settings.UserContent.export, kind: .secondary) { chooseExport() }
                     .disabled(isWorking)
-                Button(L10n.Settings.UserContent.restore) { chooseRestore() }
+                MKButton(title: L10n.Settings.UserContent.restore, kind: .secondary) { chooseRestore() }
                     .disabled(isWorking)
                 if isWorking { ProgressView().controlSize(.small) }
             }

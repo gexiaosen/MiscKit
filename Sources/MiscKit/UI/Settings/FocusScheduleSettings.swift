@@ -12,7 +12,7 @@ struct FocusScheduleSettings: View {
     var body: some View {
         ForEach(Array(settings.focusWindows.enumerated()), id: \.offset) { index, window in
             LabeledContent {
-                Button(L10n.Common.remove, role: .destructive) {
+                MKButton(title: L10n.Common.remove, kind: .text, destructive: true) {
                     settings.focusWindows.remove(at: index)
                 }
             } label: {
@@ -26,7 +26,7 @@ struct FocusScheduleSettings: View {
                     .font(Type.body.weight(.medium))
                     .foregroundStyle(Theme.secondaryText)
                 FocusTimePicker(value: $newEnd)
-                Button(L10n.Common.add) { addWindow() }
+                MKButton(title: L10n.Common.add, kind: .secondary) { addWindow() }
             }
         }
         if let error {
@@ -57,28 +57,27 @@ private struct FocusTimePicker: View {
     @State private var hovering = false
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Layout.Metric.controlCornerRadius, style: .continuous)
         Button {
             showPopover.toggle()
         } label: {
-            HStack(spacing: 4) {
+            HStack(spacing: Layout.Spacing.xs) {
                 Text(value.display)
-                    .font(Type.rounded(.body).weight(.medium))
+                    .font(Type.body)
                     .monospacedDigit()
                 Image(systemName: "chevron.down")
-                    .font(Type.micro.weight(.semibold))
-                    .foregroundStyle(Theme.secondaryText)
+                    .font(Type.label.weight(.medium))
+                    .foregroundStyle(Theme.textBody)
                     .rotationEffect(.degrees(showPopover ? 180 : 0))
             }
-            .foregroundStyle(Theme.textBody)
-            .padding(.horizontal, 9)
-            .frame(height: 26)
-            .background(hovering || showPopover ? Theme.controlHoverFill : Theme.chipFill,
-                        in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .foregroundStyle(Theme.rowText)
+            .padding(.horizontal, Layout.Spacing.m)
+            .frame(height: Layout.Metric.controlMdHeight)
+            .background(hovering || showPopover ? Theme.controlHoverFill : Theme.chipFill, in: shape)
             .overlay {
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .strokeBorder(Theme.hairline.opacity(0.7), lineWidth: 0.5)
+                shape.strokeBorder(showPopover ? Theme.borderActive : Theme.borderSubtle, lineWidth: 0.5)
             }
-            .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .contentShape(shape)
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }

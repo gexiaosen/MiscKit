@@ -29,7 +29,6 @@ struct AppSettingsTests {
             #expect(settings.showMenuBarItem)
             #expect(settings.hideOnBlur)
             #expect(settings.prefillFromClipboard)
-            #expect(settings.motionScale == 1.0)
         }
 
         L10n.withLanguage(.en) {
@@ -71,7 +70,6 @@ struct AppSettingsTests {
         first.placeholderText = "找点什么"
         first.position = .screenCenter
         first.appearance = .dark
-        first.motionScale = 1.6
 
         let second = AppSettings(store: defaults)
         #expect(!second.showMenuBarItem)
@@ -79,7 +77,6 @@ struct AppSettingsTests {
         #expect(second.placeholderText == "找点什么")
         #expect(second.position == .screenCenter)
         #expect(second.appearance == .dark)
-        #expect(second.motionScale == 1.6)
         #expect(second.prefillFromClipboard, "没动过的项不该被别人的落盘带着变")
     }
 
@@ -88,6 +85,7 @@ struct AppSettingsTests {
         let (defaults, suite) = makeSuite()
         defer { cleanup(defaults, suite) }
         defaults.set(0.45, forKey: "settings.glassDim")
+        defaults.set(1.6, forKey: "settings.motionScale")
         defaults.set(30, forKey: "settings.otpKeyReminderDays")
         defaults.set(true, forKey: "settings.otpSiteBadgesEnabled")
         defaults.set(try? JSONEncoder().encode(["app.com.example": HotkeyCombo(keyCode: 8, carbonModifiers: 1 << 8)]),
@@ -96,6 +94,7 @@ struct AppSettingsTests {
                      forKey: "settings.appHotkeys")
         _ = AppSettings(store: defaults)
         #expect(defaults.object(forKey: "settings.glassDim") == nil)
+        #expect(defaults.object(forKey: "settings.motionScale") == nil, "动效倍率已删，旧值要清掉")
         #expect(defaults.object(forKey: "settings.otpKeyReminderDays") == nil)
         #expect(defaults.object(forKey: "settings.otpSiteBadgesEnabled") == nil)
         #expect(defaults.object(forKey: "settings.hotkeys.v1") == nil, "动作快捷键已删，旧绑定要清掉")
@@ -145,7 +144,7 @@ struct AppSettingsTests {
             #expect(settings.placeholderText == "起飞吧！")
             #expect(settings.language.label == "跟随系统")
             #expect(AppearanceMode.system.label == "跟随系统")
-            #expect(PanelPosition.cursorScreen.label == "跟随光标所在屏幕")
+            #expect(PanelPosition.cursorScreen.label == "跟随光标")
         }
 
         settings.placeholderText = "Search..."

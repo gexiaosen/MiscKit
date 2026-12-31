@@ -39,6 +39,11 @@ public final class ReminderPreferences {
     public var reminderFocusWindows: [MinuteWindow] {
         didSet { persist() }
     }
+    /// 每个种类当前排定的下一次触发时刻。持久化后重启、休眠唤醒都能沿用原排程，
+    /// 不会把倒计时重置成「从此刻起满一个间隔」。
+    public var reminderScheduledFires: [String: Date] {
+        didSet { persist() }
+    }
 
     public init(fileURL: URL = ReminderPreferences.defaultFileURL,
                 legacyDefaults: UserDefaults? = nil) {
@@ -52,11 +57,13 @@ public final class ReminderPreferences {
             reminderCountdownInMenuBar = snapshot.countdown
             reminderSuppressionBlacklist = snapshot.blacklist
             reminderFocusWindows = snapshot.focusWindows
+            reminderScheduledFires = snapshot.scheduledFires ?? [:]
         } else {
             reminderPlans = [:]
             reminderCountdownInMenuBar = true
             reminderSuppressionBlacklist = Defaults.suppressionBlacklist
             reminderFocusWindows = []
+            reminderScheduledFires = [:]
         }
     }
 
@@ -69,16 +76,40 @@ public final class ReminderPreferences {
         reminderPlans[plan.kind.rawValue] = plan
     }
 
+    public func scheduledFire(for kind: ReminderKind) -> Date? {
+        reminderScheduledFires[kind.rawValue]
+    }
+
+    /// 写排程时只在值真变了才落盘：每秒的倒计时更新不写，只在重排、到点、完成/稍后时写。
+    public func setScheduledFire(_ date: Date?, for kind: ReminderKind) {
+        var fires = reminderScheduledFires
+        if let date {
+            fires[kind.rawValue] = date
+        } else {
+            fires.removeValue(forKey: kind.rawValue)
+        }
+        guard fires != reminderScheduledFires else { return }
+        reminderScheduledFires = fires
+    }
+
+    public func clearScheduledFires() {
+        guard !reminderScheduledFires.isEmpty else { return }
+        reminderScheduledFires = [:]
+    }
+
     private struct Snapshot: Codable {
         let plans: [String: ReminderPlan]
         let countdown: Bool
         let blacklist: [String]
         let focusWindows: [MinuteWindow]
+        /// 旧版本文件没有这个字段，解码时按空处理，不影响原有设置。
+        var scheduledFires: [String: Date]? = nil
     }
 
     private func persist() {
         let snapshot = Snapshot(plans: reminderPlans, countdown: reminderCountdownInMenuBar,
-                                blacklist: reminderSuppressionBlacklist, focusWindows: reminderFocusWindows)
+                                blacklist: reminderSuppressionBlacklist, focusWindows: reminderFocusWindows,
+                                scheduledFires: reminderScheduledFires)
         guard let data = try? JSONEncoder().encode(snapshot) else { return }
         _ = blob.save(data)
     }

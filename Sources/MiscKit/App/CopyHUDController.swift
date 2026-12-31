@@ -37,7 +37,7 @@ final class CopyHUDController {
 
         let settings = AppSettings.shared
         let a11y = AccessibilityPreferences.shared
-        let fadeIn = a11y.motionDuration(Layout.Motion.toast, scale: settings.motionScale)
+        let fadeIn = a11y.motionDuration(Layout.Motion.toast)
 
         panel.alphaValue = fadeIn > 0 ? 0 : 1
         panel.orderFrontRegardless()
@@ -65,7 +65,7 @@ final class CopyHUDController {
             try? await Task.sleep(for: .seconds(1.4))
             guard !Task.isCancelled, let self, let panel,
                   currentGeneration == self.generation else { return }
-            let fadeOut = a11y.motionDuration(Layout.Motion.toast, scale: settings.motionScale)
+            let fadeOut = a11y.motionDuration(Layout.Motion.toast)
             if fadeOut > 0 {
                 await NSAnimationContext.runAnimationGroup { context in
                     context.duration = fadeOut

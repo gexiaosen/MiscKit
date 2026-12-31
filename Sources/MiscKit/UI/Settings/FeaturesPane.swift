@@ -261,9 +261,8 @@ private struct FeatureCard: View {
             .accessibilityLabel(L10n.Features.manage(item.title))
 
             Toggle(L10n.Common.enable, isOn: $isOn)
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.small)
+                .inkSwitchBare()
+                .toggleStyle(.inkSwitch)
                 .accessibilityLabel(item.title)
                 .padding(.trailing, Layout.Spacing.m)
         }
@@ -357,9 +356,8 @@ private struct FeatureDetailContainer<Content: View>: View {
                 }
                 Spacer(minLength: Layout.Spacing.s)
                 Toggle(L10n.Common.enable, isOn: $isEnabled)
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
+                    .inkSwitchBare()
+                    .toggleStyle(.inkSwitch)
                     .accessibilityLabel(title)
             }
             // 抵消内容区为 grouped Form 预留的负内缩，让头部与列表左缘对齐。

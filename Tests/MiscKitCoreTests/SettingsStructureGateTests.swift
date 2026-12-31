@@ -67,9 +67,11 @@ struct SettingsStructureGateTests {
         #expect(!editor.contains("L10n.Features.Keywords.footer"), "详情页不再铺底部说明")
         #expect(!editor.contains("L10n.Features.Keywords.empty"), "空态不重复占位，直接用输入行引导添加")
         #expect(!editor.contains("defaultsHint"), "默认词只用一个锁图标与分组标题，不再堆提示文案")
-        #expect(editor.contains("KeywordInputHostView"))
-        #expect(editor.contains("centerYAnchor.constraint(equalTo: host.centerYAnchor)"), "输入框占位与文字垂直居中")
-        #expect(editor.contains("KeywordPressButtonStyle"), "添加与清空按钮有按压反馈")
+        #expect(editor.contains("MKTextField("))
+        #expect(editor.contains("MKButton("))
+        let controls = try source("UI/SettingsControls.swift")
+        #expect(controls.contains("struct MKTextFieldHost"))
+        #expect(controls.contains("centerYAnchor.constraint(equalTo: host.centerYAnchor)"), "输入框占位与文字垂直居中")
 
         let features = try source("UI/Settings/FeaturesPane.swift")
         #expect(!features.contains("noteQuicklink"))
@@ -120,7 +122,8 @@ struct SettingsStructureGateTests {
         let launcher = try source("UI/Settings/LauncherPane.swift")
         #expect(launcher.contains("settings.position") && launcher.contains("settings.placeholderText"))
         #expect(launcher.contains("settings.hideOnBlur") && launcher.contains("settings.prefillFromClipboard"))
-        #expect(launcher.contains("settings.motionScale"))
+        #expect(!launcher.contains("settings.motionScale") && !launcher.contains("preview"),
+                 "动效区块已删，不再留在启动器页")
 
         let data = try source("UI/Settings/DataSettingsPane.swift")
         #expect(data.contains("UserContentBackupSettingsContent()"))

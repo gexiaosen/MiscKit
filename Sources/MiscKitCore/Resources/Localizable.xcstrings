@@ -1894,13 +1894,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open Settings…"
+            "value": "Open Settings"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "打开设置…"
+            "value": "打开设置"
           }
         }
       }
@@ -16122,30 +16122,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Check for Updates…"
+            "value": "Check for Updates"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "检查更新…"
-          }
-        }
-      }
-    },
-    "menu.menuBarDisplay": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Menu Bar"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "菜单栏显示"
+            "value": "检查更新"
           }
         }
       }
@@ -17414,13 +17397,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clear Statistics…"
+            "value": "Clear Statistics"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "清除统计…"
+            "value": "清除统计"
           }
         }
       }
@@ -18638,13 +18621,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Restore Last Snapshot…"
+            "value": "Restore Last Snapshot"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "恢复上一份快照…"
+            "value": "恢复上一份快照"
           }
         }
       }
@@ -21488,23 +21471,6 @@
         }
       }
     },
-    "quickcontent.keywordPlaceholder": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No spaces"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "不含空格"
-          }
-        }
-      }
-    },
     "quickcontent.mode.links": {
       "extractionState": "manual",
       "localizations": {
@@ -21773,23 +21739,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "新增"
-          }
-        }
-      }
-    },
-    "quicklink.templateField": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Use {q} as placeholder"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "用 {q} 占位"
           }
         }
       }
@@ -23052,6 +23001,74 @@
         }
       }
     },
+    "settings.control.decrease": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decrease %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "减少 %@"
+          }
+        }
+      }
+    },
+    "settings.control.increase": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Increase %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "增加 %@"
+          }
+        }
+      }
+    },
+    "settings.control.off": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关"
+          }
+        }
+      }
+    },
+    "settings.control.on": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开"
+          }
+        }
+      }
+    },
     "settings.language.label": {
       "extractionState": "manual",
       "localizations": {
@@ -23086,40 +23103,6 @@
         }
       }
     },
-    "settings.motion.scale": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Animation Speed"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "动效节奏"
-          }
-        }
-      }
-    },
-    "settings.motion.section": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Motion"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "动效"
-          }
-        }
-      }
-    },
     "settings.placeholder.label": {
       "extractionState": "manual",
       "localizations": {
@@ -23143,13 +23126,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Screen With Cursor"
+            "value": "At Cursor"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "跟随光标所在屏幕"
+            "value": "跟随光标"
           }
         }
       }
@@ -23177,7 +23160,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remember Last Position"
+            "value": "Last Position"
           }
         },
         "zh-Hans": {
@@ -23201,40 +23184,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "屏幕居中"
-          }
-        }
-      }
-    },
-    "settings.preview.start": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Preview Panel"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "预览面板"
-          }
-        }
-      }
-    },
-    "settings.preview.stop": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stop Preview"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "停止预览"
           }
         }
       }
@@ -23568,13 +23517,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Export User Content…"
+            "value": "Export User Content"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "导出用户内容…"
+            "value": "导出用户内容"
           }
         }
       }
@@ -23670,13 +23619,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Restore User Content…"
+            "value": "Restore User Content"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "恢复用户内容…"
+            "value": "恢复用户内容"
           }
         }
       }
@@ -24238,23 +24187,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "内容"
-          }
-        }
-      }
-    },
-    "snippet.contentPlaceholder": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Text to copy"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "要复制的文本"
           }
         }
       }

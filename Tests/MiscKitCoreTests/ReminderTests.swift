@@ -200,13 +200,46 @@ struct ReminderRescheduleTests {
         #expect(stamp(calendar, next) == "10-20 12:45")
     }
 
-    @Test("唤醒（previous 为 nil）从此刻重计；首次启动同理")
-    func wakeRecountsFromNow() {
+    @Test("唤醒或重启沿用还没到期的排程，不重置倒计时")
+    func wakeKeepsUpcomingSchedule() {
         let woke = date(calendar, 2026, 10, 20, 16, 5)
         let next = ReminderScheduler.rescheduled(now: woke, previous: nil, current: plan(interval: 45),
                                                 existing: date(calendar, 2026, 10, 20, 17),
                                                 calendar: calendar)
-        #expect(stamp(calendar, next) == "10-20 16:50")
+        #expect(stamp(calendar, next) == "10-20 17:00")
+    }
+
+    @Test("睡眠错过了排程：沿原节奏顺延到下一个未来时刻，不从头计满一个间隔")
+    func wakeRollsOverdueAlongCadence() {
+        let woke = date(calendar, 2026, 10, 20, 16, 5)
+        let next = ReminderScheduler.rescheduled(now: woke, previous: plan(interval: 45),
+                                                current: plan(interval: 45),
+                                                existing: date(calendar, 2026, 10, 20, 14),
+                                                calendar: calendar)
+        #expect(stamp(calendar, next) == "10-20 16:15", "14:00 起每 45 分钟一次，醒来后下一个是 16:15 而不是 16:50")
+    }
+
+    @Test("刚过点 90 秒内仍保留原排程，让 tick 补弹而不是跳过")
+    func lateWithinGraceKeepsExisting() {
+        let scheduled = date(calendar, 2026, 10, 20, 11)
+        let next = ReminderScheduler.rescheduled(now: scheduled.addingTimeInterval(30),
+                                                previous: plan(), current: plan(),
+                                                existing: scheduled, calendar: calendar)
+        #expect(next == scheduled)
+    }
+
+    @Test("沿原节奏推进跨过时段末尾与周末")
+    func rolledForwardRespectsWindowAndWeekend() {
+        // 2026-10-23 周五：18:00 是最后一次，之后再醒来只能顺延到周一 09:30
+        let fridayScheduled = date(calendar, 2026, 10, 23, 18)
+        let next = ReminderScheduler.rolledForward(now: date(calendar, 2026, 10, 23, 18, 10),
+                                                  from: fridayScheduled, plan: plan(), calendar: calendar)
+        #expect(stamp(calendar, next) == "10-26 09:30")
+        // 跨过多天没开 App：仍然落在今天时段内，不返回 nil、不补发历史
+        let stale = date(calendar, 2026, 10, 19, 12)
+        let rolled = ReminderScheduler.rolledForward(now: date(calendar, 2026, 10, 22, 15, 10),
+                                                    from: stale, plan: plan(), calendar: calendar)
+        #expect(stamp(calendar, rolled) == "10-22 15:30")
     }
 
     @Test("过期排程即使字段没变也重算")
@@ -253,6 +286,54 @@ struct ReminderRescheduleTests {
         L10n.withLanguage(.en) {
             #expect(ReminderDisplay.value(now: now, next: existing!, calendar: calendar) == "Tomorrow 09:30")
         }
+    }
+}
+
+@MainActor
+@Suite("喝水/站立：排程持久化")
+struct ReminderSchedulePersistenceTests {
+    @Test("排程写入设置文件后重载保留，清除后不再恢复")
+    func scheduledFiresPersistAcrossReload() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("reminder-schedule-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent("settings.json")
+
+        let prefs = ReminderPreferences(fileURL: url, legacyDefaults: nil)
+        let waterFire = Date(timeIntervalSince1970: 1_800_000_000)
+        let standFire = Date(timeIntervalSince1970: 1_800_000_600)
+        var water = ReminderPlan(kind: .water)
+        water.intervalMinutes = 45
+        prefs.setPlan(water)
+        prefs.setScheduledFire(waterFire, for: .water)
+        prefs.setScheduledFire(standFire, for: .stand)
+
+        let reloaded = ReminderPreferences(fileURL: url, legacyDefaults: nil)
+        #expect(reloaded.scheduledFire(for: .water) == waterFire)
+        #expect(reloaded.scheduledFire(for: .stand) == standFire)
+        #expect(reloaded.plan(for: .water).intervalMinutes == 45)
+
+        reloaded.setScheduledFire(nil, for: .water)
+        let cleared = ReminderPreferences(fileURL: url, legacyDefaults: nil)
+        #expect(cleared.scheduledFire(for: .water) == nil)
+        #expect(cleared.scheduledFire(for: .stand) == standFire)
+    }
+
+    @Test("旧版设置文件没有排程字段时照常解码")
+    func legacySnapshotWithoutScheduledFiresDecodes() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("reminder-legacy-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent("settings.json")
+        let legacy = #"{"plans":{},"countdown":false,"blacklist":["com.example.app"],"focusWindows":[]}"#
+        try Data(legacy.utf8).write(to: url)
+
+        let prefs = ReminderPreferences(fileURL: url, legacyDefaults: nil)
+        #expect(prefs.reminderCountdownInMenuBar == false)
+        #expect(prefs.reminderSuppressionBlacklist == ["com.example.app"])
+        #expect(prefs.reminderScheduledFires.isEmpty)
     }
 }
 

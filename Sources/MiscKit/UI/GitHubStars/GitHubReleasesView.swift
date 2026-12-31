@@ -107,7 +107,7 @@ struct GitHubReleasesView: View {
 
     private var toolbar: some View {
         HStack(spacing: Layout.Spacing.s) {
-            GitHubSegmentedControl(items: [GitHubReleasesSection.updates, .subscriptions],
+            MKSegmented(items: [GitHubReleasesSection.updates, .subscriptions],
                                    title: sectionTitle,
                                    selection: $section)
             switch section {

@@ -262,8 +262,9 @@ struct TranslatePane: View {
                         .lineSpacing(4)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                TranslationTextButton(title: L10n.Translation.retry,
-                                      symbol: "arrow.clockwise") {
+                MKButton(title: L10n.Translation.retry,
+                         symbol: "arrow.clockwise",
+                         kind: .text) {
                     model.retry(uiLanguage: resolved)
                 }
             }
@@ -301,8 +302,9 @@ struct TranslatePane: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            TranslationPrimaryButton(title: L10n.Translation.Model.openSettings,
-                                     symbol: "arrow.down") {
+            MKButton(title: L10n.Translation.Model.openSettings,
+                     symbol: "arrow.down",
+                     kind: .primary) {
                 SettingsRoute.shared.openFeature(.translate)
             }
         }

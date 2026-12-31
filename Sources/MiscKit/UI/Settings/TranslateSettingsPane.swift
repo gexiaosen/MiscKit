@@ -46,7 +46,7 @@ struct TranslateSettingsPane: View {
             }
             Section(L10n.Translation.settingsSection) {
                 Toggle(L10n.Translation.clipboardAutoToggle, isOn: $settings.clipboardAuto)
-                    .toggleStyle(.switch)
+                    .toggleStyle(.inkSwitch)
                     .disabled(!TranslationPlatform.isAvailable)
             }
         }
@@ -70,10 +70,10 @@ struct TranslateSettingsPane: View {
 
     private var engineSection: some View {
         Section {
-            GitHubSegmentedControl(items: TranslationEngineKind.allCases,
-                                   title: { $0.title },
-                                   selection: engineBinding,
-                                   expands: true)
+            MKSegmented(items: TranslationEngineKind.allCases,
+                        title: { $0.title },
+                        selection: engineBinding,
+                        expands: true)
             if engineBinding.wrappedValue == .system {
                 Text(L10n.Translation.Engine.systemHint)
                     .font(Type.meta)
@@ -110,8 +110,9 @@ struct TranslateSettingsPane: View {
                           tint: Theme.secondaryText,
                           fill: Theme.chipFill)
             Spacer(minLength: Layout.Spacing.s)
-            TranslationPrimaryButton(title: L10n.Translation.Model.download,
-                                     symbol: "arrow.down") {
+            MKButton(title: L10n.Translation.Model.download,
+                     symbol: "arrow.down",
+                     kind: .primary) {
                 modelStore.download()
             }
         }
@@ -138,8 +139,9 @@ struct TranslateSettingsPane: View {
                     .font(Type.meta.monospacedDigit())
                     .foregroundStyle(Theme.secondaryText)
                 Spacer(minLength: Layout.Spacing.s)
-                TranslationTextButton(title: L10n.Translation.Model.cancel,
-                                      symbol: "xmark") {
+                MKButton(title: L10n.Translation.Model.cancel,
+                         symbol: "xmark",
+                         kind: .text) {
                     modelStore.cancelDownload()
                 }
             }
@@ -181,19 +183,21 @@ struct TranslateSettingsPane: View {
             }
             HStack(spacing: Layout.Spacing.xs) {
                 if runtime.isLoaded {
-                    TranslationTextButton(title: L10n.Translation.Model.releaseMemory,
-                                          symbol: "memorychip",
-                                          enabled: !runtime.isBusy) {
+                    MKButton(title: L10n.Translation.Model.releaseMemory,
+                             symbol: "memorychip",
+                             kind: .text) {
                         runtime.unload()
                     }
+                    .disabled(runtime.isBusy)
                 }
                 Spacer(minLength: Layout.Spacing.s)
-                TranslationTextButton(title: L10n.Translation.Model.delete,
-                                      symbol: "trash",
-                                      destructive: true,
-                                      enabled: !runtime.isBusy) {
+                MKButton(title: L10n.Translation.Model.delete,
+                         symbol: "trash",
+                         kind: .text,
+                         destructive: true) {
                     showDeleteConfirm = true
                 }
+                .disabled(runtime.isBusy)
             }
         }
         .padding(.vertical, Layout.Spacing.xs)
@@ -208,8 +212,9 @@ struct TranslateSettingsPane: View {
                 .font(Type.meta)
                 .foregroundStyle(Theme.errorText)
                 .fixedSize(horizontal: false, vertical: true)
-            TranslationPrimaryButton(title: L10n.Translation.retry,
-                                     symbol: "arrow.clockwise") {
+            MKButton(title: L10n.Translation.retry,
+                     symbol: "arrow.clockwise",
+                     kind: .primary) {
                 modelStore.download()
             }
         }

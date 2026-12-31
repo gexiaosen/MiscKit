@@ -99,7 +99,7 @@ struct GitHubTagsView: View {
         HStack(spacing: Layout.Spacing.s) {
             GitHubSearchField(placeholder: L10n.GitHubStars.tagsSearch, text: $searchText)
                 .frame(width: 190)
-            GitHubSegmentedControl(items: Filter.allCases,
+            MKSegmented(items: Filter.allCases,
                                    title: \.title,
                                    selection: $filter)
             GitHubToolbarButton(title: L10n.GitHubStars.tagsSortUsage,

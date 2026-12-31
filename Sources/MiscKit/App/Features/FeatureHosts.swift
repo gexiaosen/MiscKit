@@ -56,7 +56,8 @@ private final class ReminderCenterLifecycle: FeatureLifecycle {
         if enabled {
             center.start()
         } else {
-            center.stop()
+            // 功能被关掉才清掉持久化排程；正常退出走 stop() 保留排程给下次启动认回。
+            center.stop(clearSchedule: true)
         }
     }
 

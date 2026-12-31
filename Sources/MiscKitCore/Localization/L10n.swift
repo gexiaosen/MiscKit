@@ -209,7 +209,6 @@ public enum L10n {
 
     public enum Menu {
         public static var togglePanel: String { L10n.tr("menu.togglePanel") }
-        public static var menuBarDisplay: String { L10n.tr("menu.menuBarDisplay") }
         public static var menuBarNone: String { L10n.tr("menu.menuBarDisplay.none") }
         public static var menuBarNetworkRate: String { L10n.tr("menu.menuBarDisplay.networkRate") }
         public static var menuBarWaterReminder: String { L10n.tr("menu.menuBarDisplay.waterReminder") }
@@ -268,11 +267,6 @@ public enum L10n {
             }
         }
 
-        public enum Motion {
-            public static var section: String { L10n.tr("settings.motion.section") }
-            public static var scale: String { L10n.tr("settings.motion.scale") }
-        }
-
         public enum UserContent {
             public static var section: String { L10n.tr("settings.userContent.section") }
             public static var detail: String { L10n.tr("settings.userContent.detail") }
@@ -308,14 +302,24 @@ public enum L10n {
             }
         }
 
+        /// 自绘控件（方案 B）的无障碍文案：只给 VoiceOver 读，界面上不出现这些字。
+        public enum Control {
+            public static var on: String { L10n.tr("settings.control.on") }
+            public static var off: String { L10n.tr("settings.control.off") }
+            public static func increase(_ label: String) -> String {
+                L10n.format("settings.control.increase", label)
+            }
+            public static func decrease(_ label: String) -> String {
+                L10n.format("settings.control.decrease", label)
+            }
+        }
+
         public static var languageLabel: String { L10n.tr("settings.language.label") }
         public static var placeholderLabel: String { L10n.tr("settings.placeholder.label") }
         public static var launchAtLogin: String { L10n.tr("settings.launchAtLogin") }
         public static var showMenuBar: String { L10n.tr("settings.showMenuBar") }
         public static var hideOnBlur: String { L10n.tr("settings.hideOnBlur") }
         public static var clipboardPrefill: String { L10n.tr("settings.clipboardPrefill") }
-        public static var previewStart: String { L10n.tr("settings.preview.start") }
-        public static var previewStop: String { L10n.tr("settings.preview.stop") }
     }
 
     // MARK: - About
@@ -1577,7 +1581,6 @@ public enum L10n {
         public static var keywordField: String { L10n.tr("snippet.keywordField") }
         public static var titleField: String { L10n.tr("snippet.titleField") }
         public static var contentField: String { L10n.tr("snippet.contentField") }
-        public static var contentPlaceholder: String { L10n.tr("snippet.contentPlaceholder") }
         public static var placeholdersHelp: String { L10n.tr("snippet.placeholdersHelp") }
         public static var clipboardDeferred: String { L10n.tr("snippet.clipboardDeferred") }
         public static func deleteA11y(_ title: String) -> String { L10n.format("snippet.deleteA11y", title) }
@@ -1602,8 +1605,6 @@ public enum L10n {
     // MARK: - Quick Content
 
     public enum QuickContent {
-        public static var keywordPlaceholder: String { L10n.tr("quickcontent.keywordPlaceholder") }
-
         public enum Mode {
             public static var links: String { L10n.tr("quickcontent.mode.links") }
             public static var snippets: String { L10n.tr("quickcontent.mode.snippets") }
@@ -1619,7 +1620,6 @@ public enum L10n {
         public static var nameField: String { L10n.tr("quicklink.nameField") }
         public static var savedHeader: String { L10n.tr("quicklink.savedHeader") }
         public static var sectionNew: String { L10n.tr("quicklink.sectionNew") }
-        public static var templateField: String { L10n.tr("quicklink.templateField") }
         public static var templateLabel: String { L10n.tr("quicklink.templateLabel") }
 
         public enum Error {

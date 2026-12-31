@@ -138,7 +138,7 @@ struct ResultRow: View {
 
     /// ⌘ 数字提示的出现动画：按住 ⌘ 弹出来，松开瞬收。
     private var keycapAnimation: Animation? {
-        let duration = a11y.motionDuration(Layout.Motion.shortcutHint, scale: settings.motionScale)
+        let duration = a11y.motionDuration(Layout.Motion.shortcutHint)
         return duration > 0 ? .easeOut(duration: duration) : nil
     }
 
@@ -148,7 +148,7 @@ struct ResultRow: View {
     }
 
     private var hoverAnimation: Animation? {
-        let duration = a11y.motionDuration(Layout.Motion.hoverFeedback, scale: settings.motionScale)
+        let duration = a11y.motionDuration(Layout.Motion.hoverFeedback)
         return duration > 0 ? .easeOut(duration: duration) : nil
     }
 
@@ -302,7 +302,7 @@ struct SelectedRowGlass: ViewModifier {
 
 /// 结果行级联浮入。`delay` 在行出现的那一刻才求值：列表首次展开的一小段时间内
 /// 逐行递延，之后的输入与滚动回收都直接出现，不会每敲一个字重演一遍。
-/// 时长由调用方按 `motionScale` 与"减少动态效果"算好，这里不碰任何时间字面量。
+/// 时长由调用方经"减少动态效果"出口算好，这里不碰任何时间字面量。
 struct RowReveal: ViewModifier {
     let delay: () -> TimeInterval?
     let duration: TimeInterval
@@ -390,7 +390,7 @@ struct ChipSegment: View {
     }
 
     private var feedback: Animation? {
-        let duration = a11y.motionDuration(Layout.Motion.hoverFeedback, scale: settings.motionScale)
+        let duration = a11y.motionDuration(Layout.Motion.hoverFeedback)
         return duration > 0 ? .easeOut(duration: duration) : nil
     }
 }
@@ -439,7 +439,7 @@ struct PanelTextButton: View {
     }
 
     private var feedback: Animation? {
-        let duration = a11y.motionDuration(Layout.Motion.hoverFeedback, scale: settings.motionScale)
+        let duration = a11y.motionDuration(Layout.Motion.hoverFeedback)
         return duration > 0 ? .easeOut(duration: duration) : nil
     }
 }

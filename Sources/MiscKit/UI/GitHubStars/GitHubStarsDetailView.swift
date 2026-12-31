@@ -163,7 +163,7 @@ struct GitHubRepoDetailView: View {
 
     private var tabBar: some View {
         HStack(spacing: Layout.Spacing.s) {
-            GitHubSegmentedControl(items: Tab.allCases, title: { $0.title }, selection: $tab)
+            MKSegmented(items: Tab.allCases, title: { $0.title }, selection: $tab)
             Spacer(minLength: Layout.Spacing.s)
             trailingActions
         }
@@ -514,7 +514,7 @@ struct GitHubRepoDetailView: View {
     private var notesTab: some View {
         VStack(alignment: .leading, spacing: Layout.Spacing.s) {
             HStack(spacing: Layout.Spacing.s) {
-                GitHubSegmentedControl(items: [NoteMode.edit, NoteMode.preview],
+                MKSegmented(items: [NoteMode.edit, NoteMode.preview],
                                        title: noteModeTitle,
                                        selection: $noteMode)
                 Spacer(minLength: Layout.Spacing.s)

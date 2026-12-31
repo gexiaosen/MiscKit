@@ -335,11 +335,11 @@ struct LauncherView: View {
 
     /// 行入场时长与级联步长：都走同一个减少动态效果/倍率出口，归零时行直接出现。
     private var rowRevealDuration: TimeInterval {
-        a11y.motionDuration(Layout.Motion.rowReveal, scale: settings.motionScale)
+        a11y.motionDuration(Layout.Motion.rowReveal)
     }
 
     private var staggerStepSeconds: TimeInterval {
-        a11y.motionDuration(Layout.Motion.staggerStep, scale: settings.motionScale)
+        a11y.motionDuration(Layout.Motion.staggerStep)
     }
 
     /// 展开曲线：起步快、收尾柔，且不过冲（窗口高度就是目标高度，过冲会被裁掉）。
@@ -347,7 +347,7 @@ struct LauncherView: View {
     /// 只留淡入 —— 缩放本身由 scaleEffect 与 0 时长共同消掉，不再单独判断。
     private var revealAnimation: Animation {
         .timingCurve(0.16, 0.92, 0.24, 1,
-                     duration: a11y.motionDuration(Layout.Motion.resize, scale: settings.motionScale))
+                     duration: a11y.motionDuration(Layout.Motion.resize))
     }
 
     /// 收起与展开共用同一个圆角，展开时形状只沿纵向拉伸。
@@ -406,7 +406,7 @@ struct LauncherView: View {
     }
 
     private var workspaceAnimation: Animation? {
-        let duration = a11y.motionDuration(Layout.Motion.workspaceSwitch, scale: settings.motionScale)
+        let duration = a11y.motionDuration(Layout.Motion.workspaceSwitch)
         return duration > 0 ? .easeOut(duration: duration) : nil
     }
 
@@ -809,7 +809,7 @@ struct LauncherView: View {
                 scheduleQueryReset()
                 if showsCopiedHUD {
                     // 等面板淡出收尾再出轻提示，避免两块浮层在同一个锚点上叠影。
-                    let delay = a11y.motionDuration(Layout.Motion.dismiss, scale: settings.motionScale) + 0.03
+                    let delay = a11y.motionDuration(Layout.Motion.dismiss) + 0.03
                     if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
                     CopyHUDController.shared.showCopied()
                 }
@@ -823,7 +823,7 @@ struct LauncherView: View {
     /// 关掉之后再清空，否则收起动画会连带把面板高度突然抽走。
     private func scheduleQueryReset() {
         Task { @MainActor in
-            let delay = a11y.motionDuration(Layout.Motion.dismiss, scale: settings.motionScale) + 0.05
+            let delay = a11y.motionDuration(Layout.Motion.dismiss) + 0.05
             try? await Task.sleep(for: .seconds(delay))
             guard !model.isVisible else { return }
             model.query = ""

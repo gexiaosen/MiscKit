@@ -55,13 +55,21 @@ public enum Layout {
         public static let rowHeightCompact: CGFloat = 40
         public static let previewBreakpoint: CGFloat = 620
         public static let tile: CGFloat = 32
+        /// 设置窗自绘控件（2026-12-31 方案 B）的三档壳：
+        /// Key 24（步进键、文字按钮、图标按钮）· Control 28（次级按钮、下拉触发器）· Field 32（输入框、数字框）。
+        /// 圆角只有两把尺：壳 8，键 6（= 8 − 2 同心）。不允许再出现 26 / 30 / 36 这类夹在中间的控件高度。
+        public static let controlSmHeight: CGFloat = 24
+        public static let controlMdHeight: CGFloat = 28
+        public static let controlLgHeight: CGFloat = 32
+        public static let controlCornerRadius: CGFloat = 8
+        public static let controlKeyCornerRadius: CGFloat = 6
         /// 设置页两段切换：外轨 28 = 内胶囊 24 + 上下各 2；
-        /// 外轨沿用 `tileCornerRadius`(9)，内胶囊按同心推导 = 9 − 2 = 7。
+        /// 外轨与其它控件同用 8（方案 B 收紧），内胶囊按同心推导 = 8 − 2 = 6。
         public static let segmentedTrackHeight: CGFloat = 28
         public static let segmentedTrackInset: CGFloat = 2
         public static let segmentedItemHeight: CGFloat = 24
         public static let segmentedItemWidth: CGFloat = 88
-        public static let segmentedTrackCornerRadius: CGFloat = 9
+        public static let segmentedTrackCornerRadius: CGFloat = controlCornerRadius
     }
 
     /// macOS 同心圆规则：内层半径 = 外层半径 − 内缩距离。
@@ -91,8 +99,6 @@ public enum Layout {
         public static let dismiss: TimeInterval = 0.10
         public static let resize: TimeInterval = 0.18
         public static let reorder: TimeInterval = 0.18
-        public static let minScale: Double = 0.5
-        public static let maxScale: Double = 2.0
 
         /// 结果行首次展开的浮入时长；配合 `staggerStep` 递延出级联
         public static let rowReveal: TimeInterval = 0.12
@@ -125,10 +131,5 @@ public enum Layout {
         public static let dropBounce: Double = 0.25
         /// 拖拽时其他行让位的回弹
         public static let shiftBounce: Double = 0.12
-
-        /// 动效节奏：设置页的倍率在这里统一生效，视图层不许自己写时长字面量。
-        public static func scaled(_ base: TimeInterval, _ factor: Double) -> TimeInterval {
-            base * min(max(factor, minScale), maxScale)
-        }
     }
 }

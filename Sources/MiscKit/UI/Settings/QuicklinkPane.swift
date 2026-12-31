@@ -10,98 +10,13 @@ private enum QuickContentFormField: Hashable {
 private enum QuickContentFormGauge {
     static let labelWidthZH: CGFloat = 56
     static let labelWidthEN: CGFloat = 84
-    static let fieldHeight: CGFloat = 30
     static let editorHeight: CGFloat = 96
     static let editorInset: CGFloat = 6
-    static let editorTextInsetX: CGFloat = 4
     static let labelTopPadding: CGFloat = 8
     /// 与侧栏第一个页签的顶边同高，切换控件不悬在标题栏里。
     static let switchTopInset: CGFloat = SettingsChrome.contentEdge + Layout.Spacing.xl
     /// 顶部切换轨道相对页面左缘的内缩：与分组表单卡片（「已保存 / 新增」那两块）的左缘齐平。
     static let switchLeading: CGFloat = 20
-}
-
-/// 单行输入框的 AppKit 封装。
-/// SwiftUI 的 `TextField` 放进 `Form` 后，macOS 会把底层 `NSTextField.alignment`
-/// 强制成 `.right`（`.multilineTextAlignment(.leading)` 也压不住），光标会跑到最右端。
-/// 这里直接用 `NSTextField` 并钉死左对齐，同时把自身宽度报满，避免被 `Form` 挤成窄条。
-private struct QuickContentTextField: NSViewRepresentable {
-    @Binding var text: String
-    let focused: Bool
-    let onFocus: () -> Void
-    let onBlur: () -> Void
-
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
-
-    func makeNSView(context: Context) -> NSTextField {
-        let view = NSTextField()
-        view.isBordered = false
-        view.drawsBackground = false
-        view.focusRingType = .none
-        view.alignment = .left
-        view.font = .preferredFont(forTextStyle: .body)
-        view.textColor = .labelColor
-        view.usesSingleLineMode = true
-        view.cell?.wraps = false
-        view.cell?.isScrollable = true
-        view.delegate = context.coordinator
-        view.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        view.setContentHuggingPriority(.defaultLow, for: .vertical)
-        view.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
-        return view
-    }
-
-    func updateNSView(_ nsView: NSTextField, context: Context) {
-        context.coordinator.parent = self
-        nsView.alignment = .left
-        nsView.font = .preferredFont(forTextStyle: .body)
-        nsView.textColor = .labelColor
-        if nsView.stringValue != text {
-            nsView.stringValue = text
-        }
-        if focused, nsView.currentEditor() == nil {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak nsView, weak coordinator = context.coordinator] in
-                guard let nsView, let coordinator,
-                      coordinator.parent.focused,
-                      nsView.currentEditor() == nil,
-                      let window = nsView.window else { return }
-                if window.firstResponder !== nsView {
-                    window.makeFirstResponder(nsView)
-                }
-            }
-        }
-    }
-
-    func sizeThatFits(_ proposal: ProposedViewSize,
-                      nsView: NSTextField,
-                      context: Context) -> CGSize? {
-        // 只占文字自身高度，交给外层 30pt 输入区垂直居中；
-        // 若把 30pt 直接给 NSTextField，光标会从输入区顶部起画，看起来比占位文字高半截。
-        let intrinsic = nsView.intrinsicContentSize
-        return CGSize(width: max(0, proposal.width ?? intrinsic.width),
-                      height: intrinsic.height)
-    }
-
-    final class Coordinator: NSObject, NSTextFieldDelegate {
-        var parent: QuickContentTextField
-        init(_ parent: QuickContentTextField) { self.parent = parent }
-
-        func controlTextDidBeginEditing(_ obj: Notification) {
-            parent.onFocus()
-        }
-
-        func controlTextDidChange(_ obj: Notification) {
-            guard let view = obj.object as? NSTextField else { return }
-            if parent.text != view.stringValue {
-                parent.text = view.stringValue
-            }
-        }
-
-        func controlTextDidEndEditing(_ obj: Notification) {
-            parent.onBlur()
-        }
-    }
 }
 
 /// 设置「快捷内容」页：网址（Quicklink）与文本片段（Snippet）两套增删改。
@@ -161,7 +76,9 @@ struct QuickContentPane: View {
             // 切换控件直接落在页面底衬上：不再套一层分组卡片，少一层框和底色。
             if showsModeSwitch {
                 HStack(spacing: Layout.Spacing.s) {
-                    QuickContentModeSwitch(mode: $mode)
+                    MKSegmented(items: QuickContentPane.Mode.allCases,
+                                title: { $0.title },
+                                selection: $mode)
                     Spacer(minLength: 0)
                 }
                 .padding(.leading, QuickContentFormGauge.switchLeading)
@@ -231,9 +148,9 @@ struct QuickContentPane: View {
                             .truncationMode(.middle)
                     }
                     Spacer(minLength: Layout.Spacing.s)
-                    Button(L10n.Common.edit) { load(link) }
-                        .buttonStyle(.link)
-                    Button {
+                    MKButton(title: L10n.Common.edit, kind: .text) { load(link) }
+                    MKButton(symbol: "trash", kind: .text, destructive: true,
+                             label: L10n.Quicklink.deleteA11y(link.title)) {
                         do {
                             try linkStore.remove(id: link.id)
                             linkError = nil
@@ -241,11 +158,7 @@ struct QuickContentPane: View {
                         } catch {
                             linkError = error.localizedDescription
                         }
-                    } label: {
-                        Image(systemName: "trash")
                     }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel(L10n.Quicklink.deleteA11y(link.title))
                 }
             }
         } header: {
@@ -255,15 +168,13 @@ struct QuickContentPane: View {
         Section {
             VStack(alignment: .leading, spacing: Layout.Spacing.s) {
                 fieldRow(L10n.Quicklink.keywordField) {
-                    textField(L10n.QuickContent.keywordPlaceholder,
-                              text: $linkKeyword, field: .linkKeyword)
+                    textField(L10n.Quicklink.keywordField, text: $linkKeyword, field: .linkKeyword)
                 }
                 fieldRow(L10n.Quicklink.nameField) {
-                    textField("", text: $linkTitle, field: .linkName)
+                    textField(L10n.Quicklink.nameField, text: $linkTitle, field: .linkName)
                 }
                 fieldRow(L10n.Quicklink.templateLabel) {
-                    textField(L10n.Quicklink.templateField,
-                              text: $linkTemplate, field: .linkTemplate)
+                    textField(L10n.Quicklink.templateLabel, text: $linkTemplate, field: .linkTemplate)
                 }
                 if let linkError {
                     errorLabel(linkError)
@@ -330,9 +241,9 @@ struct QuickContentPane: View {
                             .truncationMode(.middle)
                     }
                     Spacer(minLength: Layout.Spacing.s)
-                    Button(L10n.Common.edit) { load(snippet) }
-                        .buttonStyle(.link)
-                    Button {
+                    MKButton(title: L10n.Common.edit, kind: .text) { load(snippet) }
+                    MKButton(symbol: "trash", kind: .text, destructive: true,
+                             label: L10n.Snippet.deleteA11y(snippet.title)) {
                         do {
                             try snippetStore.remove(id: snippet.id)
                             snippetError = nil
@@ -340,11 +251,7 @@ struct QuickContentPane: View {
                         } catch {
                             snippetError = error.localizedDescription
                         }
-                    } label: {
-                        Image(systemName: "trash")
                     }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel(L10n.Snippet.deleteA11y(snippet.title))
                 }
             }
         } header: {
@@ -354,15 +261,13 @@ struct QuickContentPane: View {
         Section {
             VStack(alignment: .leading, spacing: Layout.Spacing.s) {
                 fieldRow(L10n.Snippet.keywordField) {
-                    textField(L10n.QuickContent.keywordPlaceholder,
-                              text: $snippetKeyword, field: .snippetKeyword)
+                    textField(L10n.Snippet.keywordField, text: $snippetKeyword, field: .snippetKeyword)
                 }
                 fieldRow(L10n.Snippet.titleField) {
-                    textField("", text: $snippetTitle, field: .snippetTitle)
+                    textField(L10n.Snippet.titleField, text: $snippetTitle, field: .snippetTitle)
                 }
                 fieldRow(L10n.Snippet.contentField) {
-                    editorField(L10n.Snippet.contentPlaceholder,
-                                text: $snippetContent, field: .snippetContent)
+                    editorField(L10n.Snippet.contentField, text: $snippetContent, field: .snippetContent)
                 }
                 if let snippetError {
                     errorLabel(snippetError)
@@ -431,73 +336,51 @@ struct QuickContentPane: View {
         }
     }
 
-    private func textField(_ placeholder: String,
+    /// 左侧字段名已经是可见标签，壳内不再放占位文字（占位只留给没有标签的独立输入）。
+    private func textField(_ label: String,
                            text: Binding<String>,
                            field: QuickContentFormField) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Layout.Metric.tileCornerRadius,
-                                     style: .continuous)
-        let focused = activeField == field
-        return ZStack(alignment: .leading) {
-            shape.fill(Theme.editWell(for: scheme))
-                .contentShape(shape)
-                .onTapGesture { activeField = field }
-            if text.wrappedValue.isEmpty && !placeholder.isEmpty {
-                Text(placeholder)
-                    .font(Type.body)
-                    .foregroundStyle(Theme.searchHint)
-                    .padding(.horizontal, Layout.SpacingValue.rowPadding)
-                    .allowsHitTesting(false)
-            }
-            QuickContentTextField(text: text,
-                                  focused: focused,
-                                  onFocus: { activeField = field },
-                                  onBlur: {
-                                      if activeField == field { activeField = nil }
-                                  })
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, Layout.SpacingValue.rowPadding)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: QuickContentFormGauge.fieldHeight)
+        MKTextField(text: text,
+                    label: label,
+                    focused: activeField == field,
+                    onFocusChange: { focused in
+                        if focused {
+                            activeField = field
+                        } else if activeField == field {
+                            activeField = nil
+                        }
+                    })
     }
 
-    private func editorField(_ placeholder: String,
+    private func editorField(_ label: String,
                              text: Binding<String>,
                              field: QuickContentFormField) -> some View {
         let shape = RoundedRectangle(cornerRadius: Layout.Metric.tileCornerRadius,
                                      style: .continuous)
-        return ZStack(alignment: .topLeading) {
-            TextEditor(text: text)
-                .font(Type.body)
-                .foregroundStyle(Theme.rowText)
-                .scrollContentBackground(.hidden)
-                .focused($editorFocused)
-                .focusEffectDisabled()
-                .frame(height: QuickContentFormGauge.editorHeight)
-                .onChange(of: editorFocused) { _, isFocused in
-                    if isFocused {
-                        activeField = field
-                    } else if activeField == field {
-                        activeField = nil
-                    }
-                }
-            if text.wrappedValue.isEmpty {
-                Text(placeholder)
-                    .font(Type.body)
-                    .foregroundStyle(Theme.searchHint)
-                    .padding(.horizontal, QuickContentFormGauge.editorTextInsetX)
-                    .allowsHitTesting(false)
-            }
-        }
-        .padding(QuickContentFormGauge.editorInset)
-        .background {
-            shape.fill(Theme.editWell(for: scheme))
-                .contentShape(shape)
-                .onTapGesture {
+        return TextEditor(text: text)
+            .font(Type.body)
+            .foregroundStyle(Theme.rowText)
+            .scrollContentBackground(.hidden)
+            .focused($editorFocused)
+            .focusEffectDisabled()
+            .accessibilityLabel(label)
+            .frame(height: QuickContentFormGauge.editorHeight)
+            .onChange(of: editorFocused) { _, isFocused in
+                if isFocused {
                     activeField = field
-                    editorFocused = true
+                } else if activeField == field {
+                    activeField = nil
                 }
-        }
+            }
+            .padding(QuickContentFormGauge.editorInset)
+            .background {
+                shape.fill(Theme.editWell(for: scheme))
+                    .contentShape(shape)
+                    .onTapGesture {
+                        activeField = field
+                        editorFocused = true
+                    }
+            }
     }
 
     private func errorLabel(_ text: String) -> some View {
@@ -512,10 +395,10 @@ struct QuickContentPane: View {
         HStack(spacing: Layout.Spacing.s) {
             Spacer(minLength: 0)
             if editing {
-                Button(L10n.Common.cancel, action: cancel)
+                MKButton(title: L10n.Common.cancel, kind: .secondary, action: cancel)
             }
-            Button(editing ? L10n.Common.save : L10n.Common.add, action: commit)
-                .keyboardShortcut(.defaultAction)
+            MKButton(title: editing ? L10n.Common.save : L10n.Common.add,
+                     kind: .primary, isDefault: true, action: commit)
         }
     }
 }
@@ -551,78 +434,5 @@ private struct QuickContentFieldLabel: View {
         .font(Type.label)
         .foregroundStyle(Theme.textBody)
         .frame(width: width, alignment: isCJK ? .center : .leading)
-    }
-}
-
-/// 「快捷内容」顶部两段切换：紧凑胶囊轨 + 墨色滑块。
-/// 轨道 28pt、内胶囊 24pt、每段等宽 88pt；外轨圆角 9，内胶囊按同心推导 7。
-/// 字体只用 `Type.label`，选中态与面板里的 ChipGroup 同一套墨色反白语言。
-private struct QuickContentModeSwitch: View {
-    @Binding var mode: QuickContentPane.Mode
-    @Namespace private var pill
-    @State private var settings = AppSettings.shared
-    @State private var a11y = AccessibilityPreferences.shared
-    @State private var hovered: QuickContentPane.Mode?
-
-    private var trackRadius: CGFloat { Layout.Metric.segmentedTrackCornerRadius }
-    private var itemRadius: CGFloat {
-        Layout.concentric(trackRadius, inset: Layout.Metric.segmentedTrackInset)
-    }
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(QuickContentPane.Mode.allCases) { item in
-                segment(item)
-            }
-        }
-        .padding(Layout.Metric.segmentedTrackInset)
-        .background(Theme.chipFill,
-                    in: RoundedRectangle(cornerRadius: trackRadius, style: .continuous))
-        .animation(hoverAnimation, value: hovered)
-    }
-
-    private func segment(_ item: QuickContentPane.Mode) -> some View {
-        let selected = item == mode
-        let shape = RoundedRectangle(cornerRadius: itemRadius, style: .continuous)
-        return Button {
-            guard item != mode else { return }
-            withAnimation(switchAnimation) { mode = item }
-        } label: {
-            Text(item.title)
-                .font(Type.label.weight(selected ? .semibold : .regular))
-                .foregroundStyle(selected ? Theme.chipSelectedText : Theme.textBody)
-                .lineLimit(1)
-                .frame(width: Layout.Metric.segmentedItemWidth,
-                       height: Layout.Metric.segmentedItemHeight)
-                .contentShape(shape)
-        }
-        .buttonStyle(.plain)
-        .background {
-            if selected {
-                shape
-                    .fill(Theme.ink)
-                    .matchedGeometryEffect(id: "quick-content-mode-pill", in: pill)
-            } else if hovered == item {
-                shape.fill(Theme.controlHoverFill)
-            }
-        }
-        .onHover { inside in
-            if inside {
-                hovered = item
-            } else if hovered == item {
-                hovered = nil
-            }
-        }
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private var switchAnimation: Animation? {
-        let duration = a11y.motionDuration(Layout.Motion.tabSwitch, scale: settings.motionScale)
-        return duration > 0 ? .easeOut(duration: duration) : nil
-    }
-
-    private var hoverAnimation: Animation? {
-        let duration = a11y.motionDuration(Layout.Motion.hoverFeedback, scale: settings.motionScale)
-        return duration > 0 ? .easeOut(duration: duration) : nil
     }
 }

@@ -51,7 +51,7 @@ struct OTPPane: View {
     private var canReorder: Bool { query.trimmingCharacters(in: .whitespaces).isEmpty }
 
     private var manualEntryAnimation: Animation? {
-        let duration = a11y.motionDuration(Layout.Motion.resize, scale: settings.motionScale)
+        let duration = a11y.motionDuration(Layout.Motion.resize)
         return duration > 0 ? .easeInOut(duration: duration) : nil
     }
 
@@ -367,7 +367,7 @@ struct OTPPane: View {
     }
 
     private var rollAnimation: Animation? {
-        let duration = a11y.motionDuration(Layout.Motion.numericRoll, scale: settings.motionScale)
+        let duration = a11y.motionDuration(Layout.Motion.numericRoll)
         return duration > 0 ? .easeOut(duration: duration) : nil
     }
 
@@ -1036,7 +1036,7 @@ private struct OTPAccountRow: View {
 
     /// 验证码每 30 秒整体换一次：用数字滚动交代"新码到位"，倒计时秒数不做（每秒 16 行太吵）
     private var rollAnimation: Animation? {
-        let duration = a11y.motionDuration(Layout.Motion.numericRoll, scale: settings.motionScale)
+        let duration = a11y.motionDuration(Layout.Motion.numericRoll)
         return duration > 0 ? .easeOut(duration: duration) : nil
     }
 

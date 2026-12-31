@@ -39,14 +39,14 @@ struct NetworkMonitorSettingsPane: View {
             }
             Section(L10n.NetworkMonitor.Settings.menuBarSection) {
                 Toggle(L10n.NetworkMonitor.Settings.arrowsToggle, isOn: $prefs.showArrows)
-                    .toggleStyle(.switch)
+                    .toggleStyle(.inkSwitch)
                 Text(L10n.NetworkMonitor.Settings.menuBarHint)
                     .font(Type.label)
                     .foregroundStyle(Theme.secondaryText)
             }
             Section(L10n.NetworkMonitor.Settings.notifySection) {
                 Toggle(L10n.NetworkMonitor.Settings.notifyToggle, isOn: notifyBinding)
-                    .toggleStyle(.switch)
+                    .toggleStyle(.inkSwitch)
                 Text(L10n.NetworkMonitor.Settings.notifyHint)
                     .font(Type.meta)
                     .foregroundStyle(Theme.secondaryText)
@@ -63,10 +63,10 @@ struct NetworkMonitorSettingsPane: View {
                         .monospacedDigit()
                         .foregroundStyle(Theme.textBody)
                 }
-                Button(role: .destructive) {
+                MKButton(title: L10n.NetworkMonitor.Settings.clear,
+                         kind: .text,
+                         destructive: true) {
                     showClearConfirm = true
-                } label: {
-                    Text(L10n.NetworkMonitor.Settings.clear)
                 }
                 .disabled(clearing)
                 Text(L10n.NetworkMonitor.Settings.retainedHint)

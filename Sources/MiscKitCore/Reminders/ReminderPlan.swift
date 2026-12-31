@@ -77,15 +77,41 @@ public struct ReminderPlan: Codable, Equatable, Sendable {
 
 /// 提醒时机的唯一裁决者：纯函数，可注入 now / calendar，所有跨天与周末分支都有单测。
 public enum ReminderScheduler {
+    /// 到点后 90 秒内仍按准点处理，允许浮层迟一点弹出；超过就视为这次已错过。
+    public static let lateTolerance: TimeInterval = 90
+
     /// 找不到下一个落在时段内的时刻（计划关闭、时段无效）时返回 nil。
     public static func nextFire(now: Date, lastDue: Date?, plan: ReminderPlan,
                                 calendar: Calendar = .current) -> Date? {
         guard plan.enabled, plan.windowIsValid else { return nil }
         let interval = TimeInterval(plan.intervalMinutes * 60)
         var candidate = (lastDue ?? now).addingTimeInterval(interval)
-        // 睡了三小时醒来时 lastDue 早已过期：以"现在 + 一个间隔"为准，不补发积压的每一次。
+        // 基准时刻距现在超过一个间隔（刚改设置、时钟跳跃）：从此刻起算一个间隔，不补发积压的每一次。
         if candidate < now { candidate = now.addingTimeInterval(interval) }
         return clamp(candidate, plan: plan, calendar: calendar)
+    }
+
+    /// 原排程已错过（睡眠、退出期间过去）时，沿原节奏按整间隔向前推到下一个未来时刻：
+    /// 既不把倒计时重置成「从此刻起满一个间隔」，也不把错过的每一次补发出来。
+    public static func rolledForward(now: Date, from scheduled: Date, plan: ReminderPlan,
+                                     calendar: Calendar = .current) -> Date? {
+        guard plan.enabled, plan.windowIsValid else { return nil }
+        let interval = TimeInterval(plan.intervalMinutes * 60)
+        let nowDay = calendar.startOfDay(for: now)
+        var candidate = scheduled
+        for _ in 0..<20_000 {
+            let stepped = candidate.addingTimeInterval(interval)
+            guard let next = clamp(stepped, plan: plan, calendar: calendar) else { return nil }
+            if next > now { return next }
+            let nextDay = calendar.startOfDay(for: next)
+            if nextDay < nowDay {
+                // 还停在更早的日期：直接跳到那天的时段末尾，下一步就会被推到下一天，不必逐次跨天。
+                candidate = date(in: nextDay, minuteOfDay: plan.windowEnd.minutes, calendar: calendar)
+            } else {
+                candidate = next
+            }
+        }
+        return nil
     }
 
     /// 稍后：只顺延 snooze 时长，不再叠加一个完整间隔。
@@ -96,30 +122,40 @@ public enum ReminderScheduler {
                      plan: plan, calendar: calendar)
     }
 
-    /// 计划被改动或唤醒之后重新排一次。
+    /// 计划被改动、应用重启或休眠唤醒之后重新排一次。
     ///
     /// 不能拿「还没到的排程」当 `nextFire` 的基准：设置页每敲一个数字都会提交一次计划，
     /// 每次提交都等于再往后推一个间隔，倒计时于是越改越长，而且排程在未来的那一次
     /// 永远不会被「过期重算」分支拉回来。只认两种情况——排期字段真变了（含首次启用、
-    /// 唤醒后 `previous` 传 nil）从此刻重计，其余原样保留现排程。
+    /// 修改间隔/时段）从此刻重计；没变就沿用原排程：还没到期（或刚过 90 秒容差）原样保留，
+    /// 过期较久则沿原节奏推到下一个未来时刻，不重置倒计时。
     public static func rescheduled(now: Date, previous: ReminderPlan?, current: ReminderPlan,
                                    existing: Date?, calendar: Calendar = .current) -> Date? {
         guard current.enabled, current.windowIsValid else { return nil }
-        if let previous, previous.sameSchedule(as: current),
-           let existing, existing > now {
-            return existing
+        if let previous, !previous.sameSchedule(as: current) {
+            return nextFire(now: now, lastDue: now, plan: current, calendar: calendar)
+        }
+        if let existing {
+            if existing > now || now.timeIntervalSince(existing) <= lateTolerance {
+                return existing
+            }
+            return rolledForward(now: now, from: existing, plan: current, calendar: calendar)
         }
         return nextFire(now: now, lastDue: now, plan: current, calendar: calendar)
+    }
+
+    private static func date(in dayStart: Date, minuteOfDay: Int, calendar: Calendar) -> Date {
+        calendar.date(bySettingHour: minuteOfDay / 60, minute: minuteOfDay % 60,
+                      second: 0, of: dayStart)
+            ?? calendar.date(byAdding: .minute, value: minuteOfDay, to: dayStart)
+            ?? dayStart.addingTimeInterval(TimeInterval(minuteOfDay * 60))
     }
 
     /// 把任意时刻往前推进到最近的合法触发点：时段内、且（按需）不是周末。
     private static func clamp(_ input: Date, plan: ReminderPlan, calendar: Calendar) -> Date? {
         var candidate = input
         let dateForMinute: (Date, Int) -> Date = { dayStart, minuteOfDay in
-            calendar.date(bySettingHour: minuteOfDay / 60, minute: minuteOfDay % 60,
-                          second: 0, of: dayStart)
-                ?? calendar.date(byAdding: .minute, value: minuteOfDay, to: dayStart)
-                ?? dayStart.addingTimeInterval(TimeInterval(minuteOfDay * 60))
+            date(in: dayStart, minuteOfDay: minuteOfDay, calendar: calendar)
         }
         let nextDayWindowStart: (Date) -> Date = { day in
             let nextDay = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: day))

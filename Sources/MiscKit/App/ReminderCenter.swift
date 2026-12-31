@@ -5,7 +5,8 @@ import Observation
 
 /// 提醒的运行时中枢：唯一持有"下一次触发"的地方。
 ///
-/// 调度用单触发器按秒对齐：睡眠错过的时刻在唤醒后只重算，不补发一串。
+/// 调度用单触发器按秒对齐：排程持久化在提醒功能自己的设置里，重启与休眠唤醒沿用原排程，
+/// 过期较久时沿原节奏推到下一个未来时刻，既不重置倒计时也不补发一串。
 /// 到点先过不打扰判定，再弹屏幕中央的浮层（`ReminderOverlayController`）。
 @MainActor
 @Observable
@@ -59,6 +60,11 @@ final class ReminderCenter {
 
     func start() {
         guard timer == nil else { return }
+        // 先认回上次退出前写下的排程：重启后倒计时接着走，而不是从此刻重新计满一个间隔。
+        for kind in ReminderKind.allCases {
+            nextFireDates[kind] = reminderPreferences.scheduledFire(for: kind)
+            planSnapshots[kind] = reminderPreferences.plan(for: kind)
+        }
         rescheduleAll()
         // 1 秒对齐：既要按时弹，也要让面板卡的秒级倒计时走得动。
         // 菜单栏只到分钟，`updateRemaining` 比出文字变化才会重绘。
@@ -81,19 +87,22 @@ final class ReminderCenter {
         observers.append(workspace.addObserver(forName: NSWorkspace.didWakeNotification,
                                                object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in
-                // 睡眠期间错过的时刻全部作废，从醒来这一刻重新算
-                self?.rescheduleAll(treatOverdueAsNow: true)
+                // 唤醒后沿用原排程：还没到点的继续倒数，睡眠期间错过的按原节奏顺延，不从醒来时刻重置
+                self?.rescheduleAll()
             }
         })
         observers.append(NotificationCenter.default.addObserver(
             forName: .misckitReminderSettingsChanged, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.rescheduleAll() }
         })
-        // 功能开关不再在这里自己观察：启停由 `FeatureRegistry` 经 App 侧生命周期驱动，
-        // 关掉即 stop()（停表、撤观察者），重新打开从此刻起算，不补发关掉期间错过的提醒。
+        // 功能开关不再在这里自己观察：启停由 `FeatureRegistry` 经 App 侧生命周期驱动。
+        // 关掉功能时调用 `stop(clearSchedule: true)` 清掉排程，重新打开从此刻起算；
+        // 正常退出只停表，排程留在磁盘上给下次启动认回。
     }
 
-    func stop() {
+    /// `clearSchedule` 为真表示功能被关闭（而不是正常退出）：同时清掉持久化排程，
+    /// 重新打开时从此刻起算，不补发关掉期间错过的提醒。
+    func stop(clearSchedule: Bool = false) {
         timer?.invalidate()
         timer = nil
         for token in observers {
@@ -101,45 +110,53 @@ final class ReminderCenter {
             NSWorkspace.shared.notificationCenter.removeObserver(token)
         }
         observers.removeAll()
-        // 重新打开时与首次启动同一条路：清掉旧快照与旧的排定时刻，从「此刻」重新排。
         planSnapshots.removeAll()
         nextFireDates.removeAll()
         remainingSeconds.removeAll()
         lastPublishedCountdowns.removeAll()
+        if clearSchedule {
+            reminderPreferences.clearScheduledFires()
+        }
     }
 
     // MARK: 调度
 
-    /// `treatOverdueAsNow` 为真时（唤醒后）把过期的基准挪到当前时刻，避免补发一整串。
-    private func rescheduleAll(treatOverdueAsNow: Bool = false) {
+    private func rescheduleAll() {
         let now = Date()
         for kind in ReminderKind.allCases {
             let plan = reminderPreferences.plan(for: kind)
-            // 唤醒 = 「计划没变但睡眠错过了」，用 nil 快照强制从此刻重计
-            let previous = treatOverdueAsNow ? nil : planSnapshots[kind]
+            let previous = planSnapshots[kind]
             planSnapshots[kind] = plan
             guard settings.isEnabled(.reminder) else {
                 // 整件功能关掉：不排下一次，tick 自然到不了点，浮层也就不会弹
-                nextFireDates[kind] = nil
+                applyNextFire(nil, for: kind)
                 continue
             }
-            nextFireDates[kind] = ReminderScheduler.rescheduled(now: now, previous: previous,
-                                                                current: plan,
-                                                                existing: nextFireDates[kind],
-                                                                calendar: calendar)
+            applyNextFire(ReminderScheduler.rescheduled(now: now, previous: previous,
+                                                        current: plan,
+                                                        existing: nextFireDates[kind],
+                                                        calendar: calendar),
+                          for: kind)
         }
         updateRemaining(now: now)
+    }
+
+    /// 内存排程与磁盘排程一起改，保持重启后可恢复。
+    private func applyNextFire(_ date: Date?, for kind: ReminderKind) {
+        nextFireDates[kind] = date
+        reminderPreferences.setScheduledFire(date, for: kind)
     }
 
     private func tick() {
         let now = Date()
         for kind in ReminderKind.allCases {
             guard let scheduled = nextFireDates[kind] else { continue }
-            // 时钟被手动改过、或系统睡过一觉：落后超过 90 秒就重算而不是补弹。
-            if now.timeIntervalSince(scheduled) > 90 {
-                nextFireDates[kind] = ReminderScheduler.nextFire(now: now, lastDue: now,
-                                                                plan: reminderPreferences.plan(for: kind),
-                                                                calendar: calendar)
+            // 时钟被手动改过、或系统睡过一觉：落后超过容差就沿原节奏顺延，不补弹也不重置。
+            if now.timeIntervalSince(scheduled) > ReminderScheduler.lateTolerance {
+                let plan = reminderPreferences.plan(for: kind)
+                applyNextFire(ReminderScheduler.rolledForward(now: now, from: scheduled,
+                                                              plan: plan, calendar: calendar),
+                              for: kind)
                 continue
             }
             if now >= scheduled {
@@ -168,7 +185,7 @@ final class ReminderCenter {
     private func deliver(kind: ReminderKind, at now: Date) {
         let plan = reminderPreferences.plan(for: kind)
         let next = ReminderScheduler.nextFire(now: now, lastDue: now, plan: plan, calendar: calendar)
-        nextFireDates[kind] = next
+        applyNextFire(next, for: kind)
 
         let context = Self.currentContext(now: now, settings: settings, calendar: calendar)
         guard !ReminderSuppression.isSuppressed(at: now, context: context,
@@ -206,9 +223,10 @@ final class ReminderCenter {
     func markCompleted(_ kind: ReminderKind) {
         let now = Date()
         log.record(ReminderRecord(kind: kind, date: now, outcome: .completed))
-        nextFireDates[kind] = ReminderScheduler.nextFire(now: now, lastDue: now,
-                                                        plan: reminderPreferences.plan(for: kind),
-                                                        calendar: calendar)
+        applyNextFire(ReminderScheduler.nextFire(now: now, lastDue: now,
+                                                 plan: reminderPreferences.plan(for: kind),
+                                                 calendar: calendar),
+                      for: kind)
         updateRemaining(now: now)
     }
 
@@ -217,7 +235,7 @@ final class ReminderCenter {
         let now = Date()
         let plan = reminderPreferences.plan(for: kind)
         log.record(ReminderRecord(kind: kind, date: now, outcome: .snoozed))
-        nextFireDates[kind] = ReminderScheduler.snoozed(from: now, plan: plan, calendar: calendar)
+        applyNextFire(ReminderScheduler.snoozed(from: now, plan: plan, calendar: calendar), for: kind)
         updateRemaining(now: now)
     }
 

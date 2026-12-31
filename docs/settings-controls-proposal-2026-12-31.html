@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MiscKit 设置窗控件 · 全自绘方案 B · 2026-12-31</title>
+<style>
+  :root{
+    --paper:#F7F6F3; --surface:#FFFFFF; --ink:#161513; --ink-2:#56534D; --ink-3:#8B8780;
+    --line:#E3E0D9; --line-2:#CFCBC2; --wash:#EFEDE7;
+    --blue:#1F6FEB; --teal:#12908E; --indigo:#5A5AD6; --violet:#9A4FD0;
+    --green:#2E8B57; --orange:#C06A00; --red:#C92A2A;
+    --tint-blue:#E8F1FE; --tint-teal:#E3F4F3; --tint-indigo:#ECECFC; --tint-violet:#F3E9FA;
+    /* 示意图（浅色外观）tokens：对照审计报告 §04 */
+    --m-hair:rgba(22,21,19,.14);
+    --m-hair-sub:rgba(22,21,19,.085);
+    --m-chip:rgba(22,21,19,.06);
+    --m-hover:rgba(22,21,19,.10);
+    --m-well:rgba(22,21,19,.055);
+    --m-text:#161513;
+    --m-text2:rgba(22,21,19,.85);
+    --m-hint:rgba(22,21,19,.34);
+    --m-inv:#FCFBF8;
+    --m-active:rgba(22,21,19,.28);
+    --m-focus:rgba(22,21,19,.36);
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--paper);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    font-size:15px;line-height:1.65;-webkit-font-smoothing:antialiased;letter-spacing:.005em}
+  ::selection{background:var(--ink);color:#fff}
+  .wrap{max-width:1040px;margin:0 auto;padding:0 32px}
+  .mono{font-family:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;font-size:.86em;letter-spacing:0}
+  p{margin:0 0 12px}
+  a{color:inherit}
+
+  /* ===== Hero ===== */
+  .hero{padding:72px 0 40px}
+  .eyebrow{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:11px;letter-spacing:.16em;color:var(--ink-3);text-transform:uppercase}
+  .hero h1{font-size:58px;line-height:1.06;letter-spacing:-.02em;margin:16px 0 0;font-weight:700}
+  .hero .lede{font-size:19px;line-height:1.55;color:var(--ink-2);max-width:760px;margin:16px 0 0}
+  .hero .meta{margin:24px 0 0;font-size:12px;color:var(--ink-3);display:flex;flex-wrap:wrap;gap:8px 24px}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:40px}
+  .stat{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 16px 14px}
+  .stat .n{font-size:40px;line-height:1.05;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+  .stat .n small{font-size:18px;font-weight:500;letter-spacing:0;margin-left:2px;color:var(--ink-2)}
+  .stat .t{font-size:12px;line-height:1.5;color:var(--ink-2);margin-top:8px}
+
+  /* ===== Sticky TOC ===== */
+  .toc{position:sticky;top:0;z-index:50;background:rgba(247,246,243,.9);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .toc .wrap{display:flex;gap:24px;align-items:center;height:48px;font-size:12px;overflow-x:auto;white-space:nowrap}
+  .toc b{font-weight:600}
+  .toc a{color:var(--ink-2);text-decoration:none}
+  .toc a:hover{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+
+  /* ===== Sections ===== */
+  main section{padding:64px 0 8px}
+  .sec-head{display:flex;align-items:baseline;gap:16px;margin:0 0 8px}
+  .sec-no{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:12px;color:var(--ink-3);letter-spacing:.08em}
+  .sec-head h2{font-size:30px;line-height:1.25;margin:0;letter-spacing:-.01em}
+  .sec-lede{font-size:15px;color:var(--ink-2);max-width:800px;margin:0 0 32px}
+  h3.sub{font-size:18px;line-height:1.4;margin:40px 0 8px;letter-spacing:-.005em}
+  h3.sub .hint{font-weight:400;color:var(--ink-3);font-size:13px;margin-left:8px}
+  .lead{font-size:16px;line-height:1.7}
+  .quiet{color:var(--ink-2)}
+  .tiny{font-size:12px;color:var(--ink-3);line-height:1.55}
+
+  .facts{margin:16px 0 16px;padding:0;list-style:none;border-top:1px solid var(--line)}
+  .facts li{padding:12px 0;border-bottom:1px solid var(--line);font-size:15px}
+  .facts b{font-weight:600}
+
+  .pick{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:24px}
+  .pick .p{background:var(--ink);color:#F3F1EC;border-radius:14px;padding:20px}
+  .pick .p .k{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:11px;letter-spacing:.12em;opacity:.6}
+  .pick .p h4{font-size:16px;margin:8px 0 4px;font-weight:600}
+  .pick .p p{font-size:13px;line-height:1.6;margin:0;opacity:.8}
+
+  .tbl{width:100%;border-collapse:collapse;margin:16px 0 8px;font-size:13px;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .tbl th,.tbl td{padding:10px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+  .tbl thead th{font-size:11px;letter-spacing:.04em;color:var(--ink-3);font-weight:600;background:#FBFAF7}
+  .tbl tr:last-child td{border-bottom:0}
+  .tbl td:first-child{font-weight:600;white-space:normal}
+  .tbl code,.tbl .mono{font-size:12px}
+
+  .callout{background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--ink);border-radius:0 12px 12px 0;padding:16px 20px;margin:20px 0;font-size:14px;line-height:1.65;color:var(--ink-2)}
+  .callout b{color:var(--ink)}
+
+  .measure{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:24px;margin-bottom:16px}
+  .measure header{display:flex;align-items:baseline;gap:16px;margin-bottom:12px;flex-wrap:wrap}
+  .measure header h3{font-size:18px;margin:0}
+  .measure header .m-sum{margin:0;font-size:13px;color:var(--ink-2)}
+
+  /* ===== 组件规格卡 ===== */
+  .comp{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:24px 24px 20px;margin:16px 0 24px}
+  .comp-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:4px}
+  .comp-head .cid{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:11px;color:var(--ink-3);letter-spacing:.08em}
+  .comp-head h4{font-size:19px;margin:0;letter-spacing:-.005em}
+  .comp-head .uses{font-size:12px;color:var(--ink-2);background:var(--wash);border-radius:999px;padding:2px 10px}
+  .comp-sub{font-size:13px;color:var(--ink-2);margin:0 0 16px}
+  .spec{display:grid;grid-template-columns:1fr 1fr;gap:8px 32px;margin:12px 0 12px;font-size:13px}
+  .spec .k{font-size:11px;color:var(--ink-3);letter-spacing:.04em;margin-bottom:2px}
+  .spec .v{line-height:1.6}
+  .comp-notes{margin:8px 0 0;padding:0;list-style:none;font-size:13px;color:var(--ink-2)}
+  .comp-notes li{padding:4px 0 4px 14px;position:relative}
+  .comp-notes li::before{content:"";position:absolute;left:0;top:11px;width:4px;height:4px;border-radius:50%;background:var(--line-2)}
+  .comp-notes b{color:var(--ink)}
+
+  /* ===== 状态带 ===== */
+  .states{display:flex;flex-wrap:wrap;gap:20px 24px;align-items:flex-start;padding:16px 16px 12px;background:#FBFAF7;border:1px solid var(--line);border-radius:12px;margin:12px 0}
+  .st{display:flex;flex-direction:column;align-items:center;gap:8px;min-width:56px}
+  .st .cap{font-size:11px;color:var(--ink-3);white-space:nowrap}
+  .stbox{display:flex;align-items:center;justify-content:center;min-height:32px}
+
+  /* ===== 自绘控件（浅色外观还原，非截图） ===== */
+  .ic{display:inline-block;vertical-align:middle;flex:none}
+  .mk-switch{position:relative;display:inline-block;width:36px;height:20px;border-radius:99px;background:var(--m-chip);box-shadow:inset 0 0 0 1px var(--m-hair-sub);flex:none}
+  .mk-switch i{position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.22),0 0 0 .5px rgba(22,21,19,.12)}
+  .mk-switch.on{background:var(--ink);box-shadow:none}
+  .mk-switch.on i{left:18px;background:var(--m-inv);box-shadow:0 1px 2px rgba(0,0,0,.28)}
+  .mk-switch.hov:not(.on){background:var(--m-hover)}
+  .mk-switch.on.hov{background:rgba(22,21,19,.86)}
+  .mk-switch.press:not(.on) i{width:20px}
+  .mk-switch.on.press i{left:14px;width:20px}
+  .mk-switch.dis{opacity:.4}
+  .mk-switch.focus{outline:1px solid var(--m-focus);outline-offset:2px}
+
+  .mkdd{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 8px 0 12px;border-radius:8px;background:var(--m-chip);box-shadow:inset 0 0 0 1px var(--m-hair-sub);font-size:13px;color:var(--m-text);line-height:1;white-space:nowrap}
+  .mkdd .chev{display:inline-flex;color:var(--m-text2)}
+  .mkdd.hov{background:var(--m-hover)}
+  .mkdd.open{box-shadow:inset 0 0 0 1px var(--m-active)}
+  .mkdd.open .chev{transform:rotate(180deg)}
+  .mkdd.dis{opacity:.4}
+  .mkdd.focus{outline:1px solid var(--m-focus);outline-offset:2px}
+
+  .mkmenu{width:168px;border-radius:14px;padding:4px;background:rgba(251,250,247,.97);box-shadow:0 0 0 1px var(--m-hair-sub),0 10px 28px rgba(0,0,0,.13),0 2px 6px rgba(0,0,0,.06)}
+  .mkmenu .mi{display:flex;align-items:center;justify-content:space-between;height:28px;padding:0 8px;border-radius:8px;font-size:13px;color:var(--m-text)}
+  .mkmenu .mi.hov{background:var(--m-hover)}
+  .mkmenu .mi .ck{display:inline-flex;color:var(--m-text)}
+
+  .mkfield{display:inline-flex;align-items:center;height:32px;padding:0 12px;border-radius:8px;background:var(--m-well);box-shadow:inset 0 0 0 1px var(--m-hair-sub);font-size:13px;color:var(--m-text);white-space:nowrap}
+  .mkfield.ph{color:var(--m-hint)}
+  .mkfield.focus{box-shadow:inset 0 0 0 1px var(--m-active)}
+  .mkfield.err{box-shadow:inset 0 0 0 1px var(--red)}
+  .mkfield.dis{opacity:.4}
+  .mkfield .clear{margin-left:8px;display:inline-flex;color:rgba(22,21,19,.34)}
+
+  .mknum{display:inline-flex;align-items:center;height:32px;width:96px;padding:0 4px;border-radius:8px;background:var(--m-well);box-shadow:inset 0 0 0 1px var(--m-hair-sub);flex:none}
+  .mknum .val{flex:1;text-align:center;font-size:13px;font-variant-numeric:tabular-nums;color:var(--m-text);white-space:nowrap}
+  .mknum .key{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:6px;color:var(--m-text2);flex:none}
+  .mknum .key.hov{background:var(--m-hover)}
+  .mknum .key.press{background:var(--m-chip);transform:scale(.94)}
+  .mknum .key.dis{color:rgba(22,21,19,.32)}
+  .mknum.focus{box-shadow:inset 0 0 0 1px var(--m-active)}
+  .mknum.dis{opacity:.4}
+
+  .mksl{position:relative;display:flex;align-items:center;height:32px;width:200px}
+  .mksl .trk{position:relative;width:100%;height:4px;border-radius:99px;background:var(--m-chip);box-shadow:inset 0 0 0 1px var(--m-hair-sub)}
+  .mksl .fill{position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:var(--ink)}
+  .mksl .knob{position:absolute;top:50%;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.24),0 0 0 .5px rgba(22,21,19,.16);transform:translate(-50%,-50%)}
+  .mksl.hov .knob{box-shadow:0 1px 3px rgba(0,0,0,.26),0 0 0 1px var(--m-active)}
+  .mksl.drag .knob{width:18px;height:18px;box-shadow:0 4px 10px rgba(0,0,0,.22),0 0 0 .5px rgba(22,21,19,.16)}
+  .mksl.focus{outline:1px solid var(--m-focus);outline-offset:2px;border-radius:8px}
+  .mksl.dis{opacity:.4}
+
+  .mkseg{display:inline-flex;padding:2px;gap:2px;height:28px;border-radius:8px;background:var(--m-chip);box-shadow:inset 0 0 0 1px var(--m-hair-sub)}
+  .mkseg .it{display:inline-flex;align-items:center;justify-content:center;height:24px;padding:0 12px;border-radius:6px;font-size:12px;font-weight:500;color:var(--m-text2);white-space:nowrap}
+  .mkseg .it.on{background:var(--ink);color:var(--m-inv)}
+  .mkseg .it.hov{background:var(--m-hover);color:var(--m-text)}
+  .mkseg .it.on.hov{background:rgba(22,21,19,.86);color:var(--m-inv)}
+  .mkseg.dis{opacity:.4}
+
+  .mkb{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 12px;border-radius:8px;font-size:12px;font-weight:500;line-height:1;white-space:nowrap}
+  .mkb.pri{background:var(--ink);color:var(--m-inv)}
+  .mkb.pri.hov{background:rgba(22,21,19,.86)}
+  .mkb.pri.press{background:rgba(22,21,19,.80);transform:scale(.98)}
+  .mkb.sec{background:var(--m-chip);box-shadow:inset 0 0 0 1px var(--m-hair-sub);color:var(--m-text)}
+  .mkb.sec.hov{background:var(--m-hover)}
+  .mkb.sec.dis{opacity:.4}
+  .mkb.txt{height:24px;padding:0 8px;border-radius:99px;color:var(--m-text2)}
+  .mkb.txt.hov{background:var(--m-hover);color:var(--m-text)}
+  .mkb.txt.destr.hov{background:rgba(201,42,42,.09);color:var(--red)}
+  .mkb.txt.dis{color:rgba(22,21,19,.32)}
+
+  /* ===== 表单卡 & 对照 ===== */
+  .cmp{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0 8px;align-items:start}
+  .cmp-col .tagline{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ink-3);margin-bottom:8px}
+  .cmp-col .tagline b{font-weight:600;color:var(--ink)}
+  .mcard{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:2px 16px}
+  .mrow{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:40px;padding:4px 0;border-bottom:1px solid var(--line);font-size:13px;color:var(--m-text)}
+  .mrow:last-child{border-bottom:0}
+  .mrow .lab{font-size:13px;color:var(--m-text)}
+  .mrow .lab.sec{font-size:12px;font-weight:600;color:var(--ink-3);padding-top:10px}
+  .rcol{display:flex;align-items:center;gap:8px}
+  .mcap{font-size:12px;color:var(--ink-3);margin:8px 2px 0;line-height:1.5}
+
+  /* 系统控件近似（before） */
+  .nat-popup{display:inline-flex;align-items:center;justify-content:space-between;gap:8px;height:26px;min-width:128px;padding:0 8px 0 10px;border-radius:6px;background:#fff;border:1px solid #C9C9C9;box-shadow:0 .5px 1px rgba(0,0,0,.06);font-size:13px;color:#161513;white-space:nowrap}
+  .nat-popup svg{color:#0A7AFF}
+  .nat-switch{position:relative;display:inline-block;width:38px;height:22px;border-radius:99px;background:#D4D4D4}
+  .nat-switch.on{background:#0A7AFF}
+  .nat-switch i{position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.28)}
+  .nat-switch.on i{left:18px}
+  .nat-field{display:inline-flex;align-items:center;justify-content:flex-end;width:64px;height:22px;padding:0 6px;border-radius:5px;background:#fff;border:1px solid #C6C6C6;font-size:13px;font-variant-numeric:tabular-nums;color:#161513}
+  .nat-field.left{justify-content:flex-start;width:132px;color:#8B8780}
+  .nat-stepper{display:inline-flex;flex-direction:column;width:15px;height:22px;border-radius:4px;overflow:hidden;border:1px solid #C6C6C6;background:#fff}
+  .nat-stepper span{flex:1;display:flex;align-items:center;justify-content:center;font-size:5px;line-height:1;color:#6b6b6b;background:#f7f7f7}
+  .nat-stepper span+span{border-top:1px solid #C6C6C6}
+  .nat-btn{display:inline-flex;align-items:center;height:22px;padding:0 10px;border-radius:6px;background:#fff;border:1px solid #C8C8C8;box-shadow:0 .5px 1px rgba(0,0,0,.05);font-size:12px;color:#161513;white-space:nowrap}
+  .nat-slider{position:relative;display:flex;align-items:center;height:18px;width:200px}
+  .nat-slider .trk{position:relative;width:100%;height:4px;border-radius:99px;background:#D8D8D8}
+  .nat-slider .fill{position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:#0A7AFF}
+  .nat-slider .knob{position:absolute;top:50%;width:18px;height:18px;border-radius:50%;background:#fff;border:1px solid #C9C9C9;box-shadow:0 1px 3px rgba(0,0,0,.28);transform:translate(-50%,-50%)}
+  .slider-block{display:flex;flex-direction:column;gap:6px;margin:8px 0 4px}
+  .slider-head{display:flex;align-items:baseline;justify-content:space-between;font-size:13px;color:var(--m-text)}
+  .slider-head .v{font-size:12px;font-variant-numeric:tabular-nums;color:var(--m-text2)}
+  .btnrow{display:flex;justify-content:flex-end;gap:8px;padding:6px 0 10px}
+
+  /* ===== 落地 ===== */
+  .step{display:grid;grid-template-columns:96px 1fr;gap:16px;padding:16px 0;border-bottom:1px solid var(--line)}
+  .step:last-of-type{border-bottom:0}
+  .step .sn{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:12px;color:var(--ink-3);padding-top:2px}
+  .step h4{margin:0 0 4px;font-size:15px}
+  .step p{margin:0 0 4px;font-size:13px;color:var(--ink-2)}
+  .step .ok{font-size:12px;color:var(--ink-3)}
+
+  .foot{margin-top:48px;border-top:1px solid var(--line);padding:20px 0 40px;display:flex;justify-content:space-between;gap:16px;font-size:12px;color:var(--ink-3);flex-wrap:wrap}
+
+  @media (max-width:820px){
+    .stats{grid-template-columns:repeat(2,1fr)}
+    .cmp{grid-template-columns:1fr}
+    .pick{grid-template-columns:1fr}
+    .spec{grid-template-columns:1fr}
+    .hero h1{font-size:42px}
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="eyebrow">MiscKit · Settings Controls · Proposal B · Read-only</div>
+    <h1>把设置窗画成自己的</h1>
+    <p class="lede">上一版把 5 个系统控件留在系统手里——开关、下拉、步进、输入框、滑杆。这一版把它们全部收回自绘：<b>6 个组件、3 档壳高、1 套六态</b>。只出方案，没有改一行代码。</p>
+    <div class="meta">
+      <span>对象 设置窗（5 页签 + 6 类功能详情 + 关于）</span>
+      <span>范围 27 处原生控件 + 2 个散装输入壳 + 37 个系统按钮</span>
+      <span>依据 docs/ui-system-audit-2026-12-30.html §04 · 附录 17–21</span>
+      <span>2026-12-31</span>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="n">27<small>处</small></div><div class="t">原生控件位：14 开关 · 5 下拉 · 2 步进 · 4 输入 · 1 滑杆 · 1 系统分段</div></div>
+      <div class="stat"><div class="n">6<small>个</small></div><div class="t">组件：MKSwitch · MKDropdown · MKTextField · MKNumberStepper · MKSlider · MKSegmented（+ MKButton 家族）</div></div>
+      <div class="stat"><div class="n">3<small>档</small></div><div class="t">壳高 28 / 32 / 24；两个专属形态：开关 36×20、滑杆 轨 4 钮 16</div></div>
+      <div class="stat"><div class="n">0<small> 蓝</small></div><div class="t">设置窗内不再出现系统强调色（系统对话框除外）</div></div>
+    </div>
+  </div>
+</header>
+
+<nav class="toc">
+  <div class="wrap">
+    <b>目录</b>
+    <a href="#verdict">结论</a>
+    <a href="#coverage">01 覆盖清单</a>
+    <a href="#shell">02 壳与状态</a>
+    <a href="#components">03 六个组件</a>
+    <a href="#compare">04 前后对照</a>
+    <a href="#a11y">05 键盘与无障碍</a>
+    <a href="#rollout">06 落地</a>
+  </div>
+</nav>
+
+<main class="wrap">
+
+<!-- ===== 结论 ===== -->
+<section id="verdict">
+  <div class="sec-head"><span class="sec-no">结论</span><h2>系统件退场，墨色件上场。</h2></div>
+  <p class="lead">统一不是给系统控件换一层皮，而是把「控件长什么样」变成设计系统的事：<b>壳自绘</b>（壳、字、图标、状态、动效），<b>内核与对话框留在系统</b>（NSTextField 的文本编辑；alert / NSOpenPanel）。这样设置的每一行只说一种语言，又不必自己重写输入法。</p>
+  <ul class="facts">
+    <li><b>一个形状语法</b>　圆的是取值（开关轨、滑杆轨、分段内胶囊、chip），方的是动作（r8 按钮 / 下拉 / 字段）。整窗只剩 6 / 8 / 12 / 14 / 22 与 Capsule 六种圆角——我们自绘的部分只用到其中四种（6 / 8 / 14 / Capsule）。</li>
+    <li><b>一种强调：只有墨</b>　选中、开启、已填段全用 <span class="mono">ink</span>；系统蓝（Toggle、Slider、菜单高亮、焦点环）从设置窗退场。</li>
+    <li><b>一套时间表</b>　hover 100ms · 按下 0.98 · 开关滑动 180ms · 分段滑片 120ms · 菜单出现 120ms——全部走 <span class="mono">Layout.Motion</span>，减少动态效果时归零。</li>
+    <li><b>一条边界</b>　文本编辑内核、IME、撤销、朗读归 <span class="mono">NSTextField</span>；系统对话框归系统。除此之外没有「看情况」。</li>
+  </ul>
+  <div class="pick">
+    <div class="p"><div class="k">IF ONLY ONE</div><h4>先换开关与按钮</h4><p>14 开关 + 37 按钮＝设置窗里最大一片「系统蓝与系统灰」。两个组件就能让整窗换气。</p></div>
+    <div class="p"><div class="k">IF ONLY TWO</div><h4>再换下拉与字段</h4><p>MKDropdown 与 MKTextField 共用 28 / 32 两个壳，替换 11 处调用，顺手删 3 处重建 hack。</p></div>
+    <div class="p"><div class="k">IF ONLY THREE</div><h4>数字框与滑杆收尾</h4><p>MKNumberStepper 8 个实例、MKSlider 1 个；删掉最后的竖排小箭头与蓝色滑轨。</p></div>
+  </div>
+  <div class="callout"><b>为什么不拿 <span class="mono">.tint(Theme.ink)</span> 了事？</b> tint 只改开态底色。轨道 20 高、旋钮阴影、hover、按压、焦点环、在 28 高表单行里的对齐，仍然由系统决定；而且系统控件的外观随 macOS 版本与外观走。tint 换来一种颜色，自绘换来整套行为一致。</div>
+</section>
+
+<!-- ===== 01 覆盖清单 ===== -->
+<section id="coverage">
+  <div class="sec-head"><span class="sec-no">01</span><h2>覆盖清单：27 处原生控件 → 6 个组件</h2></div>
+  <p class="sec-lede">用量按源码计数（13 个设置文件，3,482 行）。除「保留给系统」一栏的四样，设置窗内不再有原生表单控件。</p>
+  <table class="tbl">
+    <thead><tr><th>现在的系统控件</th><th>位置 · 用量</th><th>换成</th><th>内核 / 迁移</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">Toggle(.switch)</td><td>14 处：表单 10 · 功能卡与详情头 2（<span class="mono">.controlSize(.small)</span>）· OTP 恢复确认 sheet 2</td><td><b>MKSwitch</b>（<span class="mono">InkSwitchToggleStyle</span>）</td><td>纯 SwiftUI；调用点只把 <span class="mono">.toggleStyle(.switch)</span> 换成 <span class="mono">.inkSwitch</span>，删 2 处 <span class="mono">.controlSize(.small)</span></td></tr>
+      <tr><td class="mono">.pickerStyle(.segmented)</td><td>1 处：通用 → 唤起方式</td><td><b>MKSegmented</b>（收编 <span class="mono">GitHubSegmentedControl</span>）</td><td>已有实现：改选中字重、圆角 8 / 6；无需新内核</td></tr>
+      <tr><td>菜单 <span class="mono">Picker</span></td><td>5 处：语言 · 外观 · 面板位置 · 双击修饰键 · OTP 冲突选择</td><td><b>MKDropdown</b></td><td>自绘触发器 + <span class="mono">popoverGlass(14)</span> 菜单；顺带删 2 处 <span class="mono">.id("picker-…")</span> 重建 hack</td></tr>
+      <tr><td><span class="mono">Stepper</span> + <span class="mono">.roundedBorder</span> 数字框</td><td>2 个 helper → 两套计划 × 4 行 = 8 个数字位（间隔 / 开始 / 结束 / 贪睡），96 列右对齐</td><td><b>MKNumberStepper</b></td><td>32 壳 + <span class="mono">NSTextField</span> 值内核 + 两个 24 步进键</td></tr>
+      <tr><td><span class="mono">.roundedBorder</span> 文本字段 + 2 个散装壳</td><td>4 处：黑名单 · 启动器占位词 · 关键词编辑井（36 高）· 快捷内容编辑井</td><td><b>MKTextField</b></td><td>32 壳自绘 + <span class="mono">NSTextField</span> 文本内核，合并现有 <span class="mono">KeywordInputHostView</span> / <span class="mono">QuickContentTextField</span></td></tr>
+      <tr><td class="mono">Slider</td><td>1 处：启动器 → 动效速度（标签 + 两位小数 + 滑杆）</td><td><b>MKSlider</b></td><td>纯 SwiftUI；<span class="mono">accessibilityAdjustableAction</span></td></tr>
+      <tr><td>系统默认 <span class="mono">Button</span></td><td>37 处（其中 6 处在 alert 内）</td><td><b>MKButton</b>：Primary / Secondary / Text</td><td>已有方案（审计附录 18）；alert 6 处保留系统</td></tr>
+    </tbody>
+  </table>
+  <div class="callout"><b>保留给系统的四样：</b>① <span class="mono">alert</span> / <span class="mono">NSAlert</span> / <span class="mono">NSOpenPanel</span> 的按钮；② <span class="mono">NSTextField</span> 的字段编辑器（IME 候选窗、选区、撤销、朗读）；③ 鼠标指针；④ 系统级键盘事件分发。除此之外，设置窗里看得到的控件全部自绘。</div>
+</section>
+
+<!-- ===== 02 壳与状态 ===== -->
+<section id="shell">
+  <div class="sec-head"><span class="sec-no">02</span><h2>三个壳，一套六态</h2></div>
+  <p class="sec-lede">所有组件只从三个壳里长出来；两个专属形态（开关、滑杆）例外，但也守同一张状态表。数值全部来自审计报告 §04，只补一个 <span class="mono">controlKnob</span> 令牌与一处 4.1 修正。</p>
+
+  <h3 class="sub">2.1 三档壳<span class="hint">高度、圆角、底、边——四件事定死</span></h3>
+  <table class="tbl">
+    <thead><tr><th>壳</th><th>高</th><th>圆角</th><th>底</th><th>边</th><th>谁在用</th></tr></thead>
+    <tbody>
+      <tr><td>Control · Md</td><td>28</td><td>8</td><td><span class="mono">chipFill</span></td><td><span class="mono">border-subtle</span> 0.5</td><td>MKButton.Secondary · MKDropdown 触发器</td></tr>
+      <tr><td>Field · Lg</td><td>32</td><td>8</td><td><span class="mono">editWell(for:)</span></td><td><span class="mono">border-subtle</span> 0.5 → 聚焦 <span class="mono">border-active</span> 1.0</td><td>MKTextField · MKNumberStepper</td></tr>
+      <tr><td>Key · Sm</td><td>24</td><td>6</td><td>透明 → hover <span class="mono">controlHoverFill</span></td><td>无</td><td>步进键 · MKButton.Text · 24 图标按钮</td></tr>
+    </tbody>
+  </table>
+  <p class="tiny">两个专属形态不进壳表：<b>MKSwitch</b> 轨道 36 × 20（Capsule）；<b>MKSlider</b> 轨 4 / 钮 16。一个弹层：菜单与时间选择器共用 <span class="mono">popoverGlass(14)</span>，行 28 · r8。</p>
+  <div class="callout"><b>对 §04 4.1 的一处修正：</b>「32 字段文字内边距-x 16」改为 <b>12</b>——96 列数字框要放得下右侧两个 24 步进键（96 − 8 − 48 = 40 给值区），而且关键词编辑井现状就是 12。其余档位一字不改。</div>
+
+  <h3 class="sub">2.2 六态矩阵<span class="hint">每个可交互元素必须说清这六态</span></h3>
+  <table class="tbl">
+    <thead><tr><th>状态</th><th>表面</th><th>字 / 图标</th><th>动</th></tr></thead>
+    <tbody>
+      <tr><td>default</td><td>见壳表</td><td>rowText / textBody</td><td>—</td></tr>
+      <tr><td>hover</td><td><span class="mono">controlHoverFill</span>（实底控件 ink × 0.86）</td><td>不变</td><td>100ms easeOut</td></tr>
+      <tr><td>pressed</td><td>hover 底 · scale 0.98（开关钮拉伸 4；滑杆钮 1.12）</td><td>不变</td><td>100ms</td></tr>
+      <tr><td>selected</td><td>规则 B：<span class="mono">ink</span> 底 + <span class="mono">inkInverted</span> 字（开关开、分段选中）；菜单选中用 checkmark，不铺底、不改字重</td><td>反色 / 不变</td><td>开关 180ms · 滑片 120ms</td></tr>
+      <tr><td>focus</td><td>1.0pt <span class="mono">border-active</span>（输入类）；外扩 2 的 1pt <span class="mono">ink × 0.36</span> 环（其余）</td><td>不变</td><td>瞬时</td></tr>
+      <tr><td>disabled</td><td>opacity 0.4</td><td>decorationOnly</td><td>—</td></tr>
+    </tbody>
+  </table>
+
+  <h3 class="sub">2.3 新令牌<span class="hint">只加两个，删一个用途</span></h3>
+  <ul class="facts">
+    <li><span class="mono">Theme.controlKnob(for:)</span>　浅色 = 白；深色 = <span class="mono">labelColor × 0.92</span>（近白）。<b>规则：旋钮压在墨上就反色（inkInverted），压在浅底上就常亮（controlKnob）。</b> 开关、滑杆共用。</li>
+    <li><span class="mono">Layout.ControlMetrics</span>　<span class="mono">switchTrack 36×20 · switchKnob 16 · switchInset 2 · switchHit 44×28 · sliderTrack 4 · sliderKnob 16 · menuRow 28 · menuPad 4</span>。全部归 Core，视图层不写数字。</li>
+    <li><span class="mono">Theme.accent</span> 的注释改写为「只给系统对话框」，设置窗内不再引用；「系统蓝只出现在开关与焦点环上」这句旧决定随之作废。</li>
+  </ul>
+</section>
+
+<!-- ===== 03 六个组件 ===== -->
+<section id="components">
+  <div class="sec-head"><span class="sec-no">03</span><h2>六个组件</h2></div>
+  <p class="sec-lede">每个组件一张规格卡：结构 → 状态 → 行为 → 无障碍。示意图是 CSS 还原的浅色外观，不是截图；深色外观按同一套令牌推导，两套各截一张全窗图验收。</p>
+
+  <!-- 3.1 MKSwitch -->
+  <div class="comp">
+    <div class="comp-head"><span class="cid">3.1</span><h4>MKSwitch</h4><span class="uses">替换 Toggle(.switch) × 14</span></div>
+    <p class="comp-sub"><span class="mono">InkSwitchToggleStyle: ToggleStyle</span>。调用点保留 <span class="mono">Toggle(isOn:)</span> 语法，只换样式名；开关自己的状态全部自绘。</p>
+    <div class="states">
+      <div class="st"><div class="stbox"><span class="mk-switch"><i></i></span></div><span class="cap">关 · 默认</span></div>
+      <div class="st"><div class="stbox"><span class="mk-switch hov"><i></i></span></div><span class="cap">关 · hover</span></div>
+      <div class="st"><div class="stbox"><span class="mk-switch on"><i></i></span></div><span class="cap">开</span></div>
+      <div class="st"><div class="stbox"><span class="mk-switch on hov"><i></i></span></div><span class="cap">开 · hover</span></div>
+      <div class="st"><div class="stbox"><span class="mk-switch press"><i></i></span></div><span class="cap">按下 · 拉伸</span></div>
+      <div class="st"><div class="stbox"><span class="mk-switch on focus"><i></i></span></div><span class="cap">开 · 键盘焦点</span></div>
+      <div class="st"><div class="stbox"><span class="mk-switch on dis"><i></i></span></div><span class="cap">禁用</span></div>
+    </div>
+    <div class="spec">
+      <div><div class="k">结构</div><div class="v">轨道 <b>36 × 20</b> · Capsule；旋钮 <b>16</b> 圆、内缩 2；命中区 <b>44 × 28</b>（透明外扩）</div></div>
+      <div><div class="k">颜色</div><div class="v">关：轨道 <span class="mono">chipFill</span> + 0.5 <span class="mono">border-subtle</span>；开：轨道 <span class="mono">ink</span>；旋钮：关 = <span class="mono">controlKnob</span>（常亮）· 开 = <span class="mono">inkInverted</span>；e1 投影</div></div>
+      <div><div class="k">按压</div><div class="v">按下未松：旋钮 16 → 20 宽（朝滑动方向拉伸 4，贴边 2 不动）；松开 100ms 回位</div></div>
+      <div><div class="k">动效</div><div class="v">切换 180ms easeOut（<span class="mono">Layout.Motion.resize</span>）；hover 100ms；减少动态效果 → 全部瞬时</div></div>
+    </div>
+    <ul class="comp-notes">
+      <li><b>行为</b>　点击或空格切换；VoiceOver 语义由 <span class="mono">ToggleStyle</span> 自带（读作开关：开 / 关）。</li>
+      <li><b>删掉</b>　<span class="mono">.controlSize(.small)</span> 2 处（功能卡、详情头）——开关只留一个尺寸；<span class="mono">.toggleStyle(.switch)</span> 全部改成 <span class="mono">.inkSwitch</span>。</li>
+    </ul>
+  </div>
+
+  <!-- 3.2 MKDropdown -->
+  <div class="comp">
+    <div class="comp-head"><span class="cid">3.2</span><h4>MKDropdown</h4><span class="uses">替换菜单 Picker × 5</span></div>
+    <p class="comp-sub">触发器走 <b>Control · Md</b> 壳，菜单走 <span class="mono">popoverGlass(14)</span>——与时间选择器同一块玻璃。</p>
+    <div class="states">
+      <div class="st"><div class="stbox"><span class="mkdd">简体中文<span class="chev"><svg class="ic" width="12" height="12" viewBox="0 0 12 12"><path d="M2.6 4.5 6 7.9l3.4-3.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span></span></div><span class="cap">默认</span></div>
+      <div class="st"><div class="stbox"><span class="mkdd hov">简体中文<span class="chev"><svg class="ic" width="12" height="12" viewBox="0 0 12 12"><path d="M2.6 4.5 6 7.9l3.4-3.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span></span></div><span class="cap">hover</span></div>
+      <div class="st"><div class="stbox"><span class="mkdd focus">简体中文<span class="chev"><svg class="ic" width="12" height="12" viewBox="0 0 12 12"><path d="M2.6 4.5 6 7.9l3.4-3.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span></span></div><span class="cap">键盘焦点</span></div>
+      <div class="st"><div class="stbox"><span class="mkdd dis">简体中文<span class="chev"><svg class="ic" width="12" height="12" viewBox="0 0 12 12"><path d="M2.6 4.5 6 7.9l3.4-3.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span></span></div><span class="cap">禁用</span></div>
+      <div class="st"><div class="stbox" style="flex-direction:column;align-items:flex-start;gap:8px"><span class="mkdd open">跟随系统<span class="chev"><svg class="ic" width="12" height="12" viewBox="0 0 12 12"><path d="M2.6 4.5 6 7.9l3.4-3.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span></span>
+        <span class="mkmenu"><span class="mi"><span>跟随系统</span><span class="ck"><svg class="ic" width="12" height="12" viewBox="0 0 12 12"><path d="M2.2 6.4 4.8 9l5-5.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></span><span class="mi hov"><span>浅色</span></span><span class="mi"><span>深色</span></span></span></div><span class="cap">展开 · 菜单（选中项带 ✓，hover 铺底）</span></div>
+    </div>
+    <div class="spec">
+      <div><div class="k">触发器</div><div class="v">28 高 r8；左内缩 <b>12</b> · 右内缩 <b>8</b> · gap 4；文字 <span class="mono">body</span> 13 rowText；<span class="mono">chevron.down</span> 12 medium；宽 min 96 / max 240</div></div>
+      <div><div class="k">菜单</div><div class="v">玻璃 r14 · 内边距 <b>4</b>；行 28 高 r8 · pad-x 8 · gap 8 · 字 body 13；最多 8 行（232 + 8）后滚动</div></div>
+      <div><div class="k">选中</div><div class="v">行尾 <span class="mono">checkmark</span> 12 medium + rowText；不铺底、不改字重；hover 与键盘高亮行 = <span class="mono">controlHoverFill</span></div></div>
+      <div><div class="k">动效</div><div class="v">展开时 chevron 转 180° 120ms；菜单出现 120ms（<span class="mono">statusReveal</span>）；hover 100ms</div></div>
+    </div>
+    <ul class="comp-notes">
+      <li><b>行为</b>　点击开合；↑↓ 移动高亮、↵ 选中、Esc 关闭；点菜单外关闭（popover 接管焦点）。</li>
+      <li><b>无障碍</b>　触发器：Button，label = 字段名，value = 当前值，hint「弹出选项」；菜单项为 Button，当前项带 <span class="mono">.isSelected</span>。</li>
+      <li><b>顺带</b>　删 2 处 <span class="mono">.id("picker-…")</span> 重建 hack——自绘菜单不缓存系统语言。</li>
+    </ul>
+  </div>
+
+  <!-- 3.3 MKTextField -->
+  <div class="comp">
+    <div class="comp-head"><span class="cid">3.3</span><h4>MKTextField</h4><span class="uses">替换 4 处字段 + 合并 2 个散装壳</span></div>
+    <p class="comp-sub">壳自绘，<b>文本内核是关掉边框/背景/焦点环的 <span class="mono">NSTextField</span></b>（<span class="mono">MKTextFieldHost</span>）——IME、撤销、选区、朗读都由系统负责。</p>
+    <div class="states">
+      <div class="st"><div class="stbox"><span class="mkfield ph" style="width:176px">输入 Bundle ID</span></div><span class="cap">占位</span></div>
+      <div class="st"><div class="stbox"><span class="mkfield" style="width:176px">com.tencent.xinWeChat<span class="clear"><svg width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="6" fill="currentColor"/><path d="M4.7 4.7l4.6 4.6M9.3 4.7 4.7 9.3" stroke="#fff" stroke-width="1.3" stroke-linecap="round"/></svg></span></span></div><span class="cap">有值 · 清除钮</span></div>
+      <div class="st"><div class="stbox"><span class="mkfield focus" style="width:176px">com.tencent.xinWeChat</span></div><span class="cap">聚焦</span></div>
+      <div class="st"><div class="stbox"><span class="mkfield err" style="width:176px">不是有效 Bundle ID</span></div><span class="cap">错误</span></div>
+      <div class="st"><div class="stbox"><span class="mkfield dis" style="width:176px">禁用</span></div><span class="cap">禁用</span></div>
+    </div>
+    <div class="spec">
+      <div><div class="k">壳</div><div class="v"><b>32 高 · r8</b> · pad-x <b>12</b> · <span class="mono">editWell(for:)</span> 底 + 0.5 <span class="mono">border-subtle</span></div></div>
+      <div><div class="k">字 / 图标</div><div class="v">文字 body 13 rowText；占位 <span class="mono">searchHint</span>（外壳自绘）；清除 <span class="mono">xmark.circle.fill</span> 14 decorationOnly → hover rowText</div></div>
+      <div><div class="k">聚焦 / 错误</div><div class="v">聚焦 1.0pt <span class="mono">border-active</span>；错误 1.0pt <span class="mono">errorText</span>（不再写 0.75）</div></div>
+      <div><div class="k">内核</div><div class="v">无边框、无背景、<span class="mono">focusRingType = .none</span>、左对齐、垂直居中；占位不吃字段编辑器滚动（沿用启动器那条教训）</div></div>
+    </div>
+    <ul class="comp-notes">
+      <li><b>覆盖</b>　黑名单 · 启动器占位词（行内满宽）· 关键词编辑井（36 → 32，右嵌 24 添加钮）· 快捷内容编辑井。</li>
+      <li><b>合并</b>　<span class="mono">KeywordInputHostView</span> 与 <span class="mono">QuickContentTextField</span> 合成一份 <span class="mono">MKTextFieldHost</span>；<span class="mono">KeywordPressButtonStyle</span> 并入 MKButton。</li>
+    </ul>
+  </div>
+
+  <!-- 3.4 MKNumberStepper -->
+  <div class="comp">
+    <div class="comp-head"><span class="cid">3.4</span><h4>MKNumberStepper</h4><span class="uses">替换 Stepper × 2 + 数字框 × 2 → 8 个实例</span></div>
+    <p class="comp-sub">把「字段 + 竖排步进器」合成一个 32 高的壳：<b>[ − ] 值 [ + ]</b>，左右对称，宽 96（<span class="mono">fieldColumnWidth</span>）。</p>
+    <div class="states">
+      <div class="st"><div class="stbox"><span class="mknum"><span class="key"><svg class="ic" width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 6h7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span><span class="val">25</span><span class="key"><svg class="ic" width="12" height="12" viewBox="0 0 12 12"><path d="M6 2.5v7M2.5 6h7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span></span></div><span class="cap">默认 · 分钟</span></div>
+      <div class="st"><div class="stbox"><span class="mknum"><span class="key hov"><svg class="ic" width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 6h7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span><span class="val">09:00</span><span class="key"><svg class="ic" width="12" height="12" viewBox="0 0 12 12"><path d="M6 2.5v7M2.5 6h7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span></span></div><span class="cap">悬停减键 · 时间</span></div>
+      <div class="st"><div class="stbox"><span class="mknum"><span class="key"><svg class="ic" width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 6h7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span><span class="val">240</span><span class="key press"><svg class="ic" width="12" height="12" viewBox="0 0 12 12"><path d="M6 2.5v7M2.5 6h7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span></span></div><span class="cap">按下加键</span></div>
+      <div class="st"><div class="stbox"><span class="mknum"><span class="key dis"><svg class="ic" width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 6h7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span><span class="val">0</span><span class="key"><svg class="ic" width="12" height="12" viewBox="0 0 12 12"><path d="M6 2.5v7M2.5 6h7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span></span></div><span class="cap">到下限 · 减键禁用</span></div>
+      <div class="st"><div class="stbox"><span class="mknum focus"><span class="key"><svg class="ic" width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 6h7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span><span class="val">25</span><span class="key"><svg class="ic" width="12" height="12" viewBox="0 0 12 12"><path d="M6 2.5v7M2.5 6h7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span></span></div><span class="cap">编辑值 · 聚焦</span></div>
+      <div class="st"><div class="stbox"><span class="mknum dis"><span class="key"><svg class="ic" width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 6h7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span><span class="val">25</span><span class="key"><svg class="ic" width="12" height="12" viewBox="0 0 12 12"><path d="M6 2.5v7M2.5 6h7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span></span></div><span class="cap">禁用</span></div>
+    </div>
+    <div class="spec">
+      <div><div class="k">结构</div><div class="v">壳 <b>32 × 96</b> · r8 · pad 4；左右步进键 <b>24 × 24</b> · r6；值区 <b>40</b>（居中）；命中区 = 整壳</div></div>
+      <div><div class="k">颜色</div><div class="v">壳 <span class="mono">editWell</span> + 0.5 <span class="mono">border-subtle</span>；键透明 → hover <span class="mono">controlHoverFill</span>；到达边界：键图标 decorationOnly</div></div>
+      <div><div class="k">字 / 图标</div><div class="v">值 <span class="mono">body</span> 13 + <span class="mono">monospacedDigit</span>；<span class="mono">minus</span> / <span class="mono">plus</span> 12 medium</div></div>
+      <div><div class="k">按压</div><div class="v">键 0.94；编辑值（点击值区）壳边转 1.0 <span class="mono">border-active</span></div></div>
+    </div>
+    <ul class="comp-notes">
+      <li><b>行为</b>　单击 ±1 步；按住 400ms 后每 60ms 连发，到边界停；点值区直接输入，↵ 或失焦提交并夹到范围内；↑↓ 步进、PgUp / PgDn 10 步。</li>
+      <li><b>无障碍</b>　值字段是文本框（label = 字段名，value + 单位）；两键 label「减少 …」「增加 …」；另挂 <span class="mono">accessibilityAdjustableAction</span>。</li>
+      <li><b>对齐</b>　两套提醒计划共 8 个实例全部右对齐在同一 96 列；分钟「25」与时间「09:00」共用一种壳。</li>
+    </ul>
+  </div>
+
+  <!-- 3.5 MKSlider -->
+  <div class="comp">
+    <div class="comp-head"><span class="cid">3.5</span><h4>MKSlider</h4><span class="uses">替换 Slider × 1（启动器 · 动效速度）</span></div>
+    <p class="comp-sub">一行两段：上行「标签 + 值」，下行滑杆。轨 4 高，钮 16；蓝色填充段换成墨。</p>
+    <div class="states">
+      <div class="st"><div class="stbox"><span class="mksl"><span class="trk"><span class="fill" style="width:33%"></span><span class="knob" style="left:33%"></span></span></span></div><span class="cap">默认 · 1.00×</span></div>
+      <div class="st"><div class="stbox"><span class="mksl hov"><span class="trk"><span class="fill" style="width:33%"></span><span class="knob" style="left:33%"></span></span></span></div><span class="cap">hover</span></div>
+      <div class="st"><div class="stbox"><span class="mksl drag"><span class="trk"><span class="fill" style="width:62%"></span><span class="knob" style="left:62%"></span></span></span></div><span class="cap">拖动 · 钮 18</span></div>
+      <div class="st"><div class="stbox"><span class="mksl focus"><span class="trk"><span class="fill" style="width:33%"></span><span class="knob" style="left:33%"></span></span></span></div><span class="cap">键盘焦点</span></div>
+      <div class="st"><div class="stbox"><span class="mksl dis"><span class="trk"><span class="fill" style="width:33%"></span><span class="knob" style="left:33%"></span></span></span></div><span class="cap">禁用</span></div>
+    </div>
+    <div class="spec">
+      <div><div class="k">结构</div><div class="v">命中区 32 高；轨 <b>4</b> Capsule；钮 <b>16</b> 圆；行程 = 宽 − 16</div></div>
+      <div><div class="k">颜色</div><div class="v">已填 <span class="mono">ink</span>；未填 <span class="mono">chipFill</span> + 0.5 <span class="mono">border-subtle</span>；钮 <span class="mono">controlKnob</span> + 0.5 hairline + e1</div></div>
+      <div><div class="k">字</div><div class="v">标签 <span class="mono">body</span> 13 rowText；值 <span class="mono">label</span> 12 <span class="mono">monospacedDigit</span> textBody（如「1.00×」）</div></div>
+      <div><div class="k">按压 / 动效</div><div class="v">拖动：钮 1.12 + e2，跟手无动画；hover 100ms；聚焦环外扩 2</div></div>
+    </div>
+    <ul class="comp-notes">
+      <li><b>行为</b>　点轨跳转 + 拖动；←→ ±0.05；Home / End 两端；不加隐藏手势（复位由「恢复默认」按钮负责）。</li>
+      <li><b>无障碍</b>　<span class="mono">accessibilityAdjustableAction</span>：label「动效速度」，value「1.00 倍」。</li>
+    </ul>
+  </div>
+
+  <!-- 3.6 MKSegmented + MKButton -->
+  <div class="comp">
+    <div class="comp-head"><span class="cid">3.6</span><h4>MKSegmented 与 MKButton</h4><span class="uses">分段 × 1 · 按钮 × 37</span></div>
+    <p class="comp-sub">分段收编现有 <span class="mono">GitHubSegmentedControl</span>（改两处）；按钮是审计附录 18 那三个家族的最终形态。</p>
+    <div class="states">
+      <div class="st"><div class="stbox"><span class="mkseg"><span class="it on">组合键</span><span class="it">双击修饰键</span></span></div><span class="cap">分段 · 默认</span></div>
+      <div class="st"><div class="stbox"><span class="mkseg"><span class="it on">组合键</span><span class="it hov">双击修饰键</span></span></div><span class="cap">分段 · 未选项 hover</span></div>
+      <div class="st"><div class="stbox"><span class="mkseg dis"><span class="it on">组合键</span><span class="it">双击修饰键</span></span></div><span class="cap">分段 · 禁用</span></div>
+      <div class="st"><div class="stbox"><span class="mkb pri">下载模型</span></div><span class="cap">Primary</span></div>
+      <div class="st"><div class="stbox"><span class="mkb pri hov">下载模型</span></div><span class="cap">Primary · hover</span></div>
+      <div class="st"><div class="stbox"><span class="mkb pri press">下载模型</span></div><span class="cap">Primary · 按下</span></div>
+      <div class="st"><div class="stbox"><span class="mkb sec">恢复默认</span></div><span class="cap">Secondary</span></div>
+      <div class="st"><div class="stbox"><span class="mkb sec hov">恢复默认</span></div><span class="cap">Secondary · hover</span></div>
+      <div class="st"><div class="stbox"><span class="mkb txt">检查更新</span></div><span class="cap">Text</span></div>
+      <div class="st"><div class="stbox"><span class="mkb txt hov">清除</span></div><span class="cap">Text · hover</span></div>
+      <div class="st"><div class="stbox"><span class="mkb txt destr hov">删除模型</span></div><span class="cap">Text · 危险 hover</span></div>
+      <div class="st"><div class="stbox"><span class="mkb sec dis">恢复默认</span></div><span class="cap">Secondary · 禁用</span></div>
+    </div>
+    <div class="spec">
+      <div><div class="k">MKSegmented</div><div class="v">轨 28 r8 <span class="mono">chipFill</span> · 内缩 2 · 内胶囊 24 r6 · 选中 <span class="mono">ink</span> + <span class="mono">inkInverted</span> · 字 <span class="mono">label</span> 12 medium <b>恒定</b>（删 <span class="mono">weight(on ? .semibold : .regular)</span>）· 滑片 120ms</div></div>
+      <div><div class="k">MKButton</div><div class="v">Primary 28 r8 <span class="mono">ink</span>（hover 0.86 · 按下 0.80 + 0.98）· Secondary 28 r8 <span class="mono">chipFill</span> + <span class="mono">border-subtle</span> · Text 24 Capsule pad 8 无底 · 字 <span class="mono">label</span> 12 medium · 图标 inline 12</div></div>
+    </div>
+    <ul class="comp-notes">
+      <li><b>覆盖</b>　系统分段 1 处 → MKSegmented；37 个系统按钮 → MKButton（alert 内 6 处保留系统）；<span class="mono">TranslationPrimaryButton</span> / <span class="mono">TranslationTextButton</span> / <span class="mono">KeywordPressButtonStyle</span> 全部并进来。</li>
+      <li><b>唯一性</b>　设置窗内不再出现 <span class="mono">.bordered</span>、<span class="mono">.borderless</span>、<span class="mono">.link</span>、<span class="mono">role: .destructive</span> 的系统按钮红。</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ===== 04 前后对照 ===== -->
+<section id="compare">
+  <div class="sec-head"><span class="sec-no">04</span><h2>前后对照：三块设置行</h2></div>
+  <p class="sec-lede">左边是系统控件（近似还原，随 macOS 版本略有出入），右边是同一行换成自绘后的样子。只换控件，不改行结构、不改文案、不改信息架构。</p>
+
+  <h3 class="sub">4.1 通用页：下拉 + 开关<span class="hint">蓝色退出，墨上场；两种壳高落在同一列</span></h3>
+  <div class="cmp">
+    <div class="cmp-col">
+      <div class="tagline"><b>现在</b> · 系统 Picker（蓝上下箭头）+ 系统开关（蓝 / 灰）</div>
+      <div class="mcard">
+        <div class="mrow"><span class="lab">语言</span><span class="nat-popup">简体中文<svg class="ic" width="12" height="14" viewBox="0 0 12 14"><path d="M2.8 5 6 1.8 9.2 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M2.8 9 6 12.2 9.2 9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+        <div class="mrow"><span class="lab">外观</span><span class="nat-popup">跟随系统<svg class="ic" width="12" height="14" viewBox="0 0 12 14"><path d="M2.8 5 6 1.8 9.2 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M2.8 9 6 12.2 9.2 9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+        <div class="mrow"><span class="lab">菜单栏显示图标</span><span class="nat-switch on"><i></i></span></div>
+        <div class="mrow"><span class="lab">登录时启动</span><span class="nat-switch"><i></i></span></div>
+      </div>
+    </div>
+    <div class="cmp-col">
+      <div class="tagline"><b>改为</b> · MKDropdown（28 壳）+ MKSwitch（墨）</div>
+      <div class="mcard">
+        <div class="mrow"><span class="lab">语言</span><span class="mkdd">简体中文<span class="chev"><svg class="ic" width="12" height="12" viewBox="0 0 12 12"><path d="M2.6 4.5 6 7.9l3.4-3.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span></span></div>
+        <div class="mrow"><span class="lab">外观</span><span class="mkdd">跟随系统<span class="chev"><svg class="ic" width="12" height="12" viewBox="0 0 12 12"><path d="M2.6 4.5 6 7.9l3.4-3.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span></span></div>
+        <div class="mrow"><span class="lab">菜单栏显示图标</span><span class="mk-switch on"><i></i></span></div>
+        <div class="mrow"><span class="lab">登录时启动</span><span class="mk-switch"><i></i></span></div>
+      </div>
+    </div>
+  </div>
+  <p class="mcap">变化：系统弹窗按钮的白底灰框与蓝箭头 → <span class="mono">chipFill</span> 壳 + 12pt 墨灰 chevron；开关从系统蓝 / 系统灰 → 墨 / <span class="mono">chipFill</span>；两个控件同列右对齐，视觉重量一致。</p>
+
+  <h3 class="sub" style="margin-top:32px">4.2 提醒页：数字位 + 文本行<span class="hint">竖排小箭头 → 横向两个 24 键；白色圆角框 → 32 壳</span></h3>
+  <div class="cmp">
+    <div class="cmp-col">
+      <div class="tagline"><b>现在</b> · 白底圆角框 + 竖排 Stepper + 系统按钮</div>
+      <div class="mcard">
+        <div class="mrow"><span class="lab">启用喝水提醒</span><span class="nat-switch on"><i></i></span></div>
+        <div class="mrow"><span class="lab">间隔</span><span class="rcol"><span class="nat-field">25</span><span class="nat-stepper"><span>▲</span><span>▼</span></span></span></div>
+        <div class="mrow"><span class="lab">开始</span><span class="rcol"><span class="nat-field">09:00</span><span class="nat-stepper"><span>▲</span><span>▼</span></span></span></div>
+        <div class="mrow"><span class="lab">结束</span><span class="rcol"><span class="nat-field">22:00</span><span class="nat-stepper"><span>▲</span><span>▼</span></span></span></div>
+        <div class="mrow"><span class="lab">屏蔽应用</span><span class="rcol"><span class="nat-field left">输入 Bundle ID</span><span class="nat-btn">添加</span></span></div>
+      </div>
+    </div>
+    <div class="cmp-col">
+      <div class="tagline"><b>改为</b> · MKNumberStepper（32 壳 · 96 列）+ MKTextField + MKButton.Secondary</div>
+      <div class="mcard">
+        <div class="mrow"><span class="lab">启用喝水提醒</span><span class="mk-switch on"><i></i></span></div>
+        <div class="mrow"><span class="lab">间隔</span><span class="mknum"><span class="key"><svg class="ic" width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 6h7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span><span class="val">25</span><span class="key"><svg class="ic" width="12" height="12" viewBox="0 0 12 12"><path d="M6 2.5v7M2.5 6h7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span></span></div>
+        <div class="mrow"><span class="lab">开始</span><span class="mknum"><span class="key"><svg class="ic" width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 6h7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span><span class="val">09:00</span><span class="key"><svg class="ic" width="12" height="12" viewBox="0 0 12 12"><path d="M6 2.5v7M2.5 6h7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span></span></div>
+        <div class="mrow"><span class="lab">结束</span><span class="mknum"><span class="key"><svg class="ic" width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 6h7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span><span class="val">22:00</span><span class="key"><svg class="ic" width="12" height="12" viewBox="0 0 12 12"><path d="M6 2.5v7M2.5 6h7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span></span></div>
+        <div class="mrow"><span class="lab">屏蔽应用</span><span class="rcol"><span class="mkfield ph" style="width:132px;height:32px">输入 Bundle ID</span><span class="mkb sec">添加</span></span></div>
+      </div>
+    </div>
+  </div>
+  <p class="mcap">变化：三个右列从「64 白框 + 15 竖排箭头」变成同一 96 宽的对称壳；值居中，± 键 24 一按一个准；「添加」从 22 高系统按钮变成 28 高 Secondary，和字段顶到同一条中线。</p>
+
+  <h3 class="sub" style="margin-top:32px">4.3 启动器页：滑杆 + 两个按钮<span class="hint">蓝色填充段 → 墨；系统按钮 → Secondary</span></h3>
+  <div class="cmp">
+    <div class="cmp-col">
+      <div class="tagline"><b>现在</b> · 系统 Slider（蓝）+ 系统按钮</div>
+      <div class="mcard">
+        <div class="mrow" style="display:block;padding:12px 0">
+          <div class="slider-block">
+            <div class="slider-head"><span>动效速度</span><span class="v" style="color:#8B8780">1.00</span></div>
+            <span class="nat-slider"><span class="trk"><span class="fill" style="width:33%"></span><span class="knob" style="left:33%"></span></span></span>
+          </div>
+          <div class="btnrow"><span class="nat-btn">预览动效</span><span class="nat-btn">恢复默认</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="cmp-col">
+      <div class="tagline"><b>改为</b> · MKSlider（墨）+ MKButton.Secondary</div>
+      <div class="mcard">
+        <div class="mrow" style="display:block;padding:12px 0">
+          <div class="slider-block">
+            <div class="slider-head"><span>动效速度</span><span class="v">1.00×</span></div>
+            <span class="mksl" style="width:100%"><span class="trk"><span class="fill" style="width:33%"></span><span class="knob" style="left:33%"></span></span></span>
+          </div>
+          <div class="btnrow"><span class="mkb sec">预览动效</span><span class="mkb sec">恢复默认</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="mcap">变化：填充段与钮都换成墨与 <span class="mono">controlKnob</span>；值用 <span class="mono">label</span> 12 + 等宽数字并带上单位；两个按钮换成 Secondary，和滑杆同一条 8 的基线。</p>
+</section>
+
+<!-- ===== 05 键盘与无障碍 ===== -->
+<section id="a11y">
+  <div class="sec-head"><span class="sec-no">05</span><h2>键盘、无障碍与硬约束</h2></div>
+  <p class="sec-lede">自绘的代价就是这些必须自己写清楚。下表是每个组件的键盘与朗读约定；后面的约束是写进测试的验收条件。</p>
+  <table class="tbl">
+    <thead><tr><th>控件</th><th>键盘</th><th>VoiceOver</th><th>指针</th></tr></thead>
+    <tbody>
+      <tr><td>MKSwitch</td><td>空格切换（<span class="mono">ToggleStyle</span> 自带）</td><td>开关：标签、开 / 关（自带语义）</td><td>点击 44 × 28 命中区</td></tr>
+      <tr><td>MKDropdown</td><td>空格 / ↵ 打开 · ↑↓ 移动 · ↵ 选中 · Esc 关闭</td><td>Button：label = 字段名，value = 当前值，hint「弹出选项」；项带 <span class="mono">.isSelected</span></td><td>点击开合</td></tr>
+      <tr><td>MKTextField</td><td>标准编辑：⌘Z / ⌥⌫ / 选词 / IME 候选（系统字段编辑器）</td><td>文本框（label、value、占位由外壳给）</td><td>点壳内任意处聚焦</td></tr>
+      <tr><td>MKNumberStepper</td><td>↑↓ ±1 · PgUp / PgDn ±10 · 直接输入数字，↵ 提交夹取</td><td>值：文本框；两键：「减少 / 增加 字段名」</td><td>点 ± 连发 · 点值区编辑</td></tr>
+      <tr><td>MKSlider</td><td>←→ ±0.05 · Home / End 两端</td><td>可调节：label、value「1.00 倍」</td><td>点轨跳转 + 拖动</td></tr>
+      <tr><td>MKSegmented</td><td>Tab 进组 · ←→ 切换 · 空格确认</td><td>单选组，选中项带 selected trait</td><td>点选</td></tr>
+      <tr><td>MKButton</td><td>空格 / ↵ 触发（原生 Button）</td><td>按钮</td><td>点击 · 按下 0.98</td></tr>
+    </tbody>
+  </table>
+  <h3 class="sub">五条硬约束<span class="hint">每条都对应一道门禁</span></h3>
+  <ul class="facts">
+    <li><b>深浅两套各验一次</b>　<span class="mono">controlKnob</span> 常亮 + 开启反色 <span class="mono">inkInverted</span> 是成对规则：浅色是白钮黑轨，深色是白轨黑钮。同批截图，不允许只测浅色。</li>
+    <li><b>减少动态效果</b>　所有动效只从 <span class="mono">Layout.Motion</span> 与 <span class="mono">a11y.motionDuration</span> 取；系统开启后全部瞬时，无拉伸、无滑片、无淡入。</li>
+    <li><b>对比度</b>　文字只用 rowText / textBody / searchHint；墨底反色与主按钮同源（门禁已覆盖）；描边不再手写透明度小数（border / border-subtle / border-active 三档）。</li>
+    <li><b>焦点</b>　全部自绘：输入类 1.0 <span class="mono">border-active</span>，其余外扩 2 的 1pt <span class="mono">ink × 0.36</span> 环；不再出现系统蓝色焦点环。</li>
+    <li><b>位置与光标</b>　不加 <span class="mono">pointingHand</span>（沿用审计 16）；控件在 grouped Form 行内垂直居中（固定高 + <span class="mono">fixedSize</span>，不让 Form 压缩）。</li>
+  </ul>
+</section>
+
+<!-- ===== 06 落地 ===== -->
+<section id="rollout">
+  <div class="sec-head"><span class="sec-no">06</span><h2>落地：文件、门禁、三步</h2></div>
+  <p class="sec-lede">和审计报告同一套节奏：先立令牌与门禁，再换组件，最后清调用点。每一步都有可数的验收线。</p>
+
+  <div class="measure">
+    <header><h3>文件与令牌</h3><p class="m-sum">新增 1 个头文件级别的东西都不难，难的是不让它们再散掉</p></header>
+    <ul class="facts">
+      <li><span class="mono">Sources/MiscKitCore/Theme/ControlMetrics.swift</span>　开关 / 滑杆 / 菜单几何（<span class="mono">switchTrack 36×20 · switchKnob 16 · switchHit 44×28 · sliderTrack 4 · sliderKnob 16 · menuRow 28 · menuPad 4</span>）。</li>
+      <li><span class="mono">Theme.swift</span>　加 <span class="mono">controlKnob(for:)</span>；改 <span class="mono">accent</span> 注释为「仅系统对话框」。</li>
+      <li><span class="mono">Sources/MiscKit/UI/SettingsControls.swift</span>　MKSwitch（<span class="mono">InkSwitchToggleStyle</span>）、MKDropdown、MKTextField（+ <span class="mono">MKTextFieldHost</span>）、MKNumberStepper、MKSlider、MKSegmented（收编 <span class="mono">GitHubSegmentedControl</span>）。</li>
+      <li><span class="mono">Sources/MiscKit/UI/SettingsButtons.swift</span>　MKButton：Primary / Secondary / Text（收编 <span class="mono">TranslationPrimaryButton</span> / <span class="mono">TranslationTextButton</span> / <span class="mono">KeywordPressButtonStyle</span>）。</li>
+    </ul>
+  </div>
+
+  <div class="measure">
+    <header><h3>门禁变更</h3><p class="m-sum">改 1 道旧门禁、加 1 道新门禁；其余 4 道原样不动</p></header>
+    <ul class="facts">
+      <li><b>SettingsStructureGate</b>　3 条断言改名：<span class="mono">KeywordInputHostView</span> → <span class="mono">MKTextFieldHost</span>、<span class="mono">centerYAnchor…</span> → 新 host 居中、<span class="mono">KeywordPressButtonStyle</span> → <span class="mono">MKButton</span>。</li>
+      <li><b>新门禁 SettingsControlsGate</b>　扫设置相关 13 个文件：① <span class="mono">Toggle(</span> 后必须挂 <span class="mono">.inkSwitch</span>；② 禁 <span class="mono">.pickerStyle(.segmented)</span> / <span class="mono">.textFieldStyle(.roundedBorder)</span> / <span class="mono">Stepper(</span> / <span class="mono">Slider(</span>；③ <span class="mono">Button(</span> 必须走 MKButton（alert 白名单 6 处）；④ 控件 <span class="mono">.frame(height:)</span> ∈ {24, 28, 32}。</li>
+      <li><b>ContrastAudit · TypeGate · AccessibilityGate</b>　不动。新文件不得出现 <span class="mono">.glassEffect(</span> / <span class="mono">.ultraThinMaterial</span>（菜单沿用 Components 的 <span class="mono">popoverGlass</span>）、不写 <span class="mono">.system(size:)</span>、动画只走 <span class="mono">Layout.Motion</span>。</li>
+    </ul>
+  </div>
+
+  <div class="measure">
+    <header><h3>三步落地</h3><p class="m-sum">合计约 2.5–4 天 · 新增约 550 行 · 删约 250 行 · 触及 13 个设置文件 + 6 个新/改文件 + 4 个测试</p></header>
+    <div class="step"><div class="sn">P1 · 0.5–1 天</div><div><h4>壳 + 开关 + 按钮</h4><p>令牌（<span class="mono">controlKnob</span> / <span class="mono">ControlMetrics</span>）+ MKSwitch + MKButton → 换 14 开关、37 按钮（alert 除外）。</p><p class="ok">验收：设置窗 <span class="mono">.toggleStyle(.switch)</span> = 0 · <span class="mono">.bordered</span> = 0 · 开关无 <span class="mono">.controlSize(.small)</span> · 全窗无系统蓝。</p></div></div>
+    <div class="step"><div class="sn">P2 · 1–2 天</div><div><h4>下拉 + 字段 + 分段</h4><p>MKDropdown + MKTextField + MKSegmented → 5 下拉、4 输入 + 2 散装壳、1 分段；删 3 处 <span class="mono">.id</span> 重建 hack。</p><p class="ok">验收：<span class="mono">.roundedBorder</span> = 0 · <span class="mono">.pickerStyle(.segmented)</span> = 0 · 关键词编辑井 32 高 · <span class="mono">KeywordPressButtonStyle</span> 已删。</p></div></div>
+    <div class="step"><div class="sn">P3 · 1 天</div><div><h4>数字框 + 滑杆</h4><p>MKNumberStepper + MKSlider → 8 个数字位 + 1 滑杆。</p><p class="ok">验收：<span class="mono">Stepper(</span> = 0 · <span class="mono">Slider(</span> = 0 · 96 列全等宽 · 8 个数字位值区居中。</p></div></div>
+  </div>
+
+  <h3 class="sub">风险与对策<span class="hint">自绘最容易踩的五个坑，提前写进方案</span></h3>
+  <ul class="facts">
+    <li><b>输入法 / 撤销 / 朗读</b>　不重写编辑器：MKTextField 只画壳，内核是关掉边框背景的 <span class="mono">NSTextField</span>（现成模式：<span class="mono">KeywordInputHostView</span>）。</li>
+    <li><b>弹层焦点与 Esc</b>　照抄 <span class="mono">FocusTimePopover</span>：<span class="mono">.popoverGlass(14)</span> + <span class="mono">.presentationBackground(.clear)</span> + <span class="mono">.presentationCornerRadius(14)</span>；方向键高亮由菜单自己维护。</li>
+    <li><b>深色外观</b>　<span class="mono">controlKnob</span> 常亮 + 开启反色的规则成对测；两套外观各截一张全窗图。</li>
+    <li><b>Form 行对齐</b>　自绘控件固定 28 / 32 高 + <span class="mono">fixedSize</span>，避免 <span class="mono">.formStyle(.grouped)</span> 压缩；<span class="mono">LabeledContent</span> 保持不动。</li>
+    <li><b>长期维护</b>　SettingsControlsGate 钉死「不许再出现系统控件」；每个组件只活在一个文件里，改动面可控。</li>
+  </ul>
+
+  <p class="tiny" style="margin-top:24px">本文为只读设计提案（2026-12-31 · 基线 release/1.6.1 · 023cee3），没有修改任何 Swift、测试或资源文件；示意图为 CSS 还原的浅色外观，不是截图。上一版审计报告见 docs/ui-system-audit-2026-12-30.html（§04 规范 · 附录 17–21）。</p>
+</section>
+
+<footer class="foot">
+  <span>MiscKit · 设置窗控件全自绘方案 B · 只读提案</span>
+  <span>2026-12-31 · 基线 release/1.6.1 (023cee3)</span>
+</footer>
+
+</main>
+</body>
+</html>

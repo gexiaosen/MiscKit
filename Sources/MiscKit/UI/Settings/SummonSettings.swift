@@ -15,12 +15,13 @@ struct SummonSettingsSection: View {
     @State private var monitor: Any?
 
     var body: some View {
+        // 语言切换后整页要跟着重算：显式读一次当前语言建立依赖（见 GeneralPane 注释）。
+        let _ = appLanguage
         Group {
-            Picker(L10n.Shortcuts.summonMode, selection: $settings.summonMode) {
-                ForEach(SummonMode.allCases, id: \.self) { Text($0.label).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .id("picker-summon-mode-\(appLanguage.resolved.rawValue)")
+            MKSegmented(items: SummonMode.allCases,
+                        title: { $0.label },
+                        selection: $settings.summonMode,
+                        expands: true)
 
             switch settings.summonMode {
             case .combo:
@@ -29,8 +30,12 @@ struct SummonSettingsSection: View {
                         Text(recording ? L10n.Shortcuts.pressKeys : settings.summonCombo.displayString)
                             .font(Type.rounded(.body).weight(.medium))
                             .frame(minWidth: 96, alignment: .trailing)
-                        Button(recording ? L10n.Common.cancel : L10n.Shortcuts.rerecord) {
+                        MKButton(title: recording ? L10n.Common.cancel : L10n.Shortcuts.rerecord,
+                                 kind: .secondary) {
                             toggleRecording()
+                        }
+                        MKButton(title: L10n.Common.restoreDefault, kind: .secondary) {
+                            restoreDefaultCombo()
                         }
                     }
                 } label: {
@@ -43,20 +48,17 @@ struct SummonSettingsSection: View {
                         }
                     }
                 }
-                HStack(spacing: Layout.Spacing.m) {
-                    Spacer(minLength: 0)
-                    Button(L10n.Common.restoreDefault) { restoreDefaultCombo() }
-                }
             case .doubleTap:
                 LabeledContent(L10n.Shortcuts.doubleTap) {
                     HStack(spacing: Layout.Spacing.m) {
-                        Picker(L10n.Shortcuts.modifier, selection: $settings.summonDoubleTapModifier) {
-                            ForEach(ModifierKey.allCases, id: \.self) { Text($0.label).tag($0) }
+                        MKDropdown(items: ModifierKey.allCases,
+                                   title: { $0.label },
+                                   selection: $settings.summonDoubleTapModifier,
+                                   label: L10n.Shortcuts.modifier)
+                            .frame(width: 150)
+                        MKButton(title: L10n.Common.restoreDefault, kind: .secondary) {
+                            restoreDefaultModifier()
                         }
-                        .labelsHidden()
-                        .frame(width: 150)
-                        .id("picker-modifier-\(appLanguage.resolved.rawValue)")
-                        Button(L10n.Common.restoreDefault) { restoreDefaultModifier() }
                     }
                 }
                 LabeledContent(L10n.Shortcuts.fallbackCombo) {
@@ -98,9 +100,15 @@ struct SummonSettingsSection: View {
                     .font(Type.label)
                     .foregroundStyle(Theme.warningText)
                 HStack(spacing: Layout.Spacing.m) {
-                    Button(L10n.Permissions.request) { permissions.promptInputMonitoring() }
-                    Button(L10n.Common.openSystemSettings) { permissions.openSettings(.inputMonitoring) }
-                    Button(L10n.Permissions.refresh) { permissions.refresh() }
+                    MKButton(title: L10n.Permissions.request, kind: .secondary) {
+                        permissions.promptInputMonitoring()
+                    }
+                    MKButton(title: L10n.Common.openSystemSettings, kind: .secondary) {
+                        permissions.openSettings(.inputMonitoring)
+                    }
+                    MKButton(title: L10n.Permissions.refresh, kind: .secondary) {
+                        permissions.refresh()
+                    }
                 }
                 Text(L10n.Shortcuts.inputMonitoringHint)
                     .font(Type.meta)

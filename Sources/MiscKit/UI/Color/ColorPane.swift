@@ -700,13 +700,13 @@ struct ColorPane: View {
     }
 
     private var toastAnimation: Animation? {
-        let duration = a11y.motionDuration(Layout.Motion.toast, scale: settings.motionScale)
+        let duration = a11y.motionDuration(Layout.Motion.toast)
         return duration > 0 ? .easeOut(duration: duration) : nil
     }
 
     /// 换节气这类"同一块地方换内容"的过渡：只走淡入，不做位移。
     private var feedback: Animation? {
-        let duration = a11y.motionDuration(Layout.Motion.hoverFeedback, scale: settings.motionScale)
+        let duration = a11y.motionDuration(Layout.Motion.hoverFeedback)
         return duration > 0 ? .easeOut(duration: duration) : nil
     }
 }
@@ -789,7 +789,7 @@ private struct IndexCell: View {
     }
 
     private var feedback: Animation? {
-        let duration = a11y.motionDuration(Layout.Motion.hoverFeedback, scale: settings.motionScale)
+        let duration = a11y.motionDuration(Layout.Motion.hoverFeedback)
         return duration > 0 ? .easeOut(duration: duration) : nil
     }
 }
@@ -829,7 +829,7 @@ private struct CopyRow: View {
     }
 
     private var feedback: Animation? {
-        let duration = a11y.motionDuration(Layout.Motion.hoverFeedback, scale: settings.motionScale)
+        let duration = a11y.motionDuration(Layout.Motion.hoverFeedback)
         return duration > 0 ? .easeOut(duration: duration) : nil
     }
 }

@@ -65,9 +65,10 @@ struct SettingsChromeTests {
     func segmentedSwitchGeometry() {
         #expect(Layout.Metric.segmentedTrackHeight
                 == Layout.Metric.segmentedItemHeight + 2 * Layout.Metric.segmentedTrackInset)
-        #expect(Layout.Metric.segmentedTrackCornerRadius == Layout.Metric.tileCornerRadius)
+        #expect(Layout.Metric.segmentedTrackCornerRadius == Layout.Metric.controlCornerRadius)
+        #expect(Layout.Metric.controlCornerRadius == 8)
         #expect(Layout.concentric(Layout.Metric.segmentedTrackCornerRadius,
-                                  inset: Layout.Metric.segmentedTrackInset) == 7)
+                                  inset: Layout.Metric.segmentedTrackInset) == 6)
         #expect(Layout.Metric.segmentedItemWidth > Layout.Metric.segmentedItemHeight)
     }
 

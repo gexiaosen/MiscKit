@@ -36,7 +36,7 @@ struct GitHubSettingsView: View {
             sectionTitle(L10n.GitHubStars.settingsSectionSync)
             settingRow(L10n.GitHubStars.settingsSyncMode,
                        hint: L10n.GitHubStars.settingsSyncModeHint) {
-                GitHubSegmentedControl(items: GitHubStarsSyncMode.allCases,
+                MKSegmented(items: GitHubStarsSyncMode.allCases,
                                        title: GitHubFormat.syncModeTitle,
                                        selection: binding(\.syncMode),
                                        expands: true)
@@ -81,7 +81,7 @@ struct GitHubSettingsView: View {
             }
             rowDivider
             settingRow(L10n.GitHubStars.settingsDefaultView) {
-                GitHubSegmentedControl(items: GitHubStarsViewMode.allCases,
+                MKSegmented(items: GitHubStarsViewMode.allCases,
                                        title: viewTitle,
                                        selection: binding(\.defaultViewMode),
                                        expands: true)

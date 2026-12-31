@@ -146,10 +146,6 @@ public final class AppSettings {
     }
     /// 「额外压暗」已整条删除（2026-10-22）：面板底衬只剩玻璃一层，
     /// 没有任何"拧一下就更实"的中间层。旧键在 init 里顺手清掉，不让它留在域里。
-    /// 动效时长倍率：0.6 干脆 / 1.0 标准 / 1.6 柔和。
-    public var motionScale: Double {
-        didSet { defaults.set(motionScale, forKey: .motionScale) }
-    }
     /// 设置「功能」页关掉的那些工具，存 `ToolID.rawValue`。
     /// 关掉的含义见 `ToolRegistry.isEnabled`：唤醒词、入口行、工作区、动作键一起撤。
     public var disabledTools: [String] {
@@ -196,7 +192,7 @@ public final class AppSettings {
         self.hideOnBlur = store.object(forKey: .hideOnBlur) as? Bool ?? true
         self.prefillFromClipboard = store.object(forKey: .prefillFromClipboard) as? Bool ?? true
         store.removeObject(forKey: .glassDim)   // 功能已删，旧值留在域里只会等着被复活
-        self.motionScale = store.object(forKey: .motionScale) as? Double ?? Defaults.motionScale
+        store.removeObject(forKey: .motionScale) // 动效倍率已删（时长固定走标准节奏，减少动态效果仍自动生效）
         self.disabledTools = store.decode([String].self, key: .disabledTools) ?? []
         store.removeObject(forKey: .otpKeyReminderDays)
         store.removeObject(forKey: .otpSiteBadgesEnabled)
@@ -222,7 +218,6 @@ public final class AppSettings {
 
     /// 观感相关的默认值，设置页的"恢复默认"用这一组。
     public enum Defaults {
-        public static let motionScale: Double = 1.0
         public static var placeholder: String { L10n.Defaults.placeholder() }
     }
 
@@ -235,10 +230,6 @@ public final class AppSettings {
         ResolvedLanguage.allCases.contains {
             value == L10n.tr("defaults.placeholder", language: $0)
         }
-    }
-
-    public func resetAppearanceDefaults() {
-        motionScale = Defaults.motionScale
     }
 
     public func resetSummonHotkey() {
@@ -284,6 +275,7 @@ private extension String {
     static let prefillFromClipboard = "settings.prefillFromClipboard"
     /// 「额外压暗」已删，只留着这一条是为了 init 里把旧值清干净
     static let glassDim = "settings.glassDim"
+    /// 动效倍率已删（2026-12-31），只留着这一条是为了 init 里把旧值清干净
     static let motionScale = "settings.motionScale"
     static let disabledTools = "settings.tools.disabled.v1"
     static let otpKeyReminderDays = "settings.otpKeyReminderDays"

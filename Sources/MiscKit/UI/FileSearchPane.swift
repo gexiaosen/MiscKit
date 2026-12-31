@@ -34,15 +34,15 @@ struct FileSearchPane: View {
     }
 
     private var rowRevealDuration: TimeInterval {
-        a11y.motionDuration(Layout.Motion.rowReveal, scale: settings.motionScale)
+        a11y.motionDuration(Layout.Motion.rowReveal)
     }
 
     private var staggerStepSeconds: TimeInterval {
-        a11y.motionDuration(Layout.Motion.staggerStep, scale: settings.motionScale)
+        a11y.motionDuration(Layout.Motion.staggerStep)
     }
 
     private var hoverAnimation: Animation? {
-        let duration = a11y.motionDuration(Layout.Motion.hoverFeedback, scale: settings.motionScale)
+        let duration = a11y.motionDuration(Layout.Motion.hoverFeedback)
         return duration > 0 ? .easeOut(duration: duration) : nil
     }
 
@@ -515,7 +515,7 @@ private struct FileResultRow: View {
     }
 
     private var hoverAnimation: Animation? {
-        let duration = a11y.motionDuration(Layout.Motion.hoverFeedback, scale: settings.motionScale)
+        let duration = a11y.motionDuration(Layout.Motion.hoverFeedback)
         return duration > 0 ? .easeOut(duration: duration) : nil
     }
 

@@ -64,8 +64,8 @@ public final class AccessibilityPreferences {
 
     /// 动效时长：开了「减少动态效果」就归零。放在这里而不是散在各视图里，
     /// 是因为 `Layout.Motion` 已经规定"视图层不许自己写时长"，一处生效全仓生效。
-    public func motionDuration(_ base: TimeInterval, scale: Double) -> TimeInterval {
-        effectiveReduceMotion ? 0 : Layout.Motion.scaled(base, scale)
+    public func motionDuration(_ base: TimeInterval) -> TimeInterval {
+        effectiveReduceMotion ? 0 : base
     }
 
     /// 面板底衬：开「降低透明度」时给不透明底，材质那层由调用方跳过。

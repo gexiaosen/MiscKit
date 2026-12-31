@@ -179,7 +179,7 @@ struct SettingsRootView: View {
                 if tab == .about, let newVersion = updates.availableVersion {
                     Circle()
                         .fill(Theme.errorText)
-                        .frame(width: 7, height: 7)
+                        .frame(width: 8, height: 8)
                         .transition(.scale.combined(with: .opacity))
                         .accessibilityLabel(L10n.About.newVersion(newVersion))
                 }
@@ -228,13 +228,13 @@ struct SettingsRootView: View {
 
     /// 页签节拍：走减少动态效果出口，归零时新旧页直接替换。
     private var tabAnimation: Animation? {
-        let duration = a11y.motionDuration(Layout.Motion.tabSwitch, scale: settings.motionScale)
+        let duration = a11y.motionDuration(Layout.Motion.tabSwitch)
         return duration > 0 ? .easeOut(duration: duration) : nil
     }
 
     /// 静默新版本红点的出现节拍，与关于页状态槽同一档。
     private var statusAnimation: Animation? {
-        let duration = a11y.motionDuration(Layout.Motion.statusReveal, scale: settings.motionScale)
+        let duration = a11y.motionDuration(Layout.Motion.statusReveal)
         return duration > 0 ? .easeOut(duration: duration) : nil
     }
 
@@ -268,18 +268,28 @@ struct GeneralPane: View {
     @Environment(\.appLanguage) private var appLanguage
 
     var body: some View {
-        let langKey = appLanguage.resolved.rawValue
+        // 语言切换后整页要跟着重算：自绘下拉没有 Picker 的 .id(picker-…) 重挂技巧，
+        // 改为在 body 里显式读一次当前语言，建立依赖。
+        let _ = appLanguage
         Form {
-            Picker(L10n.Settings.languageLabel, selection: $settings.language) {
-                ForEach(AppLanguage.allCases, id: \.self) { Text($0.label).tag($0) }
+            LabeledContent(L10n.Settings.languageLabel) {
+                MKDropdown(items: AppLanguage.allCases,
+                           title: { $0.label },
+                           selection: $settings.language,
+                           label: L10n.Settings.languageLabel)
+                    .frame(width: Layout.ControlMetrics.menuIdealWidth)
             }
-            .id("picker-language-\(langKey)")
-            Picker(L10n.Settings.Appearance.label, selection: $settings.appearance) {
-                ForEach(AppearanceMode.allCases, id: \.self) { Text($0.label).tag($0) }
+            LabeledContent(L10n.Settings.Appearance.label) {
+                MKDropdown(items: AppearanceMode.allCases,
+                           title: { $0.label },
+                           selection: $settings.appearance,
+                           label: L10n.Settings.Appearance.label)
+                    .frame(width: Layout.ControlMetrics.menuIdealWidth)
             }
-            .id("picker-appearance-\(langKey)")
             Toggle(L10n.Settings.showMenuBar, isOn: $settings.showMenuBarItem)
+                .toggleStyle(.inkSwitch)
             Toggle(L10n.Settings.launchAtLogin, isOn: $settings.launchAtLogin)
+                .toggleStyle(.inkSwitch)
             if let error = settings.loginItemError {
                 Text(error).font(Type.label).foregroundStyle(Theme.errorText)
             }
@@ -337,29 +347,30 @@ struct AboutPane: View {
                 .foregroundStyle(Theme.textBody)
             // 静默检查发现的新版：给出可见提示 + 手动入口；不自动弹窗（见 QuietUserDriver）。
             // 固定高度状态槽：没有新版时也占位，出现时只淡入，不把下面的按钮顶一下。
-            ZStack {
-                if let newVersion = updates.availableVersion {
-                    Text(L10n.About.newVersion(newVersion))
-                        .font(Type.label.weight(.medium))
-                        .foregroundStyle(Theme.errorText)
-                        .lineLimit(1)
-                        .transition(.opacity.combined(with: .move(edge: .top)))
+            // 槽与按钮收成一组（xs 间距），按钮相对旧布局上移约 12pt。
+            VStack(spacing: Layout.Spacing.xs) {
+                ZStack {
+                    if let newVersion = updates.availableVersion {
+                        Text(L10n.About.newVersion(newVersion))
+                            .font(Type.label.weight(.medium))
+                            .foregroundStyle(Theme.errorText)
+                            .lineLimit(1)
+                            .transition(.opacity.combined(with: .move(edge: .top)))
+                    }
+                }
+                .frame(height: Layout.Spacing.l)
+                .animation(statusAnimation, value: updates.availableVersion)
+                MKButton(title: L10n.Menu.checkUpdates, kind: .secondary) {
+                    UpdateCenter.shared.checkForUpdates()
                 }
             }
-            .frame(height: Layout.Spacing.l)
-            .animation(statusAnimation, value: updates.availableVersion)
-            Button(L10n.Menu.checkUpdates) {
-                UpdateCenter.shared.checkForUpdates()
-            }
-            .controlSize(.regular)
-            .buttonStyle(.bordered)
             Spacer()
         }
         .frame(maxWidth: .infinity)
     }
 
     private var statusAnimation: Animation? {
-        let duration = a11y.motionDuration(Layout.Motion.statusReveal, scale: settings.motionScale)
+        let duration = a11y.motionDuration(Layout.Motion.statusReveal)
         return duration > 0 ? .easeOut(duration: duration) : nil
     }
 }

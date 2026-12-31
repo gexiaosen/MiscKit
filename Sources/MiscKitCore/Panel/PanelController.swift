@@ -154,8 +154,7 @@ public final class PanelController<Content: View>: NSObject, NSWindowDelegate, P
     }
 
     private var summonDuration: TimeInterval {
-        AccessibilityPreferences.shared.motionDuration(Layout.Motion.summon,
-                                                       scale: settings.motionScale)
+        AccessibilityPreferences.shared.motionDuration(Layout.Motion.summon)
     }
 
     /// 整窗透明度的唯一出口：文字与玻璃作为一张画面淡出/淡入。
@@ -184,8 +183,7 @@ public final class PanelController<Content: View>: NSObject, NSWindowDelegate, P
         model.hiddenAt = Date()
         visibilityGeneration += 1
         let generation = visibilityGeneration
-        let wait = AccessibilityPreferences.shared.motionDuration(Layout.Motion.dismiss,
-                                                       scale: settings.motionScale)
+        let wait = AccessibilityPreferences.shared.motionDuration(Layout.Motion.dismiss)
         fadeWindow(to: 0, duration: wait)
         Breadcrumbs.event("panel.hide", [
             "h": String(format: "%.0f", panel.frame.height),
@@ -252,8 +250,7 @@ public final class PanelController<Content: View>: NSObject, NSWindowDelegate, P
         shrinkGeneration += 1
         let generation = shrinkGeneration
         // 等 SwiftUI 的展开曲线走完再收窗口；期间多出来的区域是透明的。
-        let delay = AccessibilityPreferences.shared.motionDuration(Layout.Motion.resize,
-                                                       scale: settings.motionScale) + 0.04
+        let delay = AccessibilityPreferences.shared.motionDuration(Layout.Motion.resize) + 0.04
         shrinkTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(delay))
             guard generation == self.shrinkGeneration,

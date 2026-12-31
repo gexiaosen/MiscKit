@@ -350,7 +350,7 @@ struct CalcPane: View {
     }
 
     private var toastAnimation: Animation? {
-        let duration = a11y.motionDuration(Layout.Motion.toast, scale: settings.motionScale)
+        let duration = a11y.motionDuration(Layout.Motion.toast)
         return duration > 0 ? .easeOut(duration: duration) : nil
     }
 }
@@ -372,12 +372,12 @@ private struct CalcRowView: View {
 
     /// 结果跟着输入实时变：数字滚动交代"新值到位"，快速连续输入时由动画系统自行合并
     private var hoverAnimation: Animation? {
-        let duration = a11y.motionDuration(Layout.Motion.hoverFeedback, scale: settings.motionScale)
+        let duration = a11y.motionDuration(Layout.Motion.hoverFeedback)
         return duration > 0 ? .easeOut(duration: duration) : nil
     }
 
     private var rollAnimation: Animation? {
-        let duration = a11y.motionDuration(Layout.Motion.numericRoll, scale: settings.motionScale)
+        let duration = a11y.motionDuration(Layout.Motion.numericRoll)
         return duration > 0 ? .easeOut(duration: duration) : nil
     }
     var body: some View {
@@ -427,7 +427,7 @@ private struct CalcRowView: View {
     }
 
     private var shakeStep: TimeInterval {
-        a11y.motionDuration(Layout.Motion.errorShake, scale: settings.motionScale)
+        a11y.motionDuration(Layout.Motion.errorShake)
     }
 
     private var binding: Binding<String> {

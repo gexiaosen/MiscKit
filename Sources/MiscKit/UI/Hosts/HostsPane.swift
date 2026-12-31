@@ -551,12 +551,12 @@ struct HostsPane: View {
     }
 
     private var shiftAnimation: Animation? {
-        let duration = a11y.motionDuration(Layout.Motion.reorder, scale: settings.motionScale)
+        let duration = a11y.motionDuration(Layout.Motion.reorder)
         return duration > 0 ? .spring(duration: duration, bounce: Layout.Motion.shiftBounce) : nil
     }
 
     private var liftAnimation: Animation? {
-        let duration = a11y.motionDuration(Layout.Motion.reorder, scale: settings.motionScale)
+        let duration = a11y.motionDuration(Layout.Motion.reorder)
         return duration > 0 ? .spring(duration: duration, bounce: Layout.Motion.dropBounce) : nil
     }
 
@@ -1228,16 +1228,16 @@ struct HostsPane: View {
     }
 
     private var toastAnimation: Animation? {
-        let duration = a11y.motionDuration(Layout.Motion.toast, scale: settings.motionScale)
+        let duration = a11y.motionDuration(Layout.Motion.toast)
         return duration > 0 ? .easeOut(duration: duration) : nil
     }
 
     private var reorderAnimation: Animation {
-        .easeInOut(duration: a11y.motionDuration(Layout.Motion.reorder, scale: settings.motionScale))
+        .easeInOut(duration: a11y.motionDuration(Layout.Motion.reorder))
     }
 
     private var rollAnimation: Animation? {
-        let duration = a11y.motionDuration(Layout.Motion.numericRoll, scale: settings.motionScale)
+        let duration = a11y.motionDuration(Layout.Motion.numericRoll)
         return duration > 0 ? .easeOut(duration: duration) : nil
     }
 

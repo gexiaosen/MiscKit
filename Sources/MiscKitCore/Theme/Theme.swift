@@ -4,12 +4,15 @@ import SwiftUI
 /// 尺寸/间距/时长见 `Layout`。
 @MainActor
 public enum Theme {
-    /// 系统强调色。**只给系统控件**（开关、焦点环）用，不要再画进界面。
+    /// 系统强调色。**只给系统对话框**（alert、NSOpenPanel 等 OS 自己的界面）用。
+    /// 设置窗 2026-12-31 起全部自绘（方案 B）：开关、滑杆、分段、焦点环都不再引用它，
+    /// 界面里唯一的强调是墨色本身。
     public static var accent: Color { Color(nsColor: .controlAccentColor) }
 
     /// 界面里唯一的"强调"就是墨色本身（2026-12-14 定）：
     /// 选中方块、命中片段、进度环全部改用它，把原来的系统蓝从主动作里撤掉。
-    /// 系统蓝只在用户自己的开关/焦点环上出现，那是 OS 的决定，不是我们的配色。
+    /// 设置窗自绘控件（2026-12-31 方案 B）同样只认墨色：开关开态、滑杆已填段、
+    /// 分段选中、主按钮全部走 ink，系统蓝在设置窗里归零。
     public static var ink: Color { Color(nsColor: .labelColor) }
 
     /// 图标底色块用的那小组颜色。只给「图标井」上色 —— 文字、选中、玻璃仍然走墨色。
@@ -106,6 +109,20 @@ public enum Theme {
     /// 输入框提示词。用系统给 placeholder 的那一档，和 AppKit 自绘时一字不差。
     public static var searchHint: Color { Color(nsColor: .placeholderTextColor) }
     public static var hairline: Color { Color(nsColor: .separatorColor) }
+    /// 描边三档（审计 §04，方案 B 起自绘控件统一走这三档，不再手写透明度小数）：
+    /// `border` = 分隔线（hairline 原值）· `borderSubtle` = 壳与卡片的静息边（×0.6）·
+    /// `borderActive` = 开启 / 聚焦边（ink × 0.28）。
+    public static var border: Color { hairline }
+    public static var borderSubtle: Color { hairline.opacity(0.6) }
+    public static var borderActive: Color { ink.opacity(0.28) }
+    /// 键盘焦点环：输入类用 1.0pt `borderActive`，其余控件外扩 2pt 的 1pt 环用这一档。
+    public static var focusRing: Color { ink.opacity(0.36) }
+    /// 自绘开关与滑杆的旋钮（2026-12-31 方案 B）。
+    /// 规则：旋钮压在墨上就反色（`inkInverted`），压在浅底上就常亮（本令牌）。
+    /// 浅色外观是白；深色外观近白（labelColor × 0.92），不写死白 —— 深色底上要让边读得出来。
+    public static func controlKnob(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(nsColor: .labelColor).opacity(0.92) : Color(nsColor: .white)
+    }
     public static var rowSelection: Color { Color(nsColor: .unemphasizedSelectedContentBackgroundColor) }
     public static var tileFill: Color { Color(nsColor: .quaternaryLabelColor) }
     public static var tileText: Color { Color(nsColor: .labelColor) }

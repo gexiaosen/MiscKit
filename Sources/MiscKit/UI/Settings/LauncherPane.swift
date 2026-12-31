@@ -5,67 +5,37 @@ import SwiftUI
 struct LauncherPane: View {
     @Bindable var settings: AppSettings
     @Environment(\.appLanguage) private var appLanguage
-    @State private var previewOn = false
-
-    private func labeled(_ title: String, _ value: Double) -> some View {
-        HStack {
-            Text(title)
-            Spacer()
-            Text(value, format: .number.precision(.fractionLength(2)))
-                .foregroundStyle(Theme.secondaryText)
-                .monospacedDigit()
-        }
-    }
-
-    private func togglePreview() {
-        guard let controller = PanelHost.controller else { return }
-        if previewOn {
-            controller.model.previewPinned = false
-            controller.hide()
-            previewOn = false
-        } else {
-            controller.model.previewPinned = true
-            controller.show()
-            previewOn = true
-        }
-    }
-
-    /// 预览钉住状态必须随页面退出释放，不能让面板永远失去失焦隐藏。
-    private func releasePreview() {
-        guard previewOn else { return }
-        previewOn = false
-        PanelHost.controller?.model.previewPinned = false
-        PanelHost.controller?.hide()
-    }
 
     var body: some View {
-        let langKey = appLanguage.resolved.rawValue
+        // 语言切换后整页要跟着重算：显式读一次当前语言建立依赖（见 GeneralPane 注释）。
+        let _ = appLanguage
         Form {
-            Picker(L10n.Settings.Position.label, selection: $settings.position) {
-                ForEach(PanelPosition.allCases, id: \.self) { Text($0.label).tag($0) }
+            LabeledContent(L10n.Settings.Position.label) {
+                MKDropdown(items: PanelPosition.allCases,
+                           title: { $0.label },
+                           selection: $settings.position,
+                           label: L10n.Settings.Position.label)
+                    .frame(width: Layout.ControlMetrics.menuIdealWidth)
             }
-            .id("picker-position-\(langKey)")
-            TextField(L10n.Settings.placeholderLabel, text: $settings.placeholderText)
-                .id("field-placeholder-\(langKey)")
+            // 不用 LabeledContent：它遇到 MKTextField（NSViewRepresentable）仍会切成
+            // 「标签在上、输入框在下」的竖排，且标签顶对齐。手写一行 HStack 默认居中对齐，
+            // 标签与输入框严格同一水平线；输入框定宽 200，右侧与下拉行对齐。
+            HStack(spacing: Layout.Spacing.m) {
+                Text(L10n.Settings.placeholderLabel)
+                Spacer(minLength: 0)
+                MKTextField(text: $settings.placeholderText,
+                            label: L10n.Settings.placeholderLabel)
+                    .frame(width: 200)
+            }
             Toggle(L10n.Settings.hideOnBlur, isOn: $settings.hideOnBlur)
+                .toggleStyle(.inkSwitch)
             Toggle(L10n.Settings.clipboardPrefill, isOn: $settings.prefillFromClipboard)
+                .toggleStyle(.inkSwitch)
                 .onChange(of: settings.prefillFromClipboard) { _, on in
                     if on { ClipboardWatch.shared.start() } else { ClipboardWatch.shared.stop() }
                 }
-
-            Section(L10n.Settings.Motion.section) {
-                Slider(value: $settings.motionScale, in: Layout.Motion.minScale...Layout.Motion.maxScale) {
-                    labeled(L10n.Settings.Motion.scale, settings.motionScale)
-                }
-                HStack(spacing: Layout.Spacing.m) {
-                    Spacer(minLength: 0)
-                    Button(previewOn ? L10n.Settings.previewStop : L10n.Settings.previewStart) { togglePreview() }
-                    Button(L10n.Common.restoreDefault) { settings.resetAppearanceDefaults() }
-                }
-            }
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
-        .onDisappear { releasePreview() }
     }
 }

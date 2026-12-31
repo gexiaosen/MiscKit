@@ -14,7 +14,7 @@ struct MenuBarBadge {
 }
 
 /// 菜单栏数据的统一契约：功能只注册数据源，不再各自创建 `NSStatusItem`。
-/// 新功能想上菜单栏，只需注册一个 provider：它会自动出现在右键菜单的「菜单栏显示」里（按注册顺序）。
+/// 新功能想上菜单栏，只需注册一个 provider：它会自动出现在右键菜单的展示选项里（按注册顺序）。
 @MainActor
 protocol MenuBarDataProvider: AnyObject {
     var kind: MenuBarData { get }
@@ -27,11 +27,10 @@ protocol MenuBarDataProvider: AnyObject {
     func currentBadge() -> MenuBarBadge?
 }
 
-/// 右键菜单「菜单栏显示」里的一项：由已注册的数据源实时汇总而来。
+/// 右键菜单里的一个展示选项：只收录当前可用的数据源。
 struct MenuBarOption {
     let data: MenuBarData
     let title: String
-    let isAvailable: Bool
 }
 
 /// 全应用唯一的菜单栏附加数据协调器：主状态项仍是 AppDelegate 里的那一个，
@@ -79,13 +78,21 @@ final class MenuBarCoordinator {
         refresh()
     }
 
-    /// 右键菜单的完整选项：固定以「仅图标」开头，后面按注册顺序排列所有数据源。
+    /// 右键菜单的可选条目：固定以「仅图标」开头，后面只列当前可用的数据源。
+    /// 功能没开、或提醒计划没启用时对应条目不出现在菜单里，而不是灰着占位。
     var menuOptions: [MenuBarOption] {
-        var options = [MenuBarOption(data: .none, title: L10n.Menu.menuBarNone, isAvailable: true)]
-        options.append(contentsOf: providers.map {
-            MenuBarOption(data: $0.kind, title: $0.title, isAvailable: $0.isAvailable)
+        var options = [MenuBarOption(data: .none, title: L10n.Menu.menuBarNone)]
+        options.append(contentsOf: providers.filter(\.isAvailable).map {
+            MenuBarOption(data: $0.kind, title: $0.title)
         })
         return options
+    }
+
+    /// 实际生效的展示选项：选中的数据源暂时不可用时按「仅图标」呈现；
+    /// 但设置里保存的选择不改，功能重新打开后可自动恢复。
+    var effectiveSelection: MenuBarData {
+        let selection = AppSettings.shared.menuBarData
+        return isAvailable(selection) ? selection : .none
     }
 
     /// 右键菜单里判断某个选项是否可选；「仅图标」永远可选。
@@ -102,7 +109,7 @@ final class MenuBarCoordinator {
 
     func refresh() {
         guard let button, let mark else { return }
-        let selection = AppSettings.shared.menuBarData
+        let selection = effectiveSelection
         let badge: MenuBarBadge?
         if selection != .none,
            let provider = providers.first(where: { $0.kind == selection }),

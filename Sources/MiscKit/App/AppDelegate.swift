@@ -480,21 +480,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         menu.addItem(withTitle: L10n.Menu.togglePanel, action: #selector(togglePanel), keyEquivalent: "")
             .target = self
         menu.addItem(.separator())
-        // 统一菜单栏数据区：按注册顺序生成，所有可在菜单栏展示的数据源都在这里单选，全应用只能显示一项。
-        menuBarDisplayItems = []
-        let displayHeader = menu.addItem(withTitle: L10n.Menu.menuBarDisplay, action: nil, keyEquivalent: "")
-        displayHeader.isEnabled = false
-        let options = menuBar?.menuOptions
-            ?? [MenuBarOption(data: .none, title: L10n.Menu.menuBarNone, isAvailable: true)]
-        for option in options {
-            let item = menu.addItem(withTitle: option.title,
-                                    action: #selector(menuBarDataSelected(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = option.data.rawValue
-            item.state = settings.menuBarData == option.data ? .on : .off
-            item.isEnabled = option.isAvailable
-            menuBarDisplayItems.append(item)
-        }
+        // 统一菜单栏数据区：按注册顺序直接列出当前可用的数据源，全应用只能显示一项。
+        // 不再加「菜单栏显示」分组标题：选项本身（仅图标 / 实时流量 / …）已说明含义。
+        rebuildMenuBarDisplayItems(in: menu)
         menu.addItem(.separator())
         let updateItem = menu.addItem(withTitle: L10n.Menu.checkUpdates, action: #selector(UpdateCenter.checkForUpdates), keyEquivalent: "")
         updateItem.target = UpdateCenter.shared
@@ -575,15 +563,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     @objc private func togglePanel() { controller.toggle() }
 
-    /// 菜单栏直接开关两套提醒：与设置页走同一条路（改 plan → setPlan → 广播重排），
-    /// 不然到点还会照弹，看起来就像开关是假的。
-    // 可用性和选中状态每次展开菜单现读，别让它停留在打开菜单栏那一刻的值
+    /// 每次展开右键菜单都按当前功能开关与提醒计划重算选项：
+    /// 功能设置里没开的数据源不出现在菜单里，而不是灰着占位；选中项暂时不可用时按「仅图标」勾选。
     func menuNeedsUpdate(_ menu: NSMenu) {
+        rebuildMenuBarDisplayItems(in: menu)
+    }
+
+    /// 重建「仅图标 + 各可用数据源」这一段菜单项，插在第一个分隔符（打开面板）之后。
+    private func rebuildMenuBarDisplayItems(in menu: NSMenu) {
         for item in menuBarDisplayItems {
-            guard let raw = item.representedObject as? String else { continue }
-            let data = MenuBarData(rawValue: raw)
-            item.state = settings.menuBarData == data ? .on : .off
-            item.isEnabled = menuBar?.isAvailable(data) ?? (data == .none)
+            menu.removeItem(item)
+        }
+        menuBarDisplayItems.removeAll()
+        let anchorIndex = menu.items.firstIndex(where: \.isSeparatorItem) ?? 1
+        let coordinator = menuBar
+        let options = coordinator?.menuOptions
+            ?? [MenuBarOption(data: .none, title: L10n.Menu.menuBarNone)]
+        let selected = coordinator?.effectiveSelection ?? (settings.menuBarData == .none ? .none : settings.menuBarData)
+        var insertion = anchorIndex + 1
+        for option in options {
+            let item = NSMenuItem(title: option.title,
+                                  action: #selector(menuBarDataSelected(_:)),
+                                  keyEquivalent: "")
+            item.target = self
+            item.representedObject = option.data.rawValue
+            item.state = selected == option.data ? .on : .off
+            menu.insertItem(item, at: insertion)
+            insertion += 1
+            menuBarDisplayItems.append(item)
         }
     }
 
@@ -699,8 +706,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             }
             return
         }
-        let duration = AccessibilityPreferences.shared.motionDuration(
-            Layout.Motion.settingsOpen, scale: settings.motionScale)
+        let duration = AccessibilityPreferences.shared.motionDuration(Layout.Motion.settingsOpen)
         window.alphaValue = duration > 0 ? 0 : 1
         window.makeKeyAndOrderFront(nil)
         // 首次展示时 AppKit 会重新布局标题栏并把红绿灯放回系统默认位置，展示后再对齐一次。

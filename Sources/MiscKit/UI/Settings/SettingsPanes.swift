@@ -29,13 +29,15 @@ struct PermissionsSettingsContent: View {
                     Text(L10n.Permissions.Files.detail)
                         .font(Type.label)
                         .foregroundStyle(Theme.secondaryText)
-                    Button(L10n.Common.openSettings) { permissions.openSettings(.filesAndFolders) }
+                    MKButton(title: L10n.Common.openSettings, kind: .secondary) {
+                        permissions.openSettings(.filesAndFolders)
+                    }
                 }
             }
             .help(L10n.Permissions.Files.help)
             HStack {
                 Spacer(minLength: 0)
-                Button(L10n.Permissions.refresh) { permissions.refresh() }
+                MKButton(title: L10n.Permissions.refresh, kind: .secondary) { permissions.refresh() }
             }
         }
         .onAppear { permissions.refresh() }
@@ -51,9 +53,11 @@ struct PermissionsSettingsContent: View {
                     .foregroundStyle(state.isGranted ? Theme.ink : Theme.secondaryText)
                 switch state {
                 case .notDetermined:
-                    Button(L10n.Permissions.request) { prompt() }
+                    MKButton(title: L10n.Permissions.request, kind: .secondary) { prompt() }
                 case .denied:
-                    Button(L10n.Common.openSettings) { permissions.openSettings(pane) }
+                    MKButton(title: L10n.Common.openSettings, kind: .secondary) {
+                        permissions.openSettings(pane)
+                    }
                 case .granted, .unavailableOnThisOS:
                     EmptyView()
                 }
@@ -67,8 +71,6 @@ struct PermissionsSettingsContent: View {
 struct ReminderSettingsPane: View {
     @Bindable var settings: ReminderPreferences
     @Environment(\.appLanguage) private var appLanguage
-    /// 分钟框与时间框共用同一个宽度；两行才会左右都齐。
-    private static let inputBoxWidth: CGFloat = 64
     @State private var newBlacklistEntry = ""
     @State private var blacklistError: String?
 
@@ -87,7 +89,7 @@ struct ReminderSettingsPane: View {
                 Text(L10n.Reminder.Settings.menuBarHint)
                     .font(Type.label)
                     .foregroundStyle(Theme.secondaryText)
-                Button(L10n.Reminder.Settings.preview) { preview() }
+                MKButton(title: L10n.Reminder.Settings.preview, kind: .secondary) { preview() }
             }
             ForEach(ReminderKind.allCases) { kind in
                 planSection(kind)
@@ -95,14 +97,16 @@ struct ReminderSettingsPane: View {
             Section(L10n.Reminder.Settings.dndSection) {
                 ForEach(settings.reminderSuppressionBlacklist, id: \.self) { bundleID in
                     LabeledContent(bundleID) {
-                        Button(L10n.Common.remove, role: .destructive) {
+                        MKButton(title: L10n.Common.remove, kind: .text, destructive: true) {
                             settings.reminderSuppressionBlacklist.removeAll { $0 == bundleID }
                         }
                     }
                 }
-                HStack {
-                    TextField(L10n.Reminder.Settings.blacklistPlaceholder, text: $newBlacklistEntry)
-                    Button(L10n.Common.add) {
+                HStack(spacing: Layout.Spacing.s) {
+                    MKTextField(text: $newBlacklistEntry,
+                                placeholder: L10n.Reminder.Settings.blacklistPlaceholder,
+                                label: L10n.Reminder.Settings.blacklistPlaceholder)
+                    MKButton(title: L10n.Common.add, kind: .secondary) {
                         let trimmed = newBlacklistEntry.trimmingCharacters(in: .whitespaces)
                         guard !trimmed.isEmpty else {
                             blacklistError = L10n.Reminder.Settings.emptyBlacklist
@@ -135,10 +139,12 @@ struct ReminderSettingsPane: View {
         let plan = settings.plan(for: kind)
         Section(kind.label) {
             Toggle(L10n.Common.enable, isOn: boolBinding(kind, \.enabled))
+                .toggleStyle(.inkSwitch)
             minuteField(L10n.Reminder.Settings.interval, kind: kind, \.intervalMinutes, range: 5...240, step: 5)
             timeField(L10n.Reminder.Settings.windowStart, kind: kind, \.windowStart)
             timeField(L10n.Reminder.Settings.windowEnd, kind: kind, \.windowEnd)
             Toggle(L10n.Reminder.Settings.skipWeekends, isOn: boolBinding(kind, \.skipWeekends))
+                .toggleStyle(.inkSwitch)
             minuteField(L10n.Reminder.Settings.snooze, kind: kind, \.snoozeMinutes, range: 1...60, step: 1)
             if !plan.windowIsValid {
                 Text(L10n.Reminder.Settings.invalidWindow).font(Type.label)
@@ -153,22 +159,15 @@ struct ReminderSettingsPane: View {
                 set: { value in set(kind) { plan in plan[keyPath: keyPath] = value } })
     }
 
-    /// 时段两端：和分钟框同一形态——同一个 64pt 圆角输入框 + 右侧独立步进器。
-    /// 用带 Date 格式的 TextField 而不是 DatePicker：后者的框宽/内边距由 AppKit 决定，
-    /// 和间隔那两行的框怎么调都对不齐。
+    /// 时段两端：自绘数字框（`HH:mm`），与间隔 / 稍后提醒同一个 32 × 96 的壳，左右天然对齐。
     private func timeField(_ title: String, kind: ReminderKind,
                            _ keyPath: WritableKeyPath<ReminderPlan, MinuteOfDay>) -> some View {
         LabeledContent(title) {
-            HStack(spacing: Layout.Spacing.xs) {
-                TextField("", value: binding(kind, keyPath),
-                          format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: Self.inputBoxWidth)
-                    .multilineTextAlignment(.trailing)
-                Stepper("", value: minuteOfDayBinding(kind, keyPath), in: 0...(24 * 60 - 1), step: 1)
-                    .labelsHidden()
-            }
-            .frame(width: SettingsChrome.fieldColumnWidth, alignment: .trailing)
+            MKNumberStepper(value: minuteOfDayBinding(kind, keyPath),
+                            range: 0...(24 * 60 - 1),
+                            label: title,
+                            display: { MinuteOfDay(minutes: $0).display },
+                            parse: Self.parseTime)
         }
     }
 
@@ -180,27 +179,20 @@ struct ReminderSettingsPane: View {
                 })
     }
 
-    /// 「可输入 + 可点按」的分钟框：改 240 分钟不该点 47 下。范围沿用原 Stepper 的。
+    /// 「可输入 + 可点按」的分钟框：改 240 分钟不该点 47 下；范围沿用原 Stepper 的。
     private func minuteField(_ title: String, kind: ReminderKind,
                              _ keyPath: WritableKeyPath<ReminderPlan, Int>,
                              range: ClosedRange<Int>, step: Int) -> some View {
         LabeledContent(title) {
-            HStack(spacing: Layout.Spacing.xs) {
-                TextField("", value: intBinding(kind, keyPath, in: range, step: step),
-                          format: .number)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: Self.inputBoxWidth)
-                    .multilineTextAlignment(.trailing)
-                Stepper("", value: intBinding(kind, keyPath, in: range, step: step),
-                        in: range, step: step)
-                    .labelsHidden()
-            }
-            .frame(width: SettingsChrome.fieldColumnWidth, alignment: .trailing)
+            MKNumberStepper(value: intBinding(kind, keyPath, in: range),
+                            range: range,
+                            step: step,
+                            label: title)
         }
     }
 
     private func intBinding(_ kind: ReminderKind, _ keyPath: WritableKeyPath<ReminderPlan, Int>,
-                            in range: ClosedRange<Int>, step: Int = 1) -> Binding<Int> {
+                            in range: ClosedRange<Int>) -> Binding<Int> {
         Binding(get: { settings.plan(for: kind)[keyPath: keyPath] },
                 set: { value in
                     set(kind) { plan in plan[keyPath: keyPath] = min(max(value, range.lowerBound),
@@ -225,17 +217,18 @@ struct ReminderSettingsPane: View {
         NotificationCenter.default.post(name: .misckitReminderSettingsChanged, object: nil)
     }
 
-    /// MinuteOfDay ↔ DatePicker 用的 Date（只取时分）。
-    private func binding(_ kind: ReminderKind,
-                         _ keyPath: WritableKeyPath<ReminderPlan, MinuteOfDay>) -> Binding<Date> {
-        Binding(get: {
-            let minute = settings.plan(for: kind)[keyPath: keyPath]
-            return Calendar.current.date(from: DateComponents(hour: minute.hour,
-                                                              minute: minute.minute)) ?? .now
-        }, set: { date in
-            let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
-            let minute = MinuteOfDay(hour: parts.hour ?? 0, minute: parts.minute ?? 0)
-            set(kind) { $0[keyPath: keyPath] = minute }
-        })
+    /// 时间框的解析口径：`HH:mm`（如 09:05）或纯分钟数（0–1439），其余视为无效、还原旧值。
+    private static func parseTime(_ text: String) -> Int? {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        let parts = trimmed.split(separator: ":", omittingEmptySubsequences: false)
+        if parts.count == 2,
+           let hour = Int(parts[0]), let minute = Int(parts[1]),
+           (0..<24).contains(hour), (0..<60).contains(minute) {
+            return hour * 60 + minute
+        }
+        if parts.count == 1, let raw = Int(parts[0]), (0..<(24 * 60)).contains(raw) {
+            return raw
+        }
+        return nil
     }
 }

@@ -4,13 +4,12 @@ import SwiftUI
 
 // MARK: - 动效出口
 
-/// 所有 GitHub 工作区动效的统一出口：必须经过减少动态效果与全局动效倍率，
+/// 所有 GitHub 工作区动效的统一出口：必须经过减少动态效果出口，
 /// 视图里不再自己写动画时长。
 @MainActor
 enum GitHubMotion {
     static func animation(_ base: TimeInterval) -> Animation? {
-        let duration = AccessibilityPreferences.shared.motionDuration(
-            base, scale: AppSettings.shared.motionScale)
+        let duration = AccessibilityPreferences.shared.motionDuration(base)
         return duration > 0 ? .easeOut(duration: duration) : nil
     }
 }
@@ -436,54 +435,6 @@ struct GitHubBadge: View {
             .frame(height: 17)
             .background(fill, in: Capsule())
             .lineLimit(1)
-    }
-}
-
-struct GitHubSegmentedControl<Item: Hashable>: View {
-    let items: [Item]
-    let title: (Item) -> String
-    @Binding var selection: Item
-    var expands = false
-
-    @Namespace private var namespace
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(items, id: \.self) { item in
-                segment(item)
-            }
-        }
-        .padding(Layout.Metric.segmentedTrackInset)
-        .background(Theme.chipFill,
-                    in: RoundedRectangle(cornerRadius: Layout.Metric.segmentedTrackCornerRadius,
-                                         style: .continuous))
-    }
-
-    private func segment(_ item: Item) -> some View {
-        let on = selection == item
-        return Button {
-            guard selection != item else { return }
-            withAnimation(GitHubMotion.animation(Layout.Motion.tabSwitch)) {
-                selection = item
-            }
-        } label: {
-            Text(title(item))
-                .font(Type.label.weight(on ? .semibold : .regular))
-                .foregroundStyle(on ? Theme.inkInverted : Theme.textBody)
-                .lineLimit(1)
-                .frame(maxWidth: expands ? .infinity : nil)
-                .padding(.horizontal, expands ? 4 : 10)
-                .frame(height: Layout.Metric.segmentedItemHeight)
-                .background {
-                    if on {
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(Theme.ink)
-                            .matchedGeometryEffect(id: "segment", in: namespace)
-                    }
-                }
-                .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-        }
-        .buttonStyle(.plain)
     }
 }
 

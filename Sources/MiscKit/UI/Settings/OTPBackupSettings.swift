@@ -38,7 +38,7 @@ struct OTPBackupSettingsContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.Spacing.s) {
             Toggle(L10n.OTP.Backup.autoSnapshot, isOn: $settings.backupEnabled)
-                .toggleStyle(.switch)
+                .toggleStyle(.inkSwitch)
             Text(L10n.OTP.Backup.autoSnapshotDetail)
                 .font(Type.meta)
                 .foregroundStyle(Theme.secondaryText)
@@ -48,7 +48,7 @@ struct OTPBackupSettingsContent: View {
                     .font(Type.meta)
                     .foregroundStyle(Theme.secondaryText)
                 Spacer()
-                Button(L10n.OTP.Backup.snapshotNow) {
+                MKButton(title: L10n.OTP.Backup.snapshotNow, kind: .secondary) {
                     Task { await takeSnapshot() }
                 }
                 .disabled(manager.isWorking)
@@ -68,12 +68,14 @@ struct OTPBackupSettingsContent: View {
             Divider()
 
             HStack(spacing: Layout.Spacing.s) {
-                Button(L10n.OTP.Backup.export) { chooseExport() }
+                MKButton(title: L10n.OTP.Backup.export, kind: .secondary) { chooseExport() }
                     .disabled(manager.isWorking || otpStore.allAccounts.isEmpty)
-                Button(L10n.OTP.Backup.restore) { chooseRestore() }
+                MKButton(title: L10n.OTP.Backup.restore, kind: .secondary) { chooseRestore() }
                     .disabled(manager.isWorking)
-                Button(L10n.OTP.Backup.restoreLastGood) { restoreLastGood() }
-                    .disabled(manager.isWorking || !manager.lastGoodExists)
+                MKButton(title: L10n.OTP.Backup.restoreLastGood, kind: .secondary) {
+                    restoreLastGood()
+                }
+                .disabled(manager.isWorking || !manager.lastGoodExists)
                 if manager.isWorking {
                     ProgressView().controlSize(.small)
                 }
@@ -266,17 +268,23 @@ private struct BackupPasswordSheet: View {
                  : L10n.OTP.Backup.passwordTitleRestore)
                 .font(Type.panel)
 
-            SecureField(L10n.OTP.Backup.passwordPlaceholder, text: $password)
-                .textFieldStyle(.roundedBorder)
+            MKTextField(text: $password,
+                        placeholder: L10n.OTP.Backup.passwordPlaceholder,
+                        label: L10n.OTP.Backup.passwordPlaceholder,
+                        isSecure: true,
+                        onSubmit: submit)
             if mode == .export {
-                SecureField(L10n.OTP.Backup.confirmPlaceholder, text: $confirmation)
-                    .textFieldStyle(.roundedBorder)
+                MKTextField(text: $confirmation,
+                            placeholder: L10n.OTP.Backup.confirmPlaceholder,
+                            label: L10n.OTP.Backup.confirmPlaceholder,
+                            isSecure: true,
+                            onSubmit: submit)
                 HStack {
                     Text(L10n.OTP.Backup.strength(OTPBackupPassword.strength(password).label))
                         .font(Type.meta)
                         .foregroundStyle(Theme.secondaryText)
                     Spacer()
-                    Button(L10n.OTP.Backup.generatePassphrase) {
+                    MKButton(title: L10n.OTP.Backup.generatePassphrase, kind: .text) {
                         let phrase = OTPBackupPassword.generatePassphrase()
                         password = phrase
                         confirmation = phrase
@@ -292,15 +300,14 @@ private struct BackupPasswordSheet: View {
 
             HStack {
                 Spacer()
-                Button(L10n.Common.cancel, action: onCancel)
-                Button(mode == .export ? L10n.OTP.Backup.exportButton
-                       : L10n.OTP.Backup.restoreButton, action: submit)
-                    .keyboardShortcut(.defaultAction)
+                MKButton(title: L10n.Common.cancel, kind: .secondary, action: onCancel)
+                MKButton(title: mode == .export ? L10n.OTP.Backup.exportButton
+                         : L10n.OTP.Backup.restoreButton,
+                         kind: .primary, isDefault: true, action: submit)
             }
         }
-        .padding(24)
+        .padding(Layout.Spacing.xl)
         .frame(width: 380)
-        .onSubmit(submit)
     }
 
     private func submit() {
@@ -357,13 +364,13 @@ private struct BackupPreviewSheet: View {
                     Text(L10n.OTP.Backup.includeTrash(loaded.preview.trash.newAccounts.count
                                                      + loaded.preview.trash.conflicts.count))
                 }
-                .toggleStyle(.switch)
+                .toggleStyle(.inkSwitch)
             }
             if loaded.preview.driftOffset != 0 {
                 Toggle(isOn: $applyDrift) {
                     Text(L10n.OTP.Backup.restoreDrift(String(format: "%.0f", loaded.preview.driftOffset)))
                 }
-                .toggleStyle(.switch)
+                .toggleStyle(.inkSwitch)
             }
 
             let conflicts = loaded.preview.active.conflicts
@@ -378,14 +385,14 @@ private struct BackupPreviewSheet: View {
                             HStack {
                                 Text(conflict.label)
                                 Spacer()
-                                Picker("", selection: binding(for: conflict.id)) {
-                                    Text(L10n.OTP.Backup.keepLocal)
-                                        .tag(OTPBackupConflictChoice.keepLocal)
-                                    Text(L10n.OTP.Backup.useBackup)
-                                        .tag(OTPBackupConflictChoice.useBackup)
-                                }
-                                .labelsHidden()
-                                .frame(width: 150)
+                                MKDropdown(items: [OTPBackupConflictChoice.keepLocal, .useBackup],
+                                           title: { choice in
+                                               choice == .keepLocal ? L10n.OTP.Backup.keepLocal
+                                                   : L10n.OTP.Backup.useBackup
+                                           },
+                                           selection: binding(for: conflict.id),
+                                           label: conflict.label)
+                                    .frame(width: 150)
                             }
                         }
                     }
@@ -395,14 +402,13 @@ private struct BackupPreviewSheet: View {
 
             HStack {
                 Spacer()
-                Button(L10n.Common.cancel, action: onCancel)
-                Button(L10n.OTP.Backup.restoreButton) {
+                MKButton(title: L10n.Common.cancel, kind: .secondary, action: onCancel)
+                MKButton(title: L10n.OTP.Backup.restoreButton, kind: .primary, isDefault: true) {
                     onRestore(restoreTrash, applyDrift, choices)
                 }
-                .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(24)
+        .padding(Layout.Spacing.xl)
         .frame(width: 460)
     }
 

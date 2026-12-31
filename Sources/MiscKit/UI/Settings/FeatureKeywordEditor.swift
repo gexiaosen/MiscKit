@@ -66,10 +66,6 @@ struct FeatureKeywordEditor: View {
     @State private var store = FeatureKeywordStore.shared
     @State private var draft = ""
     @State private var errorMessage: String?
-    @State private var inputFocused = false
-    @State private var hoveringAdd = false
-    @State private var hoveringClear = false
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let defaults = FeatureKeywordCatalog.defaultKeywords(for: toolID)
@@ -151,24 +147,9 @@ struct FeatureKeywordEditor: View {
     }
 
     private var clearButton: some View {
-        Button { clearCustom() } label: {
-            HStack(spacing: 4) {
-                Image(systemName: "trash")
-                    .font(Type.micro.weight(.semibold))
-                Text(L10n.Features.Keywords.clear)
-                    .font(Type.meta.weight(.medium))
-            }
-            .foregroundStyle(hoveringClear ? Theme.errorText : Theme.secondaryText)
-            .padding(.horizontal, 7)
-            .frame(height: 24)
-            .background(hoveringClear ? Theme.errorFill : Color.clear, in: Capsule())
-            .contentShape(Capsule())
-        }
-        .buttonStyle(KeywordPressButtonStyle())
-        .onHover { hoveringClear = $0 }
-        .animation(GitHubMotion.animation(Layout.Motion.hoverFeedback), value: hoveringClear)
-        .help(L10n.Features.Keywords.clear)
-        .accessibilityLabel(L10n.Features.Keywords.clear)
+        MKButton(title: L10n.Features.Keywords.clear, symbol: "trash",
+                 kind: .text, destructive: true) { clearCustom() }
+            .help(L10n.Features.Keywords.clear)
     }
 
     private var canAdd: Bool {
@@ -176,53 +157,16 @@ struct FeatureKeywordEditor: View {
     }
 
     private var addRow: some View {
-        HStack(spacing: 0) {
-            FeatureKeywordInputField(text: $draft,
-                                     placeholder: L10n.Features.Keywords.placeholder,
-                                     onFocusChange: { inputFocused = $0 },
-                                     onSubmit: addKeyword)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.leading, Layout.Spacing.m)
-                .padding(.trailing, 6)
-
-            Button(action: addKeyword) {
-                HStack(spacing: 4) {
-                    Image(systemName: "plus")
-                        .font(Type.micro.weight(.bold))
-                    Text(L10n.Features.Keywords.add)
-                        .font(Type.label.weight(.semibold))
-                }
-                .foregroundStyle(canAdd ? Theme.inkInverted : Theme.secondaryText)
-                .padding(.horizontal, Layout.Spacing.m)
-                .frame(height: 26)
-                .background(addButtonFill, in: Capsule())
-                .contentShape(Capsule())
+        MKTextField(text: $draft,
+                    placeholder: L10n.Features.Keywords.placeholder,
+                    label: L10n.Features.Keywords.placeholder,
+                    showsError: errorMessage != nil,
+                    onSubmit: addKeyword) {
+            MKButton(symbol: "plus", label: L10n.Features.Keywords.add) {
+                addKeyword()
             }
-            .buttonStyle(KeywordPressButtonStyle())
             .disabled(!canAdd)
-            .onHover { hoveringAdd = $0 }
-            .animation(GitHubMotion.animation(Layout.Motion.hoverFeedback), value: hoveringAdd)
-            .padding(.trailing, 5)
         }
-        .frame(height: 36)
-        .background(Theme.editWell(for: scheme),
-                    in: RoundedRectangle(cornerRadius: Layout.Metric.tileCornerRadius, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: Layout.Metric.tileCornerRadius, style: .continuous)
-                .strokeBorder(fieldBorder, lineWidth: inputFocused || errorMessage != nil ? 1 : 0.5)
-        }
-        .animation(GitHubMotion.animation(Layout.Motion.hoverFeedback), value: inputFocused)
-    }
-
-    private var fieldBorder: Color {
-        if errorMessage != nil { return Theme.errorText.opacity(0.75) }
-        if inputFocused { return Theme.ink.opacity(0.38) }
-        return Theme.hairline.opacity(0.7)
-    }
-
-    private var addButtonFill: Color {
-        guard canAdd else { return Theme.chipFill }
-        return hoveringAdd ? Theme.ink.opacity(0.84) : Theme.ink
     }
 
     private func addKeyword() {
@@ -288,117 +232,5 @@ private struct FeatureKeywordChip: View {
             Capsule()
                 .strokeBorder(Theme.hairline.opacity(removable ? 0.55 : 0.65), lineWidth: 0.5)
         }
-    }
-}
-
-/// 按钮按压时轻微压缩反馈；时长走统一动效出口，减少动态效果下退化为即时状态。
-private struct KeywordPressButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(GitHubMotion.animation(Layout.Motion.hoverFeedback), value: configuration.isPressed)
-    }
-}
-
-/// 放进 Form 后 SwiftUI `TextField` 会被强制右对齐；这里用 AppKit 字段钉死左对齐，
-/// 并把字段在宿主视图里垂直居中（解决占位文字贴顶），同时接管回车与焦点状态。
-private struct FeatureKeywordInputField: NSViewRepresentable {
-    @Binding var text: String
-    let placeholder: String
-    let onFocusChange: (Bool) -> Void
-    let onSubmit: () -> Void
-
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
-
-    func makeNSView(context: Context) -> KeywordInputHostView {
-        let host = KeywordInputHostView()
-        let field = host.field
-        field.isBordered = false
-        field.drawsBackground = false
-        field.focusRingType = .none
-        field.alignment = .left
-        field.font = .preferredFont(forTextStyle: .body)
-        field.textColor = .labelColor
-        field.placeholderString = placeholder
-        field.usesSingleLineMode = true
-        field.cell?.wraps = false
-        field.cell?.isScrollable = true
-        field.delegate = context.coordinator
-        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        field.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            field.leadingAnchor.constraint(equalTo: host.leadingAnchor),
-            field.trailingAnchor.constraint(equalTo: host.trailingAnchor),
-            field.centerYAnchor.constraint(equalTo: host.centerYAnchor),
-        ])
-        return host
-    }
-
-    func updateNSView(_ nsView: KeywordInputHostView, context: Context) {
-        context.coordinator.parent = self
-        let field = nsView.field
-        field.alignment = .left
-        field.font = .preferredFont(forTextStyle: .body)
-        field.textColor = .labelColor
-        field.placeholderString = placeholder
-        if field.stringValue != text {
-            field.stringValue = text
-        }
-    }
-
-    func sizeThatFits(_ proposal: ProposedViewSize,
-                      nsView: KeywordInputHostView,
-                      context: Context) -> CGSize? {
-        let intrinsic = nsView.field.intrinsicContentSize
-        return CGSize(width: max(0, proposal.width ?? intrinsic.width),
-                      height: proposal.height ?? intrinsic.height)
-    }
-
-    final class Coordinator: NSObject, NSTextFieldDelegate {
-        var parent: FeatureKeywordInputField
-        init(_ parent: FeatureKeywordInputField) { self.parent = parent }
-
-        func controlTextDidChange(_ obj: Notification) {
-            guard let field = obj.object as? NSTextField else { return }
-            if parent.text != field.stringValue {
-                parent.text = field.stringValue
-            }
-        }
-
-        func controlTextDidBeginEditing(_ obj: Notification) {
-            parent.onFocusChange(true)
-        }
-
-        func controlTextDidEndEditing(_ obj: Notification) {
-            parent.onFocusChange(false)
-        }
-
-        func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
-            if commandSelector == #selector(NSResponder.insertNewline(_:)) {
-                parent.onSubmit()
-                return true
-            }
-            return false
-        }
-    }
-}
-
-/// 宿主视图撑满输入容器，NSTextField 用 centerY 约束垂直居中；
-/// 点击输入框上下留白也能让字段获得焦点。
-private final class KeywordInputHostView: NSView {
-    let field = NSTextField()
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        addSubview(field)
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        window?.makeFirstResponder(field)
     }
 }

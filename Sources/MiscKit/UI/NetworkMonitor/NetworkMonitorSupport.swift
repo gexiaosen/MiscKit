@@ -266,7 +266,7 @@ struct NetworkMonitorDatePicker: View {
     }
 
     private var feedback: Animation? {
-        let duration = a11y.motionDuration(Layout.Motion.hoverFeedback, scale: settings.motionScale)
+        let duration = a11y.motionDuration(Layout.Motion.hoverFeedback)
         return duration > 0 ? .easeOut(duration: duration) : nil
     }
 }
